@@ -2,6 +2,7 @@ using R3;
 using StashLaunch.Shared;
 using StashLaunch.Shared.Interop;
 using System.Diagnostics;
+using System.IO;
 
 namespace StashLaunch.Shell;
 
@@ -80,22 +81,23 @@ public sealed class SingleInstanceGuard : IDisposable
     }
 
     /// <summary>
-    /// 指定のタイトルの窓のうち、同じ実行ファイルから起動したプロセスのものを探す。
+    /// 指定のタイトルの窓のうち、同じ名前の実行ファイルから起動したプロセスのものを探す。
     /// 別のアプリが同じタイトルの窓を作っていても、前面に出る権利をそのアプリへ渡さないため。
+    /// 置き場所の違う StashLaunch.exe(更新の前後など)どうしでも頼めるよう、フォルダーまでは比べない。
     /// </summary>
     /// <param name="title">窓のタイトル。</param>
     /// <param name="processId">見つけた窓のプロセス ID。</param>
     /// <returns>見つけた窓。無ければ 0。</returns>
     private static nint FindOwnWindow(string title, out uint processId)
     {
-        var ownPath = Environment.ProcessPath;
+        var ownName = Path.GetFileName(Environment.ProcessPath);
         for (var window = User32.FindWindowExW(0, 0, null, title); window != 0; window = User32.FindWindowExW(0, window, null, title))
         {
             User32.GetWindowThreadProcessId(window, out processId);
             try
             {
                 using var process = Process.GetProcessById((int)processId);
-                if (string.Equals(process.MainModule?.FileName, ownPath, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(Path.GetFileName(process.MainModule?.FileName), ownName, StringComparison.OrdinalIgnoreCase))
                     return window;
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
