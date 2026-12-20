@@ -15,7 +15,9 @@ public sealed record ExitApplicationCommand : ICommand<Unit>;
 /// <param name="application">終了するアプリケーション。</param>
 public sealed class ExitApplicationCommandHandler(Application application) : ICommandHandler<ExitApplicationCommand, Unit>
 {
-    /// <inheritdoc/>
+    /// <summary>
+    /// アプリを終了する。
+    /// </summary>
     public ValueTask<Unit> HandleAsync(ExitApplicationCommand command, CancellationToken cancellationToken)
     {
         application.Shutdown();

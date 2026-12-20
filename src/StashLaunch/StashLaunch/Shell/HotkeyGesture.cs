@@ -68,6 +68,13 @@ public readonly record struct HotkeyGesture(ModifierKeys Modifiers, Key Key)
     /// <returns>ホットキーに使えるキーなら <see langword="true"/>。</returns>
     private static bool TryParseKey(string text, out Key key)
     {
+        // Enum.TryParse はカンマで区切った名前を OR で結合するため、1つのキーとして扱えない
+        if (text.Contains(','))
+        {
+            key = Key.None;
+            return false;
+        }
+
         // Enum.TryParse は「5」を番号として解釈するため、数字キーは先に名前へ直す
         if (text.Length == 1 && char.IsAsciiDigit(text[0]))
             text = $"D{text}";

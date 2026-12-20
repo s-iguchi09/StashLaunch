@@ -34,6 +34,7 @@ public class HotkeyGestureTests
     [InlineData("Alt+Foo")]
     [InlineData("Alt+18")]
     [InlineData("Alt+LeftCtrl")]
+    [InlineData("Ctrl+A,B")]
     [InlineData("Alt+None")]
     [InlineData("A")]
     [InlineData("Shift+A")]

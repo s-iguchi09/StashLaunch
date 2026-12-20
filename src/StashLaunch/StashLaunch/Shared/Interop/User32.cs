@@ -7,6 +7,9 @@ namespace StashLaunch.Shared.Interop;
 /// </summary>
 internal static class User32
 {
+    /// <summary>何もしないメッセージ。</summary>
+    public const int WM_NULL = 0x0000;
+
     /// <summary>システムの設定が変わった通知。</summary>
     public const int WM_SETTINGCHANGE = 0x001A;
 

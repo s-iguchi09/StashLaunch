@@ -14,7 +14,9 @@ public sealed record HideLauncherCommand : ICommand<Unit>;
 /// <param name="window">ランチャーの窓。</param>
 public sealed class HideLauncherCommandHandler(ILauncherWindow window) : ICommandHandler<HideLauncherCommand, Unit>
 {
-    /// <inheritdoc/>
+    /// <summary>
+    /// ランチャーの窓を隠す。
+    /// </summary>
     public ValueTask<Unit> HandleAsync(HideLauncherCommand command, CancellationToken cancellationToken)
     {
         window.Close();

@@ -14,7 +14,9 @@ public sealed record ShowLauncherCommand : ICommand<Unit>;
 /// <param name="window">ランチャーの窓。</param>
 public sealed class ShowLauncherCommandHandler(ILauncherWindow window) : ICommandHandler<ShowLauncherCommand, Unit>
 {
-    /// <inheritdoc/>
+    /// <summary>
+    /// ランチャーの窓を表示する。
+    /// </summary>
     public ValueTask<Unit> HandleAsync(ShowLauncherCommand command, CancellationToken cancellationToken)
     {
         window.Open();

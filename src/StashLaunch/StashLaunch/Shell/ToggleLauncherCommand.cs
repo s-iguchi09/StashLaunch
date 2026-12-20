@@ -14,7 +14,9 @@ public sealed record ToggleLauncherCommand : ICommand<Unit>;
 /// <param name="window">ランチャーの窓。</param>
 public sealed class ToggleLauncherCommandHandler(ILauncherWindow window) : ICommandHandler<ToggleLauncherCommand, Unit>
 {
-    /// <inheritdoc/>
+    /// <summary>
+    /// ランチャーの窓の表示と非表示を切り替える。
+    /// </summary>
     public ValueTask<Unit> HandleAsync(ToggleLauncherCommand command, CancellationToken cancellationToken)
     {
         if (window.IsOpen)

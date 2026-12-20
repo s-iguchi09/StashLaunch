@@ -41,14 +41,18 @@ public class MainWindowViewModelTests
         /// <summary>送られた要求。</summary>
         public List<object> Requests { get; } = [];
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// 変更の要求を記録し、既定値を返す。
+        /// </summary>
         public ValueTask<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken = default)
         {
             Requests.Add(command);
             return ValueTask.FromResult(default(TResult)!);
         }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// 読み取りの要求を記録し、既定値を返す。
+        /// </summary>
         public ValueTask<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken cancellationToken = default)
         {
             Requests.Add(query);

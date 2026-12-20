@@ -31,7 +31,9 @@ public sealed class LauncherWindowService(
     /// <summary>窓のハンドル。</summary>
     private nint _handle;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// 窓を表示しているかどうか。
+    /// </summary>
     public bool IsOpen { get; private set; }
 
     /// <summary>
@@ -78,7 +80,9 @@ public sealed class LauncherWindowService(
         User32.SetWindowLongPtrW(_handle, User32.GWL_EXSTYLE, (nint)((style | User32.WS_EX_TOOLWINDOW) & ~User32.WS_EX_APPWINDOW));
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// 窓をカーソルのある画面の中央に表示し、検索欄にフォーカスを移す。
+    /// </summary>
     public void Open()
     {
         var started = Stopwatch.GetTimestamp();
@@ -127,7 +131,9 @@ public sealed class LauncherWindowService(
             Stopwatch.GetElapsedTime(activated).TotalMilliseconds);
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// 窓を隠し、入力を消す。
+    /// </summary>
     public void Close()
     {
         if (!IsOpen)

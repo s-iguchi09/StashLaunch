@@ -64,10 +64,14 @@ public class FileLoggerProviderTests
     /// <param name="day">日。</param>
     private sealed class FixedTimeProvider(int year, int month, int day) : TimeProvider
     {
-        /// <inheritdoc/>
+        /// <summary>
+        /// 地域の時刻を UTC にする。
+        /// </summary>
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// 指定した日の正午（UTC）を返す。
+        /// </summary>
         public override DateTimeOffset GetUtcNow() => new(year, month, day, 12, 0, 0, TimeSpan.Zero);
     }
 }

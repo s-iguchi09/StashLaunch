@@ -18,16 +18,19 @@ public sealed class AppPaths
     /// <param name="dataDirectory">データを置くフォルダ。<see langword="null"/> か空なら既定の場所(%AppData%\StashLaunch)を使う。</param>
     public AppPaths(string? dataDirectory)
     {
-        if (string.IsNullOrWhiteSpace(dataDirectory))
+        var defaultDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "StashLaunch");
+        DataDirectory = string.IsNullOrWhiteSpace(dataDirectory)
+            ? defaultDirectory
+            : Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDirectory));
+
+        // 既定の場所を環境変数で指定したときも、指定しないときと同じアプリとして扱う
+        if (string.Equals(DataDirectory, defaultDirectory, StringComparison.OrdinalIgnoreCase))
         {
-            DataDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "StashLaunch");
             InstanceName = "StashLaunch";
             return;
         }
-
-        DataDirectory = Path.GetFullPath(dataDirectory);
 
         // 置き場所ごとに別のアプリとして扱い、常駐中の本体と動作確認用の本体がぶつからないようにする
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(DataDirectory.ToUpperInvariant()));

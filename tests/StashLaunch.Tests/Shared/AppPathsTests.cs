@@ -30,4 +30,13 @@ public class AppPathsTests
             .And.Be(new AppPaths(@"c:\TEMP\a").InstanceName)
             .And.NotBe(new AppPaths(@"C:\temp\b").InstanceName);
     }
+
+    /// <summary>既定の置き場所を指定しても、指定しないときと同じアプリとして扱う。</summary>
+    [Fact]
+    public void 既定の置き場所を指定しても多重起動の名前は同じ()
+    {
+        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StashLaunch");
+
+        new AppPaths(directory.ToUpperInvariant() + Path.DirectorySeparatorChar).InstanceName.Should().Be("StashLaunch");
+    }
 }

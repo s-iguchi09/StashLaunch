@@ -118,12 +118,32 @@ internal sealed class VerifierWindow : Window
         }
         finally
         {
-            Native.Send(Native.Key(Alt, true), Native.Key(Shift, true), Native.Key(Ctrl, true), Native.Key(Win, true));
-            if (_process is { HasExited: false })
-                _process.Kill();
-            Native.SetCursorPos(cursor.X, cursor.Y);
-            Log($"終了 {_elapsed.Elapsed.TotalSeconds:F0}秒");
+            // 後片付けの1つが失敗しても、残りと終了までは必ず行う
+            TryCleanUp(() => Native.Send(Native.Key(Alt, true), Native.Key(Shift, true), Native.Key(Ctrl, true), Native.Key(Win, true)));
+            TryCleanUp(() =>
+            {
+                if (_process is { HasExited: false })
+                    _process.Kill();
+            });
+            TryCleanUp(() => Native.SetCursorPos(cursor.X, cursor.Y));
+            TryCleanUp(() => Log($"終了 {_elapsed.Elapsed.TotalSeconds:F0}秒"));
             Dispatcher.Invoke(Application.Current.Shutdown);
+        }
+    }
+
+    /// <summary>
+    /// 後片付けを1つ行う。失敗しても例外を外へ出さない。
+    /// </summary>
+    /// <param name="action">後片付けの処理。</param>
+    private static void TryCleanUp(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception)
+        {
+            // 後片付けの失敗は、残りの後片付けを止める理由にしない
         }
     }
 
@@ -332,10 +352,19 @@ internal sealed class VerifierWindow : Window
     {
         EnsureFront();
         using var second = StartProcess();
-        WaitFor("2つ目の起動による表示", 5000, () => Native.IsShown(_launcher) && Native.GetForegroundWindow() == _launcher);
-        var hasExited = second.WaitForExit(3000);
-        Log($"多重起動 1つ目の窓が前面={Native.GetForegroundWindow() == _launcher} フォーカス={IsSearchBoxFocused()} 2つ目が終了={hasExited}");
-        CloseByEscape();
+        try
+        {
+            WaitFor("2つ目の起動による表示", 5000, () => Native.IsShown(_launcher) && Native.GetForegroundWindow() == _launcher);
+            var hasExited = second.WaitForExit(3000);
+            Log($"多重起動 1つ目の窓が前面={Native.GetForegroundWindow() == _launcher} フォーカス={IsSearchBoxFocused()} 2つ目が終了={hasExited}");
+            CloseByEscape();
+        }
+        finally
+        {
+            // 多重起動の防止が効かずに2つ目が常駐した場合も、残さない
+            if (!second.HasExited)
+                second.Kill();
+        }
     }
 
     /// <summary>
@@ -366,19 +395,29 @@ internal sealed class VerifierWindow : Window
         EnsureFront();
         Native.Send(Native.Chord(Win, Ctrl, 'D'));
         WaitFor("仮想デスクトップの作成", 3000, () => !Native.IsShown(_self));
-        Thread.Sleep(700);
-        Open();
-        Thread.Sleep(500);
-        var isSameDesktop = !Native.IsShown(_self);
-        Log($"仮想デスクトップ 切り替わらずに表示={isSameDesktop && Native.IsShown(_launcher)} フォーカス={IsSearchBoxFocused()}");
-        CloseByEscape();
-
-        // 作ったデスクトップにいるときだけ閉じる
-        if (isSameDesktop && !Native.IsShown(_self))
+        try
         {
-            Native.Send(Native.Chord(Win, Ctrl, F4));
-            WaitFor("元のデスクトップ", 3000, () => Native.IsShown(_self));
+            Thread.Sleep(700);
+            Open();
             Thread.Sleep(500);
+            var isSameDesktop = !Native.IsShown(_self);
+            Log($"仮想デスクトップ 切り替わらずに表示={isSameDesktop && Native.IsShown(_launcher)} フォーカス={IsSearchBoxFocused()}");
+            CloseByEscape();
+        }
+        finally
+        {
+            // Win+Ctrl+F4 はいまのデスクトップを閉じるので、作ったデスクトップにいるときだけ送る。
+            // 元のデスクトップへ戻ってしまったときは、利用者のデスクトップを閉じないよう、作ったものを残して知らせる
+            if (!Native.IsShown(_self))
+            {
+                Native.Send(Native.Chord(Win, Ctrl, F4));
+                WaitFor("元のデスクトップ", 3000, () => Native.IsShown(_self));
+                Thread.Sleep(500);
+            }
+            else
+            {
+                Log("仮想デスクトップ 元のデスクトップへ戻ったため、作ったデスクトップは残っている");
+            }
         }
     }
 
@@ -582,7 +621,7 @@ internal sealed class VerifierWindow : Window
     /// <param name="window">窓。</param>
     /// <returns>有効なら <see langword="true"/>。</returns>
     private static bool GetIme(nint window) =>
-        Native.SendMessageW(Native.ImmGetDefaultIMEWnd(window), 0x0283, 0x0005, 0) != 0;
+        SendToIme(Native.ImmGetDefaultIMEWnd(window), 0x0005, 0) != 0;
 
     /// <summary>
     /// IME を切り替える。有効にするときは、ローマ字入力のひらがなにする。
@@ -592,9 +631,25 @@ internal sealed class VerifierWindow : Window
     private static void SetIme(nint window, bool isOn)
     {
         var ime = Native.ImmGetDefaultIMEWnd(window);
-        Native.SendMessageW(ime, 0x0283, 0x0006, isOn ? 1 : 0);
+        SendToIme(ime, 0x0006, isOn ? 1 : 0);
         if (isOn)
-            Native.SendMessageW(ime, 0x0283, 0x0002, 0x19);
+            SendToIme(ime, 0x0002, 0x19);
+    }
+
+    /// <summary>
+    /// IME の窓へ WM_IME_CONTROL を送る。相手が応答しなくても、検証が止まらないよう期限を付ける。
+    /// </summary>
+    /// <param name="ime">IME の窓。</param>
+    /// <param name="command">命令(IMC_*)。</param>
+    /// <param name="value">命令の値。</param>
+    /// <returns>応答の値。</returns>
+    /// <exception cref="TimeoutException">期限までに応答が無かった。</exception>
+    private static nint SendToIme(nint ime, nint command, nint value)
+    {
+        const uint abortIfHung = 0x0002;
+        if (Native.SendMessageTimeoutW(ime, 0x0283, command, value, abortIfHung, 1000, out var result) == 0)
+            throw new TimeoutException("IME の窓が応答しない");
+        return result;
     }
 
     /// <summary>

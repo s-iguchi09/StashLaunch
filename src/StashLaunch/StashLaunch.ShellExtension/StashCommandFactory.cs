@@ -11,7 +11,9 @@ internal partial class StashCommandFactory : IClassFactory
     /// <summary>集約に対応していない。</summary>
     private const int CLASS_E_NOAGGREGATION = unchecked((int)0x80040110);
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// 右クリックメニューの項目を作る。
+    /// </summary>
     public int CreateInstance(nint outer, in Guid interfaceId, out nint instance)
     {
         instance = 0;
@@ -20,6 +22,8 @@ internal partial class StashCommandFactory : IClassFactory
             : DllExports.QueryInterface(new StashCommand(), interfaceId, out instance);
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// DLL を読み込んだままにする要求を受ける。何もしない。
+    /// </summary>
     public int LockServer(int isLocked) => 0;
 }

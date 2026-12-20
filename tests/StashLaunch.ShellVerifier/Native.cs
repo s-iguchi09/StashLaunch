@@ -46,6 +46,10 @@ internal static class Native
     [DllImport("user32.dll")]
     public static extern nint SendMessageW(nint window, uint message, nint wParam, nint lParam);
 
+    /// <summary>メッセージを送り、処理を待つ。期限を過ぎたらあきらめる。</summary>
+    [DllImport("user32.dll")]
+    public static extern nint SendMessageTimeoutW(nint window, uint message, nint wParam, nint lParam, uint flags, uint timeout, out nint result);
+
     /// <summary>窓に結び付いた IME の窓を返す。</summary>
     [DllImport("imm32.dll")]
     public static extern nint ImmGetDefaultIMEWnd(nint window);

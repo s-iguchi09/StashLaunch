@@ -12,14 +12,18 @@ public sealed class InProcessMediator(IServiceProvider services) : IMediator
     /// <summary>要求の型ごとに作った呼び出し役。2回目からはリフレクションを使わずに済む。</summary>
     private readonly ConcurrentDictionary<Type, object> _invokers = new();
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// 変更の要求を、対応するハンドラーへ送る。
+    /// </summary>
     public ValueTask<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
         return GetInvoker<TResult>(typeof(CommandInvoker<,>), command.GetType()).InvokeAsync(services, command, cancellationToken);
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// 読み取りの要求を、対応するハンドラーへ送る。
+    /// </summary>
     public ValueTask<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -63,7 +67,9 @@ public sealed class InProcessMediator(IServiceProvider services) : IMediator
     private sealed class CommandInvoker<TCommand, TResult> : Invoker<TResult>
         where TCommand : ICommand<TResult>
     {
-        /// <inheritdoc/>
+        /// <summary>
+        /// 変更の要求のハンドラーを取り出して呼ぶ。
+        /// </summary>
         public override ValueTask<TResult> InvokeAsync(IServiceProvider services, object request, CancellationToken cancellationToken) =>
             services.GetRequiredService<ICommandHandler<TCommand, TResult>>().HandleAsync((TCommand)request, cancellationToken);
     }
@@ -76,7 +82,9 @@ public sealed class InProcessMediator(IServiceProvider services) : IMediator
     private sealed class QueryInvoker<TQuery, TResult> : Invoker<TResult>
         where TQuery : IQuery<TResult>
     {
-        /// <inheritdoc/>
+        /// <summary>
+        /// 読み取りの要求のハンドラーを取り出して呼ぶ。
+        /// </summary>
         public override ValueTask<TResult> InvokeAsync(IServiceProvider services, object request, CancellationToken cancellationToken) =>
             services.GetRequiredService<IQueryHandler<TQuery, TResult>>().HandleAsync((TQuery)request, cancellationToken);
     }

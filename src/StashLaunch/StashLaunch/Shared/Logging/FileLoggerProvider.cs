@@ -47,7 +47,9 @@ public sealed class FileLoggerProvider : ILoggerProvider
         _timeProvider = timeProvider;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// 分類ごとのロガーを作る。
+    /// </summary>
     public ILogger CreateLogger(string categoryName) =>
         _loggers.GetOrAdd(categoryName, name => new FileLogger(this, name));
 
@@ -98,7 +100,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
         Directory.CreateDirectory(_directory);
         DeleteOldFiles(date);
 
-        var path = Path.Combine(_directory, $"{FilePrefix}{date:yyyyMMdd}.log");
+        var path = Path.Combine(_directory, $"{FilePrefix}{date.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}.log");
         _writer = new StreamWriter(new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
         {
             AutoFlush = true,
@@ -151,14 +153,20 @@ public sealed class FileLoggerProvider : ILoggerProvider
     /// <param name="category">分類名。</param>
     private sealed class FileLogger(FileLoggerProvider provider, string category) : ILogger
     {
-        /// <inheritdoc/>
+        /// <summary>
+        /// スコープを始める。スコープは記録しない。
+        /// </summary>
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull => null;
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// 指定の細かさで記録するかを返す。
+        /// </summary>
         public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// ログを1件書き込む。
+        /// </summary>
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             if (IsEnabled(logLevel))

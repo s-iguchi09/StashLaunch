@@ -41,7 +41,9 @@ public class InProcessMediatorTests
     /// <summary><see cref="DoubleCommand"/> を処理する。</summary>
     public sealed class DoubleCommandHandler : ICommandHandler<DoubleCommand, int>
     {
-        /// <inheritdoc/>
+        /// <summary>
+        /// 値を2倍にして返す。
+        /// </summary>
         public ValueTask<int> HandleAsync(DoubleCommand command, CancellationToken cancellationToken) =>
             ValueTask.FromResult(command.Value * 2);
     }
@@ -53,7 +55,9 @@ public class InProcessMediatorTests
     /// <summary><see cref="LengthQuery"/> を処理する。</summary>
     public sealed class LengthQueryHandler : IQueryHandler<LengthQuery, int>
     {
-        /// <inheritdoc/>
+        /// <summary>
+        /// 文字列の長さを返す。
+        /// </summary>
         public ValueTask<int> HandleAsync(LengthQuery query, CancellationToken cancellationToken) =>
             ValueTask.FromResult(query.Text.Length);
     }
