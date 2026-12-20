@@ -38,6 +38,10 @@ internal static class Native
     [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int x, int y);
 
+    /// <summary>窓を前面に出す。</summary>
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(nint window);
+
     /// <summary>メッセージを送り、処理を待たずに戻る。</summary>
     [DllImport("user32.dll")]
     public static extern bool PostMessageW(nint window, uint message, nint wParam, nint lParam);

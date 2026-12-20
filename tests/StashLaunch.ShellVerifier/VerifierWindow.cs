@@ -411,6 +411,12 @@ internal sealed class VerifierWindow : Window
             if (!Native.IsShown(_self))
             {
                 Native.Send(Native.Chord(Win, Ctrl, F4));
+
+                // 閉じると左隣のデスクトップへ移る。元のデスクトップが左隣でないときは、
+                // 検証窓を前面に出して、検証窓のあるデスクトップへ切り替えさせる
+                Thread.Sleep(700);
+                if (!Native.IsShown(_self))
+                    Native.SetForegroundWindow(_self);
                 WaitFor("元のデスクトップ", 3000, () => Native.IsShown(_self));
                 Thread.Sleep(500);
             }
