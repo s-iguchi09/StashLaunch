@@ -94,8 +94,10 @@ public sealed class FileLoggerProvider : ILoggerProvider
         if (_writer is not null && _writerDate == date)
             return _writer;
 
-        _writer?.Dispose();
+        // 閉じるのに失敗しても、閉じたはずの書き込み先を使い続けないよう、先に手放す
+        var previous = _writer;
         _writer = null;
+        previous?.Dispose();
 
         Directory.CreateDirectory(_directory);
         DeleteOldFiles(date);
@@ -141,8 +143,16 @@ public sealed class FileLoggerProvider : ILoggerProvider
     {
         lock (_lock)
         {
-            _writer?.Dispose();
+            var writer = _writer;
             _writer = null;
+            try
+            {
+                writer?.Dispose();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // ディスクが一杯などで書き出せなくても、終了処理は止めない
+            }
         }
     }
 

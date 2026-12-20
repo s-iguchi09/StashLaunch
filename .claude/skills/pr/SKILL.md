@@ -73,10 +73,10 @@ description: 現在の変更をPR化し、CodeRabbitのレビュー指摘がゼ�
     （`git add` は既存の staged 差分を解除しないため、放置すると commit・push されてしまう）。
   - 対象外の変更・身に覚えのない差分・秘密情報が混在して分離できない場合は、**push せず停止して
     ユーザーへ報告**する。
-  - commit の前に、AGENTS.md の `dotnet build` と `dotnet test` を実行する。失敗したら直してから進む
-    （レビューが初回で指摘ゼロだと、ステップ 6 の検証を一度も通らずに終わるため）。
   - 日本語メッセージで論理単位ごとに commit。メッセージ末尾に付与:
     `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+- **未コミットの変更の有無にかかわらず**、push の前に AGENTS.md の `dotnet build` と `dotnet test` を実行する。
+  失敗したら直して commit してから進む（レビューが初回で指摘ゼロだと、ステップ 6 の検証を一度も通らずに終わるため）。
 - リモートへ push: `git push -u origin <branch>`
 - **PR に出せる変更が無い場合**（`main` と差分ゼロ）はその旨を報告して停止。
 
@@ -120,7 +120,15 @@ push だけでは再レビューされない。必ず PR に明示コメント�
 
 - **A（Webhook）**: `mcp__github__add_issue_comment`（または同等の PR コメントツール）で上記コマンドを投稿。
 - **B（ポーリング）**: レビュー依頼の **直前に基準時刻を記録**する。同一秒のレビュー取りこぼしを
-  防ぐため **1 秒前にずらす**（`since=$(date -u -d '-1 second' +%Y-%m-%dT%H:%M:%SZ)`）。PR の先頭コミットも記録する（`head=$(gh api repos/s-iguchi09/StashLaunch/pulls/<n> --jq .head.sha)`）。そのうえで投稿する。
+  防ぐため **1 秒前にずらす**（`since=$(date -u -d '-1 second' +%Y-%m-%dT%H:%M:%SZ)`）。PR の先頭コミットも記録する（`head=$(gh api repos/s-iguchi09/StashLaunch/pulls/<n> --jq .head.sha)`）。
+  さらに、依頼の前からあるレビューとコメントの ID を記録しておき、前のラウンドの結果を今回の結果と取り違えないようにする。
+  時刻だけで絞ると、1 秒の余白に入った前のラウンドの完了コメントを拾うことがあるため。そのうえで投稿する。
+
+  ```bash
+  known=$(mktemp)
+  { gh api --paginate "repos/s-iguchi09/StashLaunch/pulls/<n>/reviews?per_page=100" --jq '.[].id'
+    gh api --paginate "repos/s-iguchi09/StashLaunch/issues/<n>/comments?per_page=100" --jq '.[].id'; } > "$known"
+  ```
 
   ```powershell
   # 初回ラウンド
@@ -159,6 +167,7 @@ CodeRabbit のレビューは数分かかる。完了を待って自動で次へ
   ```bash
   n="<PR番号>"; since="<ステップ4Bで記録した時刻(1秒マージン)>"; repo="s-iguchi09/StashLaunch"
   head="<ステップ4Bで依頼の直前に記録した PR の先頭コミット(gh api repos/$repo/pulls/$n --jq .head.sha)>"
+  known="<ステップ4Bで依頼の直前に記録した、既存のレビューとコメントの ID のファイル>"
   filt='.user.type=="Bot" and (.user.login|startswith("coderabbitai"))'
   deadline=$(( $(date +%s) + 900 ))                       # 15分で打ち切り
   while [ "$(date +%s)" -lt "$deadline" ]; do
@@ -170,11 +179,13 @@ CodeRabbit のレビューは数分かかる。完了を待って自動で次へ
     [ "$cur" != "$head" ] && { echo "HEAD_CHANGED $head -> $cur"; exit 2; }
     rev=$(timeout 50 gh api --paginate "repos/$repo/pulls/$n/reviews?per_page=100" \
       --jq ".[]|select($filt and .submitted_at>\"$since\" and .commit_id==\"$head\")|.id"); rc=$?
+    rev=$(printf '%s\n' "$rev" | grep -vxF -f "$known" | grep .)          # 依頼の前からあるものは除く
     [ "$rc" -ne 0 ] && { echo "API_ERROR rev rc=$rc"; exit 1; }   # 失敗を0扱いにしない
     # (2) 指摘ゼロ: review 提出は無く「Review finished」完了コメントだけが返る
     ack=$(timeout 50 gh api --paginate "repos/$repo/issues/$n/comments?per_page=100" \
       --jq ".[]|select($filt and .created_at>\"$since\" and (.body|test(\"Review finished|Actionable comments posted\")))|.id"); rc=$?
     [ "$rc" -ne 0 ] && { echo "API_ERROR ack rc=$rc"; exit 1; }
+    ack=$(printf '%s\n' "$ack" | grep -vxF -f "$known" | grep .)
     if [ -n "$rev$ack" ]; then                             # どちらかあれば1ラウンド完了
       echo "review-complete rev=$(printf '%s' "$rev"|grep -c .) ack=$(printf '%s' "$ack"|grep -c .)"; break
     fi

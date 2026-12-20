@@ -168,20 +168,41 @@ internal static class Native
         public int Bottom;
     }
 
-    /// <summary>1つの入力。</summary>
-    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    /// <summary>1つの入力。共用体の位置はポインターの幅で変わるので、並び順と大きさは実行環境に任せる。</summary>
+    [StructLayout(LayoutKind.Sequential)]
     public struct Input
     {
         /// <summary>種類。0 がマウス、1 がキーボード。</summary>
-        [FieldOffset(0)]
         public uint Type;
 
+        /// <summary>マウスかキーボードの入力。</summary>
+        public InputUnion Union;
+
         /// <summary>マウスの入力。</summary>
-        [FieldOffset(8)]
+        public MouseInput Mouse
+        {
+            readonly get => Union.Mouse;
+            set => Union.Mouse = value;
+        }
+
+        /// <summary>キーボードの入力。</summary>
+        public KeyboardInput Keyboard
+        {
+            readonly get => Union.Keyboard;
+            set => Union.Keyboard = value;
+        }
+    }
+
+    /// <summary>マウスとキーボードの入力の共用体。</summary>
+    [StructLayout(LayoutKind.Explicit)]
+    public struct InputUnion
+    {
+        /// <summary>マウスの入力。</summary>
+        [FieldOffset(0)]
         public MouseInput Mouse;
 
         /// <summary>キーボードの入力。</summary>
-        [FieldOffset(8)]
+        [FieldOffset(0)]
         public KeyboardInput Keyboard;
     }
 

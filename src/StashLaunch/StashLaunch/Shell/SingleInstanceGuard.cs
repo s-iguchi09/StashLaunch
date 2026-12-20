@@ -64,11 +64,10 @@ public sealed class SingleInstanceGuard : IDisposable
         var started = Stopwatch.GetTimestamp();
         do
         {
-            var window = User32.FindWindowW(null, title);
+            var window = FindOwnWindow(title, out var processId);
             if (window != 0)
             {
                 // いま前面に出る権利を持つのはこのプロセスなので、1つ目に譲る
-                User32.GetWindowThreadProcessId(window, out var processId);
                 User32.AllowSetForegroundWindow(processId);
                 return User32.PostMessageW(window, ShowMessage, 0, 0);
             }
@@ -78,6 +77,35 @@ public sealed class SingleInstanceGuard : IDisposable
         while (Stopwatch.GetElapsedTime(started) < NotifyTimeout);
 
         return false;
+    }
+
+    /// <summary>
+    /// 指定のタイトルの窓のうち、同じ実行ファイルから起動したプロセスのものを探す。
+    /// 別のアプリが同じタイトルの窓を作っていても、前面に出る権利をそのアプリへ渡さないため。
+    /// </summary>
+    /// <param name="title">窓のタイトル。</param>
+    /// <param name="processId">見つけた窓のプロセス ID。</param>
+    /// <returns>見つけた窓。無ければ 0。</returns>
+    private static nint FindOwnWindow(string title, out uint processId)
+    {
+        var ownPath = Environment.ProcessPath;
+        for (var window = User32.FindWindowExW(0, 0, null, title); window != 0; window = User32.FindWindowExW(0, window, null, title))
+        {
+            User32.GetWindowThreadProcessId(window, out processId);
+            try
+            {
+                using var process = Process.GetProcessById((int)processId);
+                if (string.Equals(process.MainModule?.FileName, ownPath, StringComparison.OrdinalIgnoreCase))
+                    return window;
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // 調べている間に終了したか、中を見られないプロセスは、対象にしない
+            }
+        }
+
+        processId = 0;
+        return 0;
     }
 
     /// <summary>

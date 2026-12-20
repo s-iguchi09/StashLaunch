@@ -97,9 +97,9 @@ internal static class User32
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(nint window, out uint processId);
 
-    /// <summary>タイトルから窓を探す。</summary>
+    /// <summary>タイトルから窓を探す。指定した窓の次から探す。</summary>
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    public static extern nint FindWindowW(string? className, string? windowName);
+    public static extern nint FindWindowExW(nint parent, nint childAfter, string? className, string? windowName);
 
     /// <summary>名前に対応する、システム全体で共通のメッセージ番号を返す。</summary>
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

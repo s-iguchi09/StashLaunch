@@ -88,6 +88,8 @@ public sealed class LauncherWindowService(
         var started = Stopwatch.GetTimestamp();
         if (IsOpen)
         {
+            // 前の呼び出しで cloak を外せなかったときのため、見せる処理もやり直す
+            Reveal();
             Activate();
             return;
         }
@@ -139,8 +141,9 @@ public sealed class LauncherWindowService(
         if (!IsOpen)
             return;
 
-        IsOpen = false;
+        // cloak を掛けられなかったときは、表示中のまま扱い、次の Close でやり直せるようにする
         Dwmapi.SetCloak(_handle, true);
+        IsOpen = false;
         viewModel.Reset();
         ShowAgain();
     }

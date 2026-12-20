@@ -33,11 +33,13 @@ public sealed class ShellHost : IDisposable
     public static ShellHost? Start(Application application)
     {
         var paths = AppPaths.FromEnvironment();
-        if (SingleInstanceGuard.TryAcquire(paths) is not { } singleInstance)
-        {
-            SingleInstanceGuard.RequestShow(paths);
+        var singleInstance = SingleInstanceGuard.TryAcquire(paths);
+
+        // 1つ目に頼めなかったときは、1つ目が終わりかけていることがあるので、もう一度だけ目印を取りに行く
+        if (singleInstance is null && !SingleInstanceGuard.RequestShow(paths))
+            singleInstance = SingleInstanceGuard.TryAcquire(paths);
+        if (singleInstance is null)
             return null;
-        }
 
         var host = BuildHost(application, paths, singleInstance);
         var recorder = host.Services.GetRequiredService<UnhandledExceptionRecorder>();

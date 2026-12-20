@@ -27,7 +27,7 @@
 }
 ```
 
-`showHotkey` は、`Ctrl`、`Alt`、`Shift`、`Win` と1つのキーを `+` でつなげて書きます（例: `Ctrl+Alt+S`、`Win+F2`）。`F1`〜`F24` は単独でも使えます。
+`showHotkey` は、`Ctrl`、`Alt`、`Shift`、`Win` と1つのキーを `+` でつなげて書きます（例: `Ctrl+Alt+S`、`Win+F2`）。`F1`〜`F24` は単独でも使えます。それ以外のキーには、`Ctrl`、`Alt`、`Win` のどれかが要ります（`Shift+A` のように `Shift` だけでは使えません）。
 
 ログは `%AppData%\StashLaunch\logs` に14日分残ります。
 

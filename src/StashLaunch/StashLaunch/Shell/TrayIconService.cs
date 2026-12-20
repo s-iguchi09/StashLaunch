@@ -40,6 +40,9 @@ public sealed class TrayIconService : IDisposable
     /// <summary>アイコン。読み込む前は 0。</summary>
     private nint _icon;
 
+    /// <summary>アイコンが無いために出せなかったお知らせ。アイコンを置けたときに出し直す。</summary>
+    private readonly List<(string Title, string Text)> _pendingWarnings = [];
+
     /// <summary>
     /// 通知を受け取る窓を指定して初期化する。
     /// </summary>
@@ -79,6 +82,12 @@ public sealed class TrayIconService : IDisposable
 
         data.Version = Shell32.NOTIFYICON_VERSION_4;
         Shell32.Shell_NotifyIconW(Shell32.NIM_SETVERSION, ref data);
+
+        // タスクバーの用意ができる前に出せなかったお知らせを、ここで出し直す
+        var pending = _pendingWarnings.ToArray();
+        _pendingWarnings.Clear();
+        foreach (var (title, text) in pending)
+            ShowWarning(title, text);
     }
 
     /// <summary>
@@ -93,7 +102,11 @@ public sealed class TrayIconService : IDisposable
         data.Info = text;
         data.InfoFlags = Shell32.NIIF_WARNING;
         if (!Shell32.Shell_NotifyIconW(Shell32.NIM_MODIFY, ref data))
-            _logger.LogWarning("お知らせを出せませんでした。見出し: {Title}", title);
+        {
+            // アイコンがまだ無いときは、置けたときに出し直す
+            _logger.LogWarning("お知らせを出せませんでした。アイコンを置けたら出し直します。見出し: {Title}", title);
+            _pendingWarnings.Add((title, text));
+        }
     }
 
     /// <summary>
