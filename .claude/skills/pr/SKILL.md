@@ -125,9 +125,11 @@ push だけでは再レビューされない。必ず PR に明示コメント�
   時刻だけで絞ると、1 秒の余白に入った前のラウンドの完了コメントを拾うことがあるため。そのうえで投稿する。
 
   ```bash
+  # 取得に失敗したら、レビューを依頼せずに止める(取り違えを防げないため)
   known=$(mktemp)
-  { gh api --paginate "repos/s-iguchi09/StashLaunch/pulls/<n>/reviews?per_page=100" --jq '.[].id'
-    gh api --paginate "repos/s-iguchi09/StashLaunch/issues/<n>/comments?per_page=100" --jq '.[].id'; } > "$known"
+  timeout 50 gh api --paginate "repos/s-iguchi09/StashLaunch/pulls/<n>/reviews?per_page=100" --jq '.[].id' > "$known" \
+    && timeout 50 gh api --paginate "repos/s-iguchi09/StashLaunch/issues/<n>/comments?per_page=100" --jq '.[].id' >> "$known" \
+    || { echo "API_ERROR known"; exit 1; }
   ```
 
   ```powershell
