@@ -42,10 +42,10 @@ public sealed class LauncherWindowService(
         _size = new(window.Width, window.Height);
         _handle = new WindowInteropHelper(window).EnsureHandle();
 
-        // ShowInTaskbar="False" にすると WPF が隠れた親の窓を付け、仮想デスクトップ間で移せなくなる。
-        // 親を持たない窓のまま、タスクバーと Alt+Tab から外す
-        var style = User32.GetWindowLongPtrW(_handle, User32.GWL_EXSTYLE);
-        User32.SetWindowLongPtrW(_handle, User32.GWL_EXSTYLE, (nint)((long)style | User32.WS_EX_TOOLWINDOW));
+        // どの仮想デスクトップにも属さない窓にする。属していると、別のデスクトップで呼び出したときに
+        // 窓のあるデスクトップへ切り替わってしまう。
+        // ShowInTaskbar="False" は WPF が隠れた親の窓を付けるため使わず、WPF が付ける WS_EX_APPWINDOW も外す
+        ApplyToolWindowStyle();
 
         var source = HwndSource.FromHwnd(_handle)!;
         source.CompositionTarget!.BackgroundColor = Colors.Transparent;
@@ -54,9 +54,28 @@ public sealed class LauncherWindowService(
         Dwmapi.SetAcrylic(_handle);
 
         window.Deactivated += (_, _) => Close();
+
+        // Alt+F4 などで閉じられても、窓は捨てずに隠すだけにする。
+        // アプリの終了やログオフでは WPF が取り消しを無視して閉じるので、ここで止めても終了は妨げない。
+        // WM_CLOSE を窓のフックで握りつぶすと、終了時に WPF が WM_CLOSE を送り続けて終われなくなる
+        window.Closing += (_, e) =>
+        {
+            e.Cancel = true;
+            Close();
+        };
         window.ShowActivated = false;
         Dwmapi.SetCloak(_handle, true);
         window.Show();
+        ApplyToolWindowStyle();
+    }
+
+    /// <summary>
+    /// タスクバーと Alt+Tab に出さず、どの仮想デスクトップにも属さない窓にする。
+    /// </summary>
+    private void ApplyToolWindowStyle()
+    {
+        var style = (long)User32.GetWindowLongPtrW(_handle, User32.GWL_EXSTYLE);
+        User32.SetWindowLongPtrW(_handle, User32.GWL_EXSTYLE, (nint)((style | User32.WS_EX_TOOLWINDOW) & ~User32.WS_EX_APPWINDOW));
     }
 
     /// <inheritdoc/>
@@ -83,20 +102,29 @@ public sealed class LauncherWindowService(
             logger.LogInformation("窓を今の仮想デスクトップへ移しました。方法: {Method}", isMoved ? "移動" : "表示し直し");
         }
 
+        var desktopChecked = Stopwatch.GetTimestamp();
         var isDpiChanged = MoveToCursorMonitor();
+        var moved = Stopwatch.GetTimestamp();
 
-        // テーマが変わると WPF が背景を設定し直すため、毎回 Acrylic に戻す
-        Dwmapi.SetAcrylic(_handle);
-
-        // 呼び出し直後の入力を受け取れるよう、見せるより先にフォーカスを移す
+        // 呼び出し直後の入力を受け取れるよう、見せるより先にフォーカスを移す。
+        // 見せるのを先にしても速くならず、計測では入力の取りこぼしが増えた
         Activate();
+        var activated = Stopwatch.GetTimestamp();
 
+        // DPI の違う画面へ移したときは、新しい DPI で描き直してから見せる
         if (isDpiChanged)
-            window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Reveal); // 新しい DPI で描き直してから見せる
+            window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Reveal);
         else
             Reveal();
 
-        logger.LogDebug("表示の処理 開始={Started} 所要={Elapsed:F1}ms", started, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        logger.LogDebug(
+            "表示の処理 開始={Started} 所要={Elapsed:F1}ms 内訳: デスクトップ={Desktop:F1} 位置={Move:F1} 前面={Activate:F1} 見せる={Reveal:F1}",
+            started,
+            Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            Stopwatch.GetElapsedTime(started, desktopChecked).TotalMilliseconds,
+            Stopwatch.GetElapsedTime(desktopChecked, moved).TotalMilliseconds,
+            Stopwatch.GetElapsedTime(moved, activated).TotalMilliseconds,
+            Stopwatch.GetElapsedTime(activated).TotalMilliseconds);
     }
 
     /// <inheritdoc/>
@@ -196,10 +224,11 @@ public sealed class LauncherWindowService(
                 handled = true;
                 break;
 
-            // Alt+F4 などで閉じられても、窓は捨てずに隠すだけにする
-            case User32.WM_CLOSE:
-                handled = true;
-                Close();
+            // テーマの変更で WPF が背景を設定し直すため、WPF の処理が終わってから Acrylic に戻す
+            case User32.WM_SETTINGCHANGE:
+            case User32.WM_THEMECHANGED:
+            case User32.WM_DWMCOMPOSITIONCHANGED:
+                window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Dwmapi.SetAcrylic(_handle));
                 break;
         }
 

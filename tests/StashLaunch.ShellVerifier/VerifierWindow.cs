@@ -30,6 +30,9 @@ internal sealed class VerifierWindow : Window
     /// <summary>検証の前にフォーカスを置いておく入力欄。</summary>
     private readonly TextBox _sink = new() { Height = 40, VerticalAlignment = VerticalAlignment.Top };
 
+    /// <summary>較正で色を変える、検証窓の中央の四角。</summary>
+    private readonly Rectangle _marker = new() { Width = 40, Height = 40, Fill = Brushes.SeaGreen };
+
     /// <summary>検証の開始からの経過時間。</summary>
     private readonly Stopwatch _elapsed = Stopwatch.StartNew();
 
@@ -77,7 +80,7 @@ internal sealed class VerifierWindow : Window
             stripes.Children.Add(stripe);
         }
 
-        Content = new Grid { Children = { stripes, _sink } };
+        Content = new Grid { Children = { stripes, _sink, _marker } };
         Loaded += (_, _) =>
         {
             _self = new WindowInteropHelper(this).Handle;
@@ -98,6 +101,7 @@ internal sealed class VerifierWindow : Window
             StartLauncher();
             EnsureFront();
             var ime = GetIme(_self);
+            Calibrate(20);
             VerifyRepeatedShow(50);
             VerifyTyping("英字", isImeOn: false, count: 10, ['A', 'B', 'C'], "abc");
             VerifyTyping("日本語IME", isImeOn: true, count: 20, ['K', 'A'], "か");
@@ -105,6 +109,7 @@ internal sealed class VerifierWindow : Window
             VerifySecondInstance();
             VerifyOtherScreen();
             VerifyVirtualDesktop();
+            VerifyAltF4();
             VerifyTray();
         }
         catch (Exception ex)
@@ -154,6 +159,42 @@ internal sealed class VerifierWindow : Window
         info.Environment["STASHLAUNCH_DATA_DIR"] = System.IO.Path.Combine(_resultDirectory, "data");
         info.Environment["STASHLAUNCH_LOG_LEVEL"] = "Debug";
         return Process.Start(info)!;
+    }
+
+    /// <summary>
+    /// 検証窓の中央の色を自分で変え、画面の色の変化として読み取れるまでの時間を測る。
+    /// WPF の描画、DWM の合成、GetPixel の遅れの合計で、ランチャーの計測に含まれる下限の目安になる。
+    /// </summary>
+    /// <param name="count">回数。</param>
+    private void Calibrate(int count)
+    {
+        Native.GetWindowRect(_self, out var rect);
+        int x = (rect.Left + rect.Right) / 2, y = (rect.Top + rect.Bottom) / 2;
+        var times = new List<double>();
+        var dc = Native.GetDC(0);
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var before = Native.GetPixel(dc, x, y);
+                var started = Stopwatch.GetTimestamp();
+                Dispatcher.Invoke(() => _marker.Fill = i % 2 == 0 ? Brushes.MediumPurple : Brushes.SeaGreen);
+                while (Native.GetPixel(dc, x, y) == before)
+                {
+                    if (Stopwatch.GetElapsedTime(started).TotalMilliseconds > 1000)
+                        throw new TimeoutException("較正で色が変わらない");
+                }
+
+                times.Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                Thread.Sleep(50);
+            }
+        }
+        finally
+        {
+            Native.ReleaseDC(0, dc);
+        }
+
+        Log($"較正 自分の窓の色の変化を読むまで {Summarize(times)}");
     }
 
     /// <summary>
@@ -257,7 +298,11 @@ internal sealed class VerifierWindow : Window
         for (var i = 0; i < count; i++)
         {
             EnsureFront();
-            Native.Send([.. HotkeyInputs(), .. keys.SelectMany(k => Native.Chord(k))]);
+            // 人が打てるいちばん早い時機として、前面が切り替わった直後に打つ。
+            // ホットキーと文字をまとめて送ると、前面が切り替わる前に文字が元の窓へ届いてしまう
+            Native.Send(HotkeyInputs());
+            WaitFor("前面", 2000, () => Native.GetForegroundWindow() == _launcher);
+            Native.Send([.. keys.SelectMany(k => Native.Chord(k))]);
             WaitFor("表示", 2000, () => Native.IsShown(_launcher));
             Thread.Sleep(150);
             if (GetIme(_launcher) != isImeOn)
@@ -368,8 +413,11 @@ internal sealed class VerifierWindow : Window
 
         // 項目は「表示」「終了」の順に2つ並ぶ
         Native.GetWindowRect(menu, out var menuRect);
-        Native.SetCursorPos((menuRect.Left + menuRect.Right) / 2, menuRect.Top + ((menuRect.Bottom - menuRect.Top) * 3 / 4));
+        var clickPoint = ((menuRect.Left + menuRect.Right) / 2, menuRect.Top + ((menuRect.Bottom - menuRect.Top) * 3 / 4));
+        Native.SetCursorPos(clickPoint.Item1, clickPoint.Item2);
         Thread.Sleep(100);
+        Native.GetCursorPos(out var cursor);
+        Log($"トレイ メニュー=({menuRect.Left},{menuRect.Top})-({menuRect.Right},{menuRect.Bottom}) カーソル=({cursor.X},{cursor.Y}) 前面がメニューの持ち主={Native.GetForegroundWindow() == messageWindow}");
         Native.Click();
         var hasExited = _process!.WaitForExit(5000);
         Log($"トレイ 「終了」で終了={hasExited} 終了コード={(hasExited ? _process.ExitCode : null)}");
@@ -433,6 +481,32 @@ internal sealed class VerifierWindow : Window
         Native.Send(Native.Chord(Escape));
         WaitFor("Esc で隠れる", 2000, () => !Native.IsShown(_launcher));
         Thread.Sleep(60);
+    }
+
+    /// <summary>
+    /// Alt+F4 で窓が隠れるだけで、アプリは終了しないことを調べる。
+    /// </summary>
+    private void VerifyAltF4()
+    {
+        EnsureFront();
+        Open();
+        Native.Send(Native.Chord(Alt, F4));
+        var isHidden = false;
+        try
+        {
+            WaitFor("Alt+F4 で隠れる", 2000, () => !Native.IsShown(_launcher));
+            isHidden = true;
+        }
+        catch (TimeoutException)
+        {
+        }
+
+        Thread.Sleep(300);
+        var isAlive = !_process!.HasExited;
+        Open();
+        var isReopened = Native.IsShown(_launcher);
+        CloseByEscape();
+        Log($"Alt+F4 隠れる={isHidden} アプリが残る={isAlive} もう一度表示={isReopened}");
     }
 
     /// <summary>

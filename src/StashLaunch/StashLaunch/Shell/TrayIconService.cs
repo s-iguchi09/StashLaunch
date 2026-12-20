@@ -181,6 +181,7 @@ public sealed class TrayIconService : IDisposable
         User32.SetForegroundWindow(_messageWindow.Handle);
         var selected = User32.TrackPopupMenuEx(menu, User32.TPM_RETURNCMD | User32.TPM_RIGHTBUTTON, x, y, _messageWindow.Handle, 0);
         User32.DestroyMenu(menu);
+        _logger.LogDebug("トレイのメニュー 選んだ項目={Selected}", selected);
 
         if (selected == ShowMenuId)
             _showRequested.OnNext(Unit.Default);

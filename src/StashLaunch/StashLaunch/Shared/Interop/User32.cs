@@ -7,14 +7,20 @@ namespace StashLaunch.Shared.Interop;
 /// </summary>
 internal static class User32
 {
-    /// <summary>窓を閉じる要求。</summary>
-    public const int WM_CLOSE = 0x0010;
+    /// <summary>システムの設定が変わった通知。</summary>
+    public const int WM_SETTINGCHANGE = 0x001A;
 
     /// <summary>右クリックメニューの要求。</summary>
     public const int WM_CONTEXTMENU = 0x007B;
 
     /// <summary>システムメニューのコマンド。</summary>
     public const int WM_SYSCOMMAND = 0x0112;
+
+    /// <summary>DWM の合成の有無が変わった通知。</summary>
+    public const int WM_DWMCOMPOSITIONCHANGED = 0x031E;
+
+    /// <summary>テーマが変わった通知。</summary>
+    public const int WM_THEMECHANGED = 0x031A;
 
     /// <summary>ホットキーが押された通知。</summary>
     public const int WM_HOTKEY = 0x0312;
@@ -48,6 +54,9 @@ internal static class User32
 
     /// <summary>拡張スタイル: タスクバーと Alt+Tab に出さない窓。</summary>
     public const long WS_EX_TOOLWINDOW = 0x80;
+
+    /// <summary>拡張スタイル: タスクバーに出す窓。</summary>
+    public const long WS_EX_APPWINDOW = 0x40000;
 
     /// <summary>窓の属性を返す。</summary>
     [DllImport("user32.dll", SetLastError = true)]

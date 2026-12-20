@@ -65,6 +65,8 @@ Windows 11 用ランチャー。AI エージェント（Claude / その他モデ
 - **`SC_KEYMENU` を握りつぶす処理を消さない。** 消すと、`Alt` を含むキーで呼び出した直後の1文字目が消える。
 - **窓の `ResizeMode` は `CanResize` のままにする。** `NoResize` にすると Acrylic が単色になる。
 - **隠している間も、窓は DWM の cloak で見えなくしたまま表示しておく。** 呼び出しを速くするため。
+- **窓に `WS_EX_APPWINDOW` を残さない。** 残すと、別の仮想デスクトップで呼び出したときに、窓のあるデスクトップへ切り替わる。
+- **閉じる操作を隠す処理に変えるのは `Closing` イベントで行う。** 窓のフックで `WM_CLOSE` を握りつぶすと、アプリの終了時に WPF が `WM_CLOSE` を送り続けて終われなくなる。
 - **`ThemeMode` は実験的 API。** `FluentTheme` クラスの外で使わない。
 - **データは `%AppData%\StashLaunch` に置く。** `%LocalAppData%\StashLaunch` はインストーラーが使い、削除時に消える。
 - **既定のホットキーを PowerToys の既定キーと重ねない。**
