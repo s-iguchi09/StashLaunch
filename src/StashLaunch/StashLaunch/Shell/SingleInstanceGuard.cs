@@ -1,0 +1,117 @@
+using R3;
+using StashLaunch.Shared;
+using StashLaunch.Shared.Interop;
+using System.Diagnostics;
+
+namespace StashLaunch.Shell;
+
+/// <summary>
+/// 多重起動を防ぐ。2つ目の起動は、1つ目に窓を出すよう頼んで終わる。
+/// </summary>
+public sealed class SingleInstanceGuard : IDisposable
+{
+    /// <summary>1つ目の起動が受け取れるようになるのを待つ長さ。</summary>
+    private static readonly TimeSpan NotifyTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>窓を出すよう頼むメッセージの番号。</summary>
+    private static readonly uint ShowMessage = User32.RegisterWindowMessageW("StashLaunch.Show");
+
+    /// <summary>1つ目の起動であることを示す目印。プロセスが終わると自動で消える。</summary>
+    private readonly Mutex _mutex;
+
+    /// <summary>窓を出すよう頼まれたことの通知元。</summary>
+    private readonly Subject<Unit> _showRequested = new();
+
+    /// <summary>
+    /// 取得済みの目印から初期化する。
+    /// </summary>
+    /// <param name="mutex">目印。</param>
+    private SingleInstanceGuard(Mutex mutex) => _mutex = mutex;
+
+    /// <summary>2つ目の起動から、窓を出すよう頼まれた。</summary>
+    public Observable<Unit> ShowRequested => _showRequested;
+
+    /// <summary>
+    /// 1つ目の起動かどうかを調べ、そうなら目印を取る。
+    /// </summary>
+    /// <param name="paths">データの置き場所。</param>
+    /// <returns>1つ目の起動なら目印。すでに起動しているときは <see langword="null"/>。</returns>
+    public static SingleInstanceGuard? TryAcquire(AppPaths paths)
+    {
+        var mutex = new Mutex(initiallyOwned: false, $@"Local\{paths.InstanceName}", out var createdNew);
+        if (createdNew)
+            return new(mutex);
+
+        mutex.Dispose();
+        return null;
+    }
+
+    /// <summary>
+    /// 通知を受け取る窓のタイトルを返す。
+    /// </summary>
+    /// <param name="paths">データの置き場所。</param>
+    /// <returns>窓のタイトル。</returns>
+    public static string GetMessageWindowTitle(AppPaths paths) => $"{paths.InstanceName}.MessageWindow";
+
+    /// <summary>
+    /// 1つ目の起動に、窓を出すよう頼む。1つ目が起動の途中なら、受け取れるようになるまで待つ。
+    /// </summary>
+    /// <param name="paths">データの置き場所。</param>
+    /// <returns>頼めたら <see langword="true"/>。</returns>
+    public static bool RequestShow(AppPaths paths)
+    {
+        var title = GetMessageWindowTitle(paths);
+        var started = Stopwatch.GetTimestamp();
+        do
+        {
+            var window = User32.FindWindowW(null, title);
+            if (window != 0)
+            {
+                // いま前面に出る権利を持つのはこのプロセスなので、1つ目に譲る
+                User32.GetWindowThreadProcessId(window, out var processId);
+                User32.AllowSetForegroundWindow(processId);
+                return User32.PostMessageW(window, ShowMessage, 0, 0);
+            }
+
+            Thread.Sleep(50);
+        }
+        while (Stopwatch.GetElapsedTime(started) < NotifyTimeout);
+
+        return false;
+    }
+
+    /// <summary>
+    /// 2つ目の起動からの通知を受け取り始める。
+    /// </summary>
+    /// <param name="messageWindow">通知を受け取る窓。</param>
+    public void Listen(ShellMessageWindow messageWindow) => messageWindow.AddHook(OnMessage);
+
+    /// <summary>
+    /// メッセージを処理する。
+    /// </summary>
+    /// <param name="window">窓のハンドル。</param>
+    /// <param name="message">メッセージの番号。</param>
+    /// <param name="wParam">追加の情報。</param>
+    /// <param name="lParam">追加の情報。</param>
+    /// <param name="handled">処理したかどうか。</param>
+    /// <returns>メッセージの戻り値。</returns>
+    private nint OnMessage(nint window, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        if ((uint)message == ShowMessage)
+        {
+            handled = true;
+            _showRequested.OnNext(Unit.Default);
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// 目印を手放す。
+    /// </summary>
+    public void Dispose()
+    {
+        _showRequested.Dispose();
+        _mutex.Dispose();
+    }
+}

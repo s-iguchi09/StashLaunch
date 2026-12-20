@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="StashLaunch/StashLaunch.csproj" />
+  <Project Path="StashLaunch.ShellExtension/StashLaunch.ShellExtension.csproj" />
+  <Folder Name="/tests/">
+    <Project Path="../../tests/StashLaunch.ShellVerifier/StashLaunch.ShellVerifier.csproj" />
+    <Project Path="../../tests/StashLaunch.Tests/StashLaunch.Tests.csproj" />
+  </Folder>
+</Solution>
