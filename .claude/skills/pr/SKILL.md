@@ -89,10 +89,12 @@ description: 現在の変更をPR化し、CodeRabbitのレビュー指摘がゼ�
   - 既存確認: `mcp__github__list_pull_requests`（`head` にブランチ、`base` に `main`）。
     返却の `base.ref == "main"` を必ず確認する。
   - 無ければ作成: `mcp__github__create_pull_request`（`base: main`）。
+    作成の直前に、B と同じく基準時刻 `since` と先頭コミット `head`（`git rev-parse HEAD`）を記録する。
+    既存 PR に依頼するときは、依頼の直前に記録する。
   - **購読**: `subscribe_pr_activity` で PR を購読し、以降のイベントを
     `<github-webhook-activity>` として受け取れるようにする。
   - **購読直後に状態を再取得**して取りこぼしを補う: `mcp__github__pull_request_read`
-    （`get_status` / `get_check_runs` / `get_review_comments`）。
+    （`get_status` / `get_check_runs` / `get_reviews` / `get_review_comments`）。
 - **B（ポーリング）**:
   - 既存確認: `gh pr list --head <branch> --base main --state open`
   - 無ければ作成。**作成の直前に、基準時刻 `since` と先頭コミット `head` を記録する**
@@ -123,7 +125,8 @@ push だけでは再レビューされない。必ず PR に明示コメント�
 
 - **A（Webhook）**: `mcp__github__add_issue_comment`（または同等の PR コメントツール）で上記コマンドを投稿。
 - **B（ポーリング）**: レビュー依頼の **直前に基準時刻を記録**する。同一秒のレビュー取りこぼしを
-  防ぐため **1 秒前にずらす**（`since=$(date -u -d '-1 second' +%Y-%m-%dT%H:%M:%SZ)`）。PR の先頭コミットも記録する（`head=$(gh api repos/s-iguchi09/StashLaunch/pulls/<n> --jq .head.sha)`）。
+  防ぐため **1 秒前にずらす**（`since=$(date -u -d '-1 second' +%Y-%m-%dT%H:%M:%SZ)`）。PR の先頭コミットも記録する（`head=$(timeout 50 gh api repos/s-iguchi09/StashLaunch/pulls/<n> --jq .head.sha)`）。
+  取得に失敗したとき（終了状態が 0 でない、または `head` が空）は、依頼を投稿せずに止める。
   さらに、依頼の前からあるレビューとコメントの ID を記録しておき、前のラウンドの結果を今回の結果と取り違えないようにする。
   時刻だけで絞ると、1 秒の余白に入った前のラウンドの完了コメントを拾うことがあるため。そのうえで投稿する。
   ただし、**PR 作成直後の自動レビューを使う（明示依頼を省く）ときは、`known` を空のファイルにする。**
@@ -198,6 +201,10 @@ CodeRabbit のレビューは数分かかる。完了を待って自動で次へ
       --jq ".[]|select($filt and .created_at>\"$since\" and (.body|test(\"Review finished|Actionable comments posted\")))|.id"); rc=$?
     [ "$rc" -ne 0 ] && { echo "API_ERROR ack rc=$rc"; exit 1; }
     ack=$(printf '%s\n' "$ack" | grep -vxF -f "$known" | grep .)
+    # 取得している間に push されていないかを、完了と判定する直前にも確かめる
+    cur=$(timeout 50 gh api "repos/$repo/pulls/$n" --jq .head.sha); rc=$?
+    [ "$rc" -ne 0 ] && { echo "API_ERROR head rc=$rc"; exit 1; }
+    [ "$cur" != "$head" ] && { echo "HEAD_CHANGED $head -> $cur"; exit 2; }
     if [ -n "$rev$ack" ]; then                             # どちらかあれば1ラウンド完了
       # 指摘の収集で使うので、件数ではなく ID を出す
       echo "review-complete rev_ids=$(printf '%s' "$rev"|tr '\n' ' ') ack_ids=$(printf '%s' "$ack"|tr '\n' ' ')"; break
@@ -228,6 +235,9 @@ CodeRabbit のレビューは数分かかる。完了を待って自動で次へ
   （中間シグナル。後から actionable な指摘が追加され得る）。
 
 **先頭コミットが変わったとき**: ループが `HEAD_CHANGED` で終わったら（依頼の後に別のコミットが push された）、そのレビューは完了と見なさず、ステップ 4 から依頼し直す。
+依頼し直すのは、前の依頼の結果（レビュー、完了コメント、上限のお知らせ）が届いてからにする。
+完了コメントはどの依頼のものかを示さないので、前の依頼の完了コメントが後から届くと、新しい依頼の完了と取り違えるため。
+前の依頼の結果は、監視を同じ `known` で続けて待ち、届いたら ID を `known` に足してから依頼し直す。
 
 **タイムアウト / フォールバック**: 15 分待ってどちらのシグナルも来ない場合は、最新レビュー本文と
 `@coderabbitai` の直近コメントを直接読んで状況を判断する。それでも判断できない時のみユーザーへ報告する。
