@@ -32,14 +32,23 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>ログの出力先。</summary>
     private readonly ILogger<StashBoardViewModel> _logger;
 
-    /// <summary>外した項目。新しいものが末尾。<c>Ctrl + Z</c> は末尾から戻す。ボタンは示していた項目を戻す。</summary>
-    private readonly List<StashItem> _removed = [];
+    /// <summary>
+    /// 外した項目。新しいものが上。ボタンも <c>Ctrl + Z</c> も上から戻す。
+    /// 外した順の逆に戻すので、外したときの位置をそのまま使える。
+    /// </summary>
+    private readonly Stack<StashItem> _removed = new();
 
     /// <summary>
     /// 変更の操作(登録、移動、解除、復元)と起動の待ち行列。ボタン、キー、ドラッグのどれから来ても、
     /// 受け付けた順に 1 つずつ行う。対象の項目は受け付けたときに決めておく。
     /// </summary>
     private readonly Subject<Func<CancellationToken, ValueTask>> _edits = new();
+
+    /// <summary>待ち行列に、終わっていない操作が無いかどうか。</summary>
+    private readonly ReactiveProperty<bool> _isIdle = new(true);
+
+    /// <summary>待ち行列にある、終わっていない操作の数。</summary>
+    private int _pendingEdits;
 
     /// <summary>起動できたことの通知。</summary>
     private readonly Subject<Unit> _launched = new();
@@ -70,8 +79,9 @@ public sealed class StashBoardViewModel : IDisposable
         _mediator = mediator;
         _logger = logger;
         _launched.AddTo(ref _disposables);
+        _isIdle.AddTo(ref _disposables);
         _edits.AddTo(ref _disposables);
-        _edits.SubscribeAwait((edit, ct) => edit(ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+        _edits.SubscribeAwait(RunEditAsync, AwaitOperation.Sequential).AddTo(ref _disposables);
         SelectedIndex = new BindableReactiveProperty<int>(-1).AddTo(ref _disposables);
         DropIndex = new BindableReactiveProperty<int>(-1).AddTo(ref _disposables);
         Message = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
@@ -118,17 +128,11 @@ public sealed class StashBoardViewModel : IDisposable
 
         // Ctrl + Z は、元に戻せるものがあるときだけ受け取り、無ければ検索欄の「元に戻す」に譲る
         var hasRemoved = UndoText.Select(text => text.Length > 0);
-        UndoCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
-        UndoCommand
-            .Subscribe(_ =>
-            {
-                // ボタンは項目の名前を示しているので、押したときに示していた項目を戻す
-                var item = _removed.Count > 0 ? _removed[^1] : null;
-                Enqueue(ct => UndoAsync(item, ct));
-            })
-            .AddTo(ref _disposables);
+        // ボタンは戻す項目の名前を示すので、示しているものが変わりうる間(操作が終わるまで)は押せないようにする
+        UndoCommand = hasRemoved.CombineLatest(_isIdle, (a, b) => a && b).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
+        UndoCommand.Subscribe(_ => Enqueue(UndoAsync)).AddTo(ref _disposables);
         UndoByKeyCommand = keys.CombineLatest(hasRemoved, (a, b) => a && b).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
-        UndoByKeyCommand.Subscribe(_ => Enqueue(ct => UndoAsync(null, ct))).AddTo(ref _disposables);
+        UndoByKeyCommand.Subscribe(_ => Enqueue(UndoAsync)).AddTo(ref _disposables);
 
         DragOverCommand = new ReactiveCommand<int>().AddTo(ref _disposables);
         DragOverCommand.Subscribe(index => DropIndex.Value = index).AddTo(ref _disposables);
@@ -453,7 +457,7 @@ public sealed class StashBoardViewModel : IDisposable
         var removed = await RunAsync(() => _mediator.SendAsync(new UnstashItemCommand(item.Id), cancellationToken), "解除");
         if (removed is not null)
         {
-            _removed.Add(removed);
+            _removed.Push(removed);
             UpdateUndoText();
         }
 
@@ -461,62 +465,24 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 外した項目を元の位置へ戻し、選んだ状態にする。
+    /// 最後に外した項目を元の位置へ戻し、選んだ状態にする。
     /// </summary>
-    /// <param name="target">戻す項目。ボタンを押したときに示していたもの。<see langword="null"/> なら、最後に外した項目を戻す。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>処理の完了。</returns>
-    private async ValueTask UndoAsync(StashItem? target, CancellationToken cancellationToken)
+    private async ValueTask UndoAsync(CancellationToken cancellationToken)
     {
-        // 示していた項目を ID で探す。位置はほかの復元でずらしていることがあるので、今の一覧のものを使う。
-        // ほかの操作で戻し済みなら何もしない
-        var index = target is null ? _removed.Count - 1 : _removed.FindIndex(removed => removed.Id == target.Id);
-        if (index < 0)
+        if (!_removed.TryPeek(out var item))
             return;
-        var item = _removed[index];
-
-        // 同じ対象を登録し直していたら、復元は新しく差し込まず、それを動かす
-        var registeredAt = Tiles.Where(tile => !tile.IsEmpty)
-            .Select(tile => tile.Item!)
-            .ToList()
-            .FindIndex(registered => StashTarget.IsSame(registered.Kind, registered.Target, item.Kind, item.Target));
 
         Message.Value = string.Empty;
         var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemCommand(item), cancellationToken), "復元");
         if (!restored.Succeeded)
-            return; // 戻せなかったときは、もう一度試せるよう一覧に残す
+            return; // 戻せなかったときは、もう一度試せるよう残しておく
 
-        // この項目より後に外した項目の位置は、この項目を戻す前の並びでのもの。
-        // 戻したことで並びがずれた分を直し、あとで戻すときも元の位置に入るようにする
-        for (var i = index + 1; i < _removed.Count; i++)
-            _removed[i] = _removed[i] with { Position = ShiftForRestore(_removed[i].Position, item.Position, registeredAt) };
-
-        _removed.RemoveAt(index);
+        _removed.Pop();
         UpdateUndoText();
         await LoadAsync(cancellationToken);
         SelectedIndex.Value = Math.Min(item.Position, ItemCount - 1);
-    }
-
-    /// <summary>
-    /// 項目を 1 つ戻したときに、まだ戻していない項目の戻す位置を、戻した後の並びに合わせる。
-    /// </summary>
-    /// <remarks>
-    /// 比べるのは、丸める前の戻す位置。項目の数より大きい位置は末尾に入るが、外したときの前後の関係は丸める前の位置で決まるため。
-    /// </remarks>
-    /// <param name="position">まだ戻していない項目の戻す位置(この位置の項目の前に入る)。</param>
-    /// <param name="restoredAt">戻した項目の戻す位置。</param>
-    /// <param name="registeredAt">同じ対象を登録し直していたときの、その位置。無ければ -1。</param>
-    /// <returns>直した位置。</returns>
-    internal static int ShiftForRestore(int position, int restoredAt, int registeredAt)
-    {
-        if (registeredAt < 0)
-            return position >= restoredAt ? position + 1 : position; // 新しく差し込んだ
-
-        // 登録し直していた項目を動かした。その分だけ前後がずれる
-        if (position == registeredAt)
-            return position;
-        var withoutMoved = position > registeredAt ? position - 1 : position;
-        return withoutMoved >= restoredAt ? withoutMoved + 1 : withoutMoved;
     }
 
     /// <summary>
@@ -550,7 +516,31 @@ public sealed class StashBoardViewModel : IDisposable
     /// 変更の操作を待ち行列に入れる。ほかの変更の操作が終わってから、受け付けた順に行う。
     /// </summary>
     /// <param name="edit">変更の操作。</param>
-    private void Enqueue(Func<CancellationToken, ValueTask> edit) => _edits.OnNext(edit);
+    private void Enqueue(Func<CancellationToken, ValueTask> edit)
+    {
+        _pendingEdits++;
+        _isIdle.Value = false;
+        _edits.OnNext(edit);
+    }
+
+    /// <summary>
+    /// 待ち行列の操作を 1 つ行い、残りが無くなったら空いたことを知らせる。
+    /// </summary>
+    /// <param name="edit">操作。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>処理の完了。</returns>
+    private async ValueTask RunEditAsync(Func<CancellationToken, ValueTask> edit, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await edit(cancellationToken);
+        }
+        finally
+        {
+            _pendingEdits--;
+            _isIdle.Value = _pendingEdits == 0;
+        }
+    }
 
     /// <summary>
     /// 変更の要求を送る。データベースの失敗は案内に出し、例外を外へ出さない。
@@ -587,5 +577,5 @@ public sealed class StashBoardViewModel : IDisposable
     /// 「元に戻す」のボタンの文字を、次に戻す項目に合わせる。
     /// </summary>
     private void UpdateUndoText() =>
-        UndoText.Value = _removed.Count > 0 ? $"「{_removed[^1].DisplayName}」を元に戻す" : string.Empty;
+        UndoText.Value = _removed.TryPeek(out var next) ? $"「{next.DisplayName}」を元に戻す" : string.Empty;
 }
