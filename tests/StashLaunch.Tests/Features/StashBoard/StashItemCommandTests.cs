@@ -102,7 +102,7 @@ public class StashItemCommandTests
             (StashItemKind.Url, "example.com"));
     }
 
-    /// <summary>外すと後ろが詰まり、元に戻すと同じ位置と ID で戻る。</summary>
+    /// <summary>外すと後ろが詰まり、元に戻すと、元の位置へ新しい ID で戻る。</summary>
     [Fact]
     public async Task Unstash_と_Restore_で元の位置に戻る()
     {

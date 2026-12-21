@@ -127,20 +127,24 @@ public static class StashDropBehavior
 
         var targets = ReadTargets(e.Data);
         e.Effects = targets.Count > 0 ? DragDropEffects.Link : DragDropEffects.None;
-        if (targets.Count > 0)
-            Execute(GetDropCommand(element), new StashDrop(index, targets, null));
+        // 登録できるものが無くても渡す。ドラッグ中は中身を確かめていないので、ここで初めて分かり、案内を出すため
+        Execute(GetDropCommand(element), new StashDrop(index, targets, null));
     }
 
     /// <summary>
     /// データの種類から、カーソルに出す効果を決める。外から来たものは、元のファイルを動かさないよう「リンク」にする。
     /// </summary>
+    /// <remarks>
+    /// ドラッグ中に何度も呼ばれるので、形式の有無だけを見て、中身は読まない。
+    /// 中身はドラッグ元のアプリから取り寄せるため、応答が遅いと UI スレッドが止まる。文字列が URL かどうかは、落としたときに確かめる。
+    /// </remarks>
     /// <param name="data">ドラッグのデータ。</param>
     /// <returns>効果。</returns>
     private static DragDropEffects GetEffect(IDataObject data)
     {
         if (data.GetDataPresent(ItemFormat))
             return DragDropEffects.Move;
-        if (data.GetDataPresent(DataFormats.FileDrop) || data.GetDataPresent(UrlFormat) || TryReadUrlText(data, out _))
+        if (data.GetDataPresent(DataFormats.FileDrop) || data.GetDataPresent(UrlFormat) || data.GetDataPresent(DataFormats.UnicodeText))
             return DragDropEffects.Link;
         return DragDropEffects.None;
     }

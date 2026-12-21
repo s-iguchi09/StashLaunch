@@ -11,7 +11,7 @@ namespace StashLaunch.Features.StashBoard;
 /// ドラッグを落としたときの内容。
 /// </summary>
 /// <param name="Index">落としたマスの位置。</param>
-/// <param name="Targets">外から落としたファイル、フォルダ、URL。グリッドの中の並べ替えなら空。</param>
+/// <param name="Targets">外から落としたファイル、フォルダ、URL。グリッドの中の並べ替えか、登録できるものが無ければ空。</param>
 /// <param name="ItemId">グリッドの中で動かした項目の ID。外からなら <see langword="null"/>。</param>
 public sealed record StashDrop(int Index, IReadOnlyList<string> Targets, long? ItemId);
 
@@ -502,7 +502,7 @@ public sealed class StashBoardViewModel : IDisposable
         {
             await RunAsync(() => _mediator.SendAsync(new ReorderItemCommand(id, Math.Min(drop.Index, count - 1)), cancellationToken), "並べ替え");
         }
-        else if (drop.Targets.Count > 0)
+        else
         {
             var stashed = await TryRunAsync(() => _mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, drop.Targets, drop.Index), cancellationToken), "登録");
             if (stashed is { Succeeded: true, Value: 0 })
