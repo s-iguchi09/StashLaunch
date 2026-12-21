@@ -14,6 +14,15 @@ public static class StashDropBehavior
     /// <summary>グリッドの中で項目を動かすときのデータ形式。外のアプリにはファイルとして渡らない。</summary>
     public const string ItemFormat = "StashLaunch.Item";
 
+    /// <summary>
+    /// このアプリのグリッドから今ドラッグしている項目の ID。ドラッグしていなければ <see langword="null"/>。
+    /// </summary>
+    /// <remarks>
+    /// 専用の形式は、ほかのアプリもまねて作れる。このアプリで始めたドラッグのときだけ並べ替えとして受け取るために使う。
+    /// UI スレッドだけで読み書きする。
+    /// </remarks>
+    internal static long? DraggingItemId { get; set; }
+
     /// <summary>ブラウザが URL を渡すときのデータ形式。</summary>
     private const string UrlFormat = "UniformResourceLocatorW";
 
@@ -118,7 +127,7 @@ public static class StashDropBehavior
         if (index < 0)
             return;
 
-        if (e.Data.GetDataPresent(ItemFormat) && long.TryParse(e.Data.GetData(ItemFormat) as string, out var id))
+        if (IsOwnDrag(e.Data) && DraggingItemId is { } id)
         {
             e.Effects = DragDropEffects.Move;
             Execute(GetDropCommand(element), new StashDrop(index, [], id));
@@ -142,12 +151,24 @@ public static class StashDropBehavior
     /// <returns>効果。</returns>
     private static DragDropEffects GetEffect(IDataObject data)
     {
-        if (data.GetDataPresent(ItemFormat))
+        if (IsOwnDrag(data))
             return DragDropEffects.Move;
         if (data.GetDataPresent(DataFormats.FileDrop) || data.GetDataPresent(UrlFormat) || data.GetDataPresent(DataFormats.UnicodeText))
             return DragDropEffects.Link;
         return DragDropEffects.None;
     }
+
+    /// <summary>
+    /// このアプリのグリッドで始めたドラッグかを調べる。形式があるだけでは、ほかのアプリがまねたものと見分けられないので、
+    /// 今ドラッグしている項目があるかも確かめる。
+    /// </summary>
+    /// <param name="data">ドラッグのデータ。</param>
+    /// <returns>このアプリで始めたドラッグなら <see langword="true"/>。</returns>
+    private static bool IsOwnDrag(IDataObject data) =>
+        DraggingItemId is { } id
+        && data.GetDataPresent(ItemFormat)
+        && data.GetData(ItemFormat) is string text
+        && text == id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// 外から落としたファイル、フォルダ、URL を読む。

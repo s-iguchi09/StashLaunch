@@ -43,7 +43,9 @@ public sealed class LaunchItemCommandHandler(IItemLauncher launcher, StashDataba
     public async ValueTask<LaunchResult> HandleAsync(LaunchItemCommand command, CancellationToken cancellationToken)
     {
         var item = command.Item;
-        var result = Launch(item);
+
+        // 存在の確認も、シェルに開かせるのも、ネットワークの場所では応答を待つことがあるので、UI スレッドの外で行う
+        var result = await Task.Run(() => Launch(item), CancellationToken.None);
 
         // 記録はデータベースを開くので、UI スレッドを止めないよう別のスレッドで行う
         await Task.Run(() => Record(item, result.Succeeded), CancellationToken.None);

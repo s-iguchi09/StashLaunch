@@ -173,6 +173,7 @@ public static class TileInteractionBehavior
             isCancelled |= args.EscapePressed || (args.KeyStates & otherButtons) != 0;
 
         element.QueryContinueDrag += onQueryContinue;
+        StashDropBehavior.DraggingItemId = itemId;
         DragDropEffects result;
         try
         {
@@ -180,6 +181,7 @@ public static class TileInteractionBehavior
         }
         finally
         {
+            StashDropBehavior.DraggingItemId = null;
             element.QueryContinueDrag -= onQueryContinue;
         }
 
