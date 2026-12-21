@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using StashLaunch.Features.ItemExecution;
 using StashLaunch.Features.StashBoard;
 using StashLaunch.Shared.Persistence;
@@ -56,6 +57,50 @@ public class LaunchItemCommandTests
         result.Succeeded.Should().BeFalse();
         result.IsMissing.Should().BeFalse();
         result.Reason.Should().Be("関連付けられたアプリがありません。");
+    }
+
+    /// <summary>起動の成否にかかわらず、対象のパスをログに書かない。</summary>
+    /// <param name="error">起動のときのエラー番号。0 なら成功。</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1155)]
+    [InlineData(1223)]
+    public async Task 対象のパスをログに書かない(int error)
+    {
+        using var context = new StashTestContext();
+        var item = await StashAsync(context, context.CreateFile("secret.txt"));
+        context.Launcher.Failure = error == 0 ? null : new Win32Exception(error, $"'{item.Target}' を開けません。");
+        var logger = new ListLogger();
+        var handler = new LaunchItemCommandHandler(context.Launcher, context.Database, TimeProvider.System, logger);
+
+        await handler.HandleAsync(new LaunchItemCommand(item), CancellationToken.None);
+
+        logger.Lines.Should().ContainSingle().Which.Should().Contain(item.LogName).And.NotContain("secret.txt");
+    }
+
+    /// <summary>
+    /// 書かれたログを、例外も含めて覚えておくロガー。
+    /// </summary>
+    private sealed class ListLogger : ILogger<LaunchItemCommandHandler>
+    {
+        /// <summary>書かれたログ。</summary>
+        public List<string> Lines { get; } = [];
+
+        /// <summary>
+        /// 範囲は扱わない。
+        /// </summary>
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        /// <summary>
+        /// すべての段階を受け取る。
+        /// </summary>
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        /// <summary>
+        /// ログを 1 件覚える。
+        /// </summary>
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Add($"{formatter(state, exception)} {exception}");
     }
 
     /// <summary>

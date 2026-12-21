@@ -112,7 +112,8 @@ public sealed class IconCache : IDisposable
         }
         catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
-            _logger.LogWarning(ex, "アイコンを取り出せませんでした。{Target}", item.Target);
+            // 例外のメッセージには対象のパスが入ることがあるので、種類と番号だけを残す
+            _logger.LogWarning("アイコンを取り出せませんでした。{Item} {Error} 0x{Code:X8}", item.LogName, ex.GetType().Name, ex.HResult);
             return null;
         }
     }

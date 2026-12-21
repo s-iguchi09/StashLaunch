@@ -32,9 +32,25 @@ public sealed record StashItem(long Id, long TabId, StashItemKind Kind, string T
     /// 対象がネットワークの場所にあるかどうか。応答が遅いことがあるので、この PC の中の項目とは分けて調べる。
     /// </summary>
     /// <remarks>パスの形とドライブの種類だけで決め、ネットワークには問い合わせない。</remarks>
-    public bool IsRemote => Kind != StashItemKind.Url
-        && (Target.StartsWith(@"\\", StringComparison.Ordinal)
-            || (Path.GetPathRoot(Target) is { Length: > 0 } root && new DriveInfo(root).DriveType == DriveType.Network));
+    public bool IsRemote
+    {
+        get
+        {
+            if (Kind == StashItemKind.Url)
+                return false;
+
+            // 「//server/share」のような書き方もあるので、区切りをそろえたルートで見分ける
+            var root = Path.GetPathRoot(Target) ?? string.Empty;
+            return root.StartsWith(@"\\", StringComparison.Ordinal)
+                || (root.Length >= 2 && root[1] == ':' && new DriveInfo(root).DriveType == DriveType.Network);
+        }
+    }
+
+    /// <summary>
+    /// ログに書くときの、項目の呼び名。
+    /// </summary>
+    /// <remarks>ログは不具合の調査で人に渡すことがあるので、対象のパスや URL は含めない。</remarks>
+    public string LogName => $"項目 {Id} ({Kind})";
 
     /// <summary>
     /// 対象がいまも存在するかを調べる。URL は調べず、常に存在するとみなす。

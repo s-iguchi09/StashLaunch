@@ -59,24 +59,26 @@ public sealed class LaunchItemCommandHandler(IItemLauncher launcher, StashDataba
     {
         if (!item.Exists())
         {
-            logger.LogInformation("起動する対象が見つかりません。{Target}", item.Target);
+            logger.LogInformation("起動する対象が見つかりません。{Item}", item.LogName);
             return new(false, true, "見つかりません。移動か削除をされた可能性があります。");
         }
 
         try
         {
             launcher.Launch(item.Target);
-            logger.LogInformation("起動しました。{Target}", item.Target);
+            logger.LogInformation("起動しました。{Item}", item.LogName);
             return LaunchResult.Success;
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorCancelled)
         {
-            logger.LogInformation("起動を取り消しました。{Target}", item.Target);
+            logger.LogInformation("起動を取り消しました。{Item}", item.LogName);
             return new(false, false, "起動が取り消されました。");
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
-            logger.LogWarning(ex, "起動できませんでした。{Target}", item.Target);
+            // 例外のメッセージには対象のパスが入ることがあるので、種類と番号だけを残す
+            var code = ex is Win32Exception win32 ? win32.NativeErrorCode : ex.HResult;
+            logger.LogWarning("起動できませんでした。{Item} {Error} {Code}", item.LogName, ex.GetType().Name, code);
             return new(false, false, ex.Message);
         }
     }
@@ -103,7 +105,7 @@ public sealed class LaunchItemCommandHandler(IItemLauncher launcher, StashDataba
         catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException or System.IO.IOException or UnauthorizedAccessException)
         {
             // 記録できなくても、起動の結果は返す
-            logger.LogWarning(ex, "起動ログに記録できませんでした。{Target}", item.Target);
+            logger.LogWarning(ex, "起動ログに記録できませんでした。{Item}", item.LogName);
         }
     }
 }
