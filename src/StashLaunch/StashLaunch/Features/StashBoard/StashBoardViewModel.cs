@@ -32,11 +32,11 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>ログの出力先。</summary>
     private readonly ILogger<StashBoardViewModel> _logger;
 
-    /// <summary>外した項目。新しいものが上。<c>Ctrl + Z</c> で上から戻す。</summary>
-    private readonly Stack<StashItem> _removed = new();
+    /// <summary>外した項目。新しいものが末尾。<c>Ctrl + Z</c> は末尾から戻す。ボタンは示していた項目を戻す。</summary>
+    private readonly List<StashItem> _removed = [];
 
     /// <summary>
-    /// 変更の操作(登録、移動、解除、復元)の待ち行列。ボタン、キー、ドラッグのどれから来ても、
+    /// 変更の操作(登録、移動、解除、復元)と起動の待ち行列。ボタン、キー、ドラッグのどれから来ても、
     /// 受け付けた順に 1 つずつ行う。対象の項目は受け付けたときに決めておく。
     /// </summary>
     private readonly Subject<Func<CancellationToken, ValueTask>> _edits = new();
@@ -49,6 +49,9 @@ public sealed class StashBoardViewModel : IDisposable
 
     /// <summary>読み込みの世代。古い読み込みの結果を捨てるために使う。</summary>
     private int _generation;
+
+    /// <summary>起動を待ち行列に入れてから、終わるまでの間かどうか。続けて押されても、二重に起動しないために使う。</summary>
+    private bool _launchPending;
 
     /// <summary>最後の読み込みに失敗したかどうか。失敗していたら、次に窓を隠すときに読み直す。</summary>
     private bool _loadFailed;
@@ -73,10 +76,10 @@ public sealed class StashBoardViewModel : IDisposable
 
         var keys = canUseKeys.Replay(1).RefCount();
         LaunchCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
-        LaunchCommand.SubscribeAwait((tile, ct) => LaunchAsync(tile, ct), AwaitOperation.Drop).AddTo(ref _disposables);
+        LaunchCommand.Subscribe(tile => EnqueueLaunch(tile?.Item)).AddTo(ref _disposables);
 
         LaunchSelectedCommand = keys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
-        LaunchSelectedCommand.SubscribeAwait((_, ct) => LaunchAsync(SelectedTile, ct), AwaitOperation.Drop).AddTo(ref _disposables);
+        LaunchSelectedCommand.Subscribe(_ => EnqueueLaunch(SelectedTile?.Item)).AddTo(ref _disposables);
 
         MoveSelectionCommand = keys.ToReactiveCommand<int>().AddTo(ref _disposables);
         MoveSelectionCommand.Subscribe(MoveSelection).AddTo(ref _disposables);
@@ -113,9 +116,16 @@ public sealed class StashBoardViewModel : IDisposable
         // Ctrl + Z は、元に戻せるものがあるときだけ受け取り、無ければ検索欄の「元に戻す」に譲る
         var hasRemoved = UndoText.Select(text => text.Length > 0);
         UndoCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
-        UndoCommand.Subscribe(_ => Enqueue(UndoAsync)).AddTo(ref _disposables);
+        UndoCommand
+            .Subscribe(_ =>
+            {
+                // ボタンは項目の名前を示しているので、押したときに示していた項目を戻す
+                var item = _removed.Count > 0 ? _removed[^1] : null;
+                Enqueue(ct => UndoAsync(item, ct));
+            })
+            .AddTo(ref _disposables);
         UndoByKeyCommand = keys.CombineLatest(hasRemoved, (a, b) => a && b).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
-        UndoByKeyCommand.Subscribe(_ => Enqueue(UndoAsync)).AddTo(ref _disposables);
+        UndoByKeyCommand.Subscribe(_ => Enqueue(ct => UndoAsync(null, ct))).AddTo(ref _disposables);
 
         DragOverCommand = new ReactiveCommand<int>().AddTo(ref _disposables);
         DragOverCommand.Subscribe(index => DropIndex.Value = index).AddTo(ref _disposables);
@@ -203,7 +213,7 @@ public sealed class StashBoardViewModel : IDisposable
         {
             items = await _mediator.QueryAsync(new GetTabItemsQuery(StashDatabase.DefaultTabId), cancellationToken);
         }
-        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
+        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException or System.IO.IOException or UnauthorizedAccessException)
         {
             _logger.LogError(ex, "Stash の項目を読み込めませんでした。");
             if (generation != _generation)
@@ -365,16 +375,45 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 項目を起動する。起動できたら通知し、できなければ案内を出す。
+    /// 起動を待ち行列に入れる。前の起動がまだ終わっていなければ、何もしない。
     /// </summary>
-    /// <param name="tile">起動するマス。</param>
-    /// <param name="cancellationToken">中断の通知。</param>
-    /// <returns>処理の完了。</returns>
-    private async ValueTask LaunchAsync(StashTileViewModel? tile, CancellationToken cancellationToken)
+    /// <param name="item">起動する項目。受け付けたときのマスの項目。無ければ <see langword="null"/>。</param>
+    private void EnqueueLaunch(StashItem? item)
     {
-        if (tile?.Item is not { } item)
+        if (item is null || _launchPending)
             return;
 
+        _launchPending = true;
+        Enqueue(async ct =>
+        {
+            try
+            {
+                await LaunchAsync(item, ct);
+            }
+            finally
+            {
+                _launchPending = false;
+            }
+        });
+    }
+
+    /// <summary>
+    /// 項目を起動する。起動できたら通知し、できなければ案内を出す。
+    /// </summary>
+    /// <remarks>
+    /// 変更の操作と同じ待ち行列で行う。先に受け付けた解除が終わってから、まだ登録されているかを確かめて起動するため。
+    /// </remarks>
+    /// <param name="item">起動する項目。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>処理の完了。</returns>
+    private async ValueTask LaunchAsync(StashItem item, CancellationToken cancellationToken)
+    {
+        // 順番が来るまでに外された項目は起動しない
+        var tile = Tiles.FirstOrDefault(tile => tile.Item?.Id == item.Id);
+        if (tile is null)
+            return;
+
+        item = tile.Item!;
         SelectedIndex.Value = tile.Index;
         var result = await _mediator.SendAsync(new LaunchItemCommand(item), cancellationToken);
         if (result.Succeeded)
@@ -405,7 +444,7 @@ public sealed class StashBoardViewModel : IDisposable
         var removed = await RunAsync(() => _mediator.SendAsync(new UnstashItemCommand(item.Id), cancellationToken), "解除");
         if (removed is not null)
         {
-            _removed.Push(removed);
+            _removed.Add(removed);
             UpdateUndoText();
         }
 
@@ -413,25 +452,24 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 最後に外した項目を元の位置へ戻し、選んだ状態にする。
+    /// 外した項目を元の位置へ戻し、選んだ状態にする。
     /// </summary>
+    /// <param name="target">戻す項目。ボタンを押したときに示していたもの。<see langword="null"/> なら、最後に外した項目を戻す。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>処理の完了。</returns>
-    private async ValueTask UndoAsync(CancellationToken cancellationToken)
+    private async ValueTask UndoAsync(StashItem? target, CancellationToken cancellationToken)
     {
-        if (!_removed.TryPop(out var item))
+        // 示していた項目が、ほかの操作で戻し済みなら何もしない
+        var item = target ?? (_removed.Count > 0 ? _removed[^1] : null);
+        if (item is null || !_removed.Contains(item))
             return;
 
         Message.Value = string.Empty;
         var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemCommand(item), cancellationToken), "復元");
         if (!restored.Succeeded)
-        {
-            // 戻せなかったときは、もう一度試せるよう一覧に残す
-            _removed.Push(item);
-            UpdateUndoText();
-            return;
-        }
+            return; // 戻せなかったときは、もう一度試せるよう一覧に残す
 
+        _removed.Remove(item);
         UpdateUndoText();
         await LoadAsync(cancellationToken);
         SelectedIndex.Value = Math.Min(item.Position, ItemCount - 1);
@@ -493,7 +531,7 @@ public sealed class StashBoardViewModel : IDisposable
         {
             return (true, await send());
         }
-        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException or System.IO.IOException)
+        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException or System.IO.IOException or UnauthorizedAccessException)
         {
             _logger.LogError(ex, "{Operation}に失敗しました。", operation);
             Message.Value = $"{operation}に失敗しました。ログを確かめてください。";
@@ -505,5 +543,5 @@ public sealed class StashBoardViewModel : IDisposable
     /// 「元に戻す」のボタンの文字を、次に戻す項目に合わせる。
     /// </summary>
     private void UpdateUndoText() =>
-        UndoText.Value = _removed.TryPeek(out var next) ? $"「{next.DisplayName}」を元に戻す" : string.Empty;
+        UndoText.Value = _removed.Count > 0 ? $"「{_removed[^1].DisplayName}」を元に戻す" : string.Empty;
 }

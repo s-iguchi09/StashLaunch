@@ -158,8 +158,9 @@ public static class StashDropBehavior
         // ブラウザのアドレスバーからは、URL が UTF-16 の文字列で、末尾に NUL 付きで届く
         if (data.GetData(UrlFormat) is MemoryStream stream)
         {
+            // http か https のときだけ受け取る。ほかの形(ファイルの場所など)を通すと、登録の側でパスとして扱われるため
             var url = Encoding.Unicode.GetString(stream.ToArray()).TrimEnd('\0').Trim();
-            if (url.Length > 0)
+            if (IsWebUrl(url))
                 return [url];
         }
 
@@ -175,8 +176,16 @@ public static class StashDropBehavior
     private static bool TryReadUrlText(IDataObject data, out string url)
     {
         url = (data.GetData(DataFormats.UnicodeText) as string)?.Trim() ?? string.Empty;
-        return Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+        return IsWebUrl(url);
     }
+
+    /// <summary>
+    /// 文字列が http か https の URL かを調べる。
+    /// </summary>
+    /// <param name="text">調べる文字列。</param>
+    /// <returns>http か https の URL なら <see langword="true"/>。</returns>
+    private static bool IsWebUrl(string text) =>
+        Uri.TryCreate(text, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
     /// <summary>
     /// カーソルの下にあるマスの位置を求める。マスの間の隙間なら -1。

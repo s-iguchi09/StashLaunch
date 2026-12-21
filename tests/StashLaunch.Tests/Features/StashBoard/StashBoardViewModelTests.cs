@@ -89,6 +89,43 @@ public class StashBoardViewModelTests
         board.UndoText.Value.Should().Be("「c.txt」を元に戻す");
     }
 
+    /// <summary>「元に戻す」のボタンは、押したときに示していた項目を戻す。後から終わった解除の項目ではない。</summary>
+    [Fact]
+    public async Task Undo_ボタンは示していた項目を戻す()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt", "b.txt", "c.txt");
+        Execute(board.UnstashCommand, board.Tiles[0]);
+        await WaitUntilAsync(() => board.UndoText.Value == "「a.txt」を元に戻す");
+
+        // b(a を外したので先頭のマス)の解除が終わる前に、a を示しているボタンを押す
+        Execute(board.UnstashCommand, board.Tiles[0]);
+        Execute(board.UndoCommand, Unit.Default);
+        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 2 && board.UndoText.Value == "「b.txt」を元に戻す");
+
+        board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).Should().Equal(paths[0], paths[2]);
+    }
+
+    /// <summary>解除を受け付けた後に押した起動は、解除が終わってから行い、外れた項目は起動しない。</summary>
+    [Fact]
+    public async Task Launch_先に受け付けた解除で外れた項目は起動しない()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        await StashAsync(context, board, "a.txt", "b.txt");
+        var a = board.Tiles[0];
+        var b = board.Tiles[1];
+
+        Execute(board.UnstashCommand, a);
+        Execute(board.LaunchCommand, a);
+        // 起動の後ろにもう 1 つ解除を入れ、それが終われば起動も済んでいる
+        Execute(board.UnstashCommand, b);
+        await WaitUntilAsync(() => board.Tiles.All(t => t.IsEmpty));
+
+        context.Launcher.Launched.Should().BeEmpty();
+    }
+
     /// <summary>Ctrl + 矢印で、選んでいる項目を動かし、選択もついていく。</summary>
     [Fact]
     public async Task MoveSelectedItem_項目を動かす()
