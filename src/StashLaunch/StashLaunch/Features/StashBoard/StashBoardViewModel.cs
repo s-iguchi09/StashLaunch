@@ -50,6 +50,9 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>読み込みの世代。古い読み込みの結果を捨てるために使う。</summary>
     private int _generation;
 
+    /// <summary>リンク切れの確認の連番。最後に始めた確認の結果だけを反映するために使う。</summary>
+    private int _missingSequence;
+
     /// <summary>起動を待ち行列に入れてから、終わるまでの間かどうか。続けて押されても、二重に起動しないために使う。</summary>
     private bool _launchPending;
 
@@ -297,9 +300,12 @@ public sealed class StashBoardViewModel : IDisposable
         if (tiles.Count == 0)
             return true;
 
+        var sequence = ++_missingSequence;
         var missing = await _mediator.QueryAsync(new FindMissingItemsQuery(tiles.Select(tile => tile.Item!).ToList()), cancellationToken);
         if (generation != _generation)
             return false;
+        if (sequence != _missingSequence)
+            return true; // 後から始めた確認が反映するので、古い結果は捨てる。アイコンの取得は続ける
         foreach (var tile in tiles)
             tile.IsMissing.Value = missing.Contains(tile.Item!.Id);
         return true;
@@ -462,30 +468,55 @@ public sealed class StashBoardViewModel : IDisposable
     /// <returns>処理の完了。</returns>
     private async ValueTask UndoAsync(StashItem? target, CancellationToken cancellationToken)
     {
-        // 示していた項目が、ほかの操作で戻し済みなら何もしない
-        var item = target ?? (_removed.Count > 0 ? _removed[^1] : null);
-        if (item is null || !_removed.Contains(item))
+        // 示していた項目を ID で探す。位置はほかの復元でずらしていることがあるので、今の一覧のものを使う。
+        // ほかの操作で戻し済みなら何もしない
+        var index = target is null ? _removed.Count - 1 : _removed.FindIndex(removed => removed.Id == target.Id);
+        if (index < 0)
             return;
+        var item = _removed[index];
+
+        // 同じ対象を登録し直していたら、復元は新しく差し込まず、それを動かす
+        var registeredAt = Tiles.Where(tile => !tile.IsEmpty)
+            .Select(tile => tile.Item!)
+            .ToList()
+            .FindIndex(registered => StashTarget.IsSame(registered.Kind, registered.Target, item.Kind, item.Target));
 
         Message.Value = string.Empty;
-        var restoredAt = Math.Clamp(item.Position, 0, ItemCount);
         var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemCommand(item), cancellationToken), "復元");
         if (!restored.Succeeded)
             return; // 戻せなかったときは、もう一度試せるよう一覧に残す
 
-        // この項目より後に外した項目の位置は、この項目が無い並びでのもの。
-        // 戻した位置以降にあったものは 1 つ後ろへずらし、あとで戻すときも元の位置に入るようにする
-        var index = _removed.IndexOf(item);
+        // この項目より後に外した項目の位置は、この項目を戻す前の並びでのもの。
+        // 戻したことで並びがずれた分を直し、あとで戻すときも元の位置に入るようにする
         for (var i = index + 1; i < _removed.Count; i++)
-        {
-            if (_removed[i].Position >= restoredAt)
-                _removed[i] = _removed[i] with { Position = _removed[i].Position + 1 };
-        }
+            _removed[i] = _removed[i] with { Position = ShiftForRestore(_removed[i].Position, item.Position, registeredAt) };
 
         _removed.RemoveAt(index);
         UpdateUndoText();
         await LoadAsync(cancellationToken);
         SelectedIndex.Value = Math.Min(item.Position, ItemCount - 1);
+    }
+
+    /// <summary>
+    /// 項目を 1 つ戻したときに、まだ戻していない項目の戻す位置を、戻した後の並びに合わせる。
+    /// </summary>
+    /// <remarks>
+    /// 比べるのは、丸める前の戻す位置。項目の数より大きい位置は末尾に入るが、外したときの前後の関係は丸める前の位置で決まるため。
+    /// </remarks>
+    /// <param name="position">まだ戻していない項目の戻す位置(この位置の項目の前に入る)。</param>
+    /// <param name="restoredAt">戻した項目の戻す位置。</param>
+    /// <param name="registeredAt">同じ対象を登録し直していたときの、その位置。無ければ -1。</param>
+    /// <returns>直した位置。</returns>
+    internal static int ShiftForRestore(int position, int restoredAt, int registeredAt)
+    {
+        if (registeredAt < 0)
+            return position >= restoredAt ? position + 1 : position; // 新しく差し込んだ
+
+        // 登録し直していた項目を動かした。その分だけ前後がずれる
+        if (position == registeredAt)
+            return position;
+        var withoutMoved = position > registeredAt ? position - 1 : position;
+        return withoutMoved >= restoredAt ? withoutMoved + 1 : withoutMoved;
     }
 
     /// <summary>

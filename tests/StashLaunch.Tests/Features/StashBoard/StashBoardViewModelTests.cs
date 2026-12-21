@@ -97,7 +97,8 @@ public class StashBoardViewModelTests
         using var board = CreateBoard(context);
         var paths = await StashAsync(context, board, "a.txt", "b.txt", "c.txt");
         Execute(board.UnstashCommand, board.Tiles[0]);
-        await WaitUntilAsync(() => board.UndoText.Value == "「a.txt」を元に戻す");
+        // 読み込み直しが終わるまで待つ。終わる前のマスを選ぶと、別の項目を外してしまう
+        await WaitUntilAsync(() => board.UndoText.Value == "「a.txt」を元に戻す" && TargetsOf(board).SequenceEqual([paths[1], paths[2]]));
 
         // b(a を外したので先頭のマス)の解除が終わる前に、a を示しているボタンを押す
         Execute(board.UnstashCommand, board.Tiles[0]);
@@ -115,7 +116,7 @@ public class StashBoardViewModelTests
         using var board = CreateBoard(context);
         var paths = await StashAsync(context, board, "a.txt", "x.txt", "b.txt");
         Execute(board.UnstashCommand, board.Tiles[0]);
-        await WaitUntilAsync(() => board.UndoText.Value == "「a.txt」を元に戻す");
+        await WaitUntilAsync(() => board.UndoText.Value == "「a.txt」を元に戻す" && TargetsOf(board).SequenceEqual([paths[1], paths[2]]));
 
         // [x, b] から b を外す前に、a を示すボタンを押す。a が戻って [a, x] になる
         Execute(board.UnstashCommand, board.Tiles[1]);
@@ -126,6 +127,40 @@ public class StashBoardViewModelTests
 
         board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).Should().Equal(paths);
     }
+
+    /// <summary>末尾にあった項目をボタンで先に戻しても、その前にあった項目は Ctrl + Z で元の位置に戻る。</summary>
+    [Fact]
+    public async Task Undo_末尾の項目を先に戻しても前の項目は元の位置に戻る()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt", "b.txt", "c.txt");
+        Execute(board.UnstashCommand, board.Tiles[2]);
+        await WaitUntilAsync(() => board.UndoText.Value == "「c.txt」を元に戻す" && TargetsOf(board).SequenceEqual([paths[0], paths[1]]));
+
+        // [a, b] から b を外す前に、c を示すボタンを押す。c は項目の数で丸められて [a, c] になる
+        Execute(board.UnstashCommand, board.Tiles[1]);
+        Execute(board.UndoCommand, Unit.Default);
+        await WaitUntilAsync(() => board.UndoText.Value == "「b.txt」を元に戻す" && TargetsOf(board).SequenceEqual([paths[0], paths[2]]));
+        Execute(board.UndoByKeyCommand, Unit.Default);
+        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 3);
+
+        TargetsOf(board).Should().Equal(paths);
+    }
+
+    /// <summary>まだ戻していない項目の戻す位置を、項目を 1 つ戻した後の並びに合わせる。</summary>
+    /// <param name="position">まだ戻していない項目の戻す位置。</param>
+    /// <param name="restoredAt">戻した項目の戻す位置。</param>
+    /// <param name="registeredAt">同じ対象を登録し直していたときの位置。無ければ -1。</param>
+    /// <param name="expected">直した位置。</param>
+    [Theory]
+    [InlineData(1, 0, -1, 2)] // 前に差し込んだら後ろへずれる
+    [InlineData(1, 2, -1, 1)] // 後ろに差し込んだらそのまま(丸める前の位置で比べる)
+    [InlineData(2, 0, 0, 2)]  // 登録し直していた項目が同じ位置のままなら、そのまま
+    [InlineData(1, 0, 2, 2)]  // 後ろにあった項目を前へ動かしたら、間の項目は後ろへずれる
+    [InlineData(2, 3, 0, 1)]  // 前にあった項目を後ろへ動かしたら、間の項目は前へずれる
+    public void ShiftForRestore_戻した後の並びに合わせる(int position, int restoredAt, int registeredAt, int expected) =>
+        StashBoardViewModel.ShiftForRestore(position, restoredAt, registeredAt).Should().Be(expected);
 
     /// <summary>解除を受け付けた後に押した起動は、解除が終わってから行い、外れた項目は起動しない。</summary>
     [Fact]
@@ -279,6 +314,14 @@ public class StashBoardViewModelTests
     /// <param name="command">コマンド。</param>
     /// <param name="parameter">引数。</param>
     private static void Execute(ICommand command, object? parameter) => command.Execute(parameter);
+
+    /// <summary>
+    /// 項目のあるマスの対象を、並び順に取り出す。
+    /// </summary>
+    /// <param name="board">グリッド。</param>
+    /// <returns>対象の一覧。</returns>
+    private static List<string> TargetsOf(StashBoardViewModel board) =>
+        board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).ToList();
 
     /// <summary>
     /// 条件が満たされるまで待つ。10 秒で打ち切る(並行して動くほかのテストや、初回の JIT で遅れることがあるため)。
