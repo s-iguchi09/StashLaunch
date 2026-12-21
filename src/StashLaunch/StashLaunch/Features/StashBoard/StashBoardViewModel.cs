@@ -35,6 +35,13 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>外した項目。新しいものが上。<c>Ctrl + Z</c> で上から戻す。</summary>
     private readonly Stack<StashItem> _removed = new();
 
+    /// <summary>
+    /// 変更の操作(登録、移動、解除、復元)を 1 つずつ順に行うための鍵。
+    /// ボタンとキーの購読が別でも、外した順と戻す順が食い違わないようにする。
+    /// 待ち合わせのハンドルを使わないので破棄しない(途中の操作が終わるときの解放で例外にならないように)。
+    /// </summary>
+    private readonly SemaphoreSlim _editGate = new(1, 1);
+
     /// <summary>起動できたことの通知。</summary>
     private readonly Subject<Unit> _launched = new();
 
@@ -71,10 +78,10 @@ public sealed class StashBoardViewModel : IDisposable
         MoveSelectionCommand.Subscribe(MoveSelection).AddTo(ref _disposables);
 
         MoveSelectedItemCommand = keys.ToReactiveCommand<int>().AddTo(ref _disposables);
-        MoveSelectedItemCommand.SubscribeAwait((offset, ct) => MoveSelectedItemAsync(offset, ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+        MoveSelectedItemCommand.SubscribeAwait((offset, ct) => EditAsync(() => MoveSelectedItemAsync(offset, ct), ct), AwaitOperation.Sequential).AddTo(ref _disposables);
 
         UnstashSelectedCommand = keys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
-        UnstashSelectedCommand.SubscribeAwait((_, ct) => UnstashAsync(SelectedTile, ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+        UnstashSelectedCommand.SubscribeAwait((_, ct) => EditAsync(() => UnstashAsync(SelectedTile, ct), ct), AwaitOperation.Sequential).AddTo(ref _disposables);
 
         UnstashCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
         UnstashCommand
@@ -83,7 +90,7 @@ public sealed class StashBoardViewModel : IDisposable
                 {
                     // マウスで操作したら、キーボードの選択は消す
                     SelectedIndex.Value = -1;
-                    return UnstashAsync(tile, ct);
+                    return EditAsync(() => UnstashAsync(tile, ct), ct);
                 },
                 AwaitOperation.Sequential)
             .AddTo(ref _disposables);
@@ -91,15 +98,15 @@ public sealed class StashBoardViewModel : IDisposable
         // Ctrl + Z は、元に戻せるものがあるときだけ受け取り、無ければ検索欄の「元に戻す」に譲る
         var hasRemoved = UndoText.Select(text => text.Length > 0);
         UndoCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
-        UndoCommand.SubscribeAwait((_, ct) => UndoAsync(ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+        UndoCommand.SubscribeAwait((_, ct) => EditAsync(() => UndoAsync(ct), ct), AwaitOperation.Sequential).AddTo(ref _disposables);
         UndoByKeyCommand = keys.CombineLatest(hasRemoved, (a, b) => a && b).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
-        UndoByKeyCommand.SubscribeAwait((_, ct) => UndoAsync(ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+        UndoByKeyCommand.SubscribeAwait((_, ct) => EditAsync(() => UndoAsync(ct), ct), AwaitOperation.Sequential).AddTo(ref _disposables);
 
         DragOverCommand = new ReactiveCommand<int>().AddTo(ref _disposables);
         DragOverCommand.Subscribe(index => DropIndex.Value = index).AddTo(ref _disposables);
 
         DropCommand = new ReactiveCommand<StashDrop>().AddTo(ref _disposables);
-        DropCommand.SubscribeAwait((drop, ct) => DropAsync(drop, ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+        DropCommand.SubscribeAwait((drop, ct) => EditAsync(() => DropAsync(drop, ct), ct), AwaitOperation.Sequential).AddTo(ref _disposables);
 
         SelectedIndex.Subscribe(index =>
         {
@@ -373,6 +380,7 @@ public sealed class StashBoardViewModel : IDisposable
         {
             // 戻せなかったときは、もう一度試せるよう一覧に残す
             _removed.Push(item);
+            UpdateUndoText();
             return;
         }
 
@@ -406,6 +414,25 @@ public sealed class StashBoardViewModel : IDisposable
         }
 
         await LoadAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// 変更の操作を、ほかの変更の操作が終わってから行う。
+    /// </summary>
+    /// <param name="edit">変更の操作。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>処理の完了。</returns>
+    private async ValueTask EditAsync(Func<ValueTask> edit, CancellationToken cancellationToken)
+    {
+        await _editGate.WaitAsync(cancellationToken);
+        try
+        {
+            await edit();
+        }
+        finally
+        {
+            _editGate.Release();
+        }
     }
 
     /// <summary>
