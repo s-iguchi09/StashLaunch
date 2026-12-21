@@ -1,0 +1,92 @@
+using System.IO;
+
+namespace StashLaunch.Features.StashBoard;
+
+/// <summary>
+/// Stash に登録した項目の種類。データベースには数値で保存するので、値を変えない。
+/// </summary>
+public enum StashItemKind
+{
+    /// <summary>ファイル(ショートカットや実行ファイルを含む)。</summary>
+    File = 0,
+
+    /// <summary>フォルダ。</summary>
+    Folder = 1,
+
+    /// <summary>Web の URL。</summary>
+    Url = 2,
+}
+
+/// <summary>
+/// Stash に登録した項目。
+/// </summary>
+/// <param name="Id">項目の ID。</param>
+/// <param name="TabId">置いているタブの ID。</param>
+/// <param name="Kind">種類。</param>
+/// <param name="Target">起動する対象(パスか URL)。</param>
+/// <param name="DisplayName">表示する名前。</param>
+/// <param name="Position">タブの中での並び順(0 から)。</param>
+public sealed record StashItem(long Id, long TabId, StashItemKind Kind, string Target, string DisplayName, int Position)
+{
+    /// <summary>
+    /// 対象がいまも存在するかを調べる。URL は調べず、常に存在するとみなす。
+    /// </summary>
+    /// <returns>存在すれば <see langword="true"/>。</returns>
+    public bool Exists() => Kind switch
+    {
+        StashItemKind.File => System.IO.File.Exists(Target),
+        StashItemKind.Folder => Directory.Exists(Target),
+        _ => true,
+    };
+}
+
+/// <summary>
+/// 登録する対象の文字列から、種類と表示名を決める。
+/// </summary>
+public static class StashTarget
+{
+    /// <summary>表示名から拡張子を取り除くファイルの種類。エクスプローラーでも拡張子を見せないもの。</summary>
+    private static readonly string[] HiddenExtensions = [".lnk", ".url", ".appref-ms"];
+
+    /// <summary>
+    /// 登録する対象の種類と表示名を決める。
+    /// </summary>
+    /// <param name="target">パスか URL。</param>
+    /// <param name="kind">種類。</param>
+    /// <param name="displayName">表示名。</param>
+    /// <returns>登録できる対象なら <see langword="true"/>。</returns>
+    public static bool TryClassify(string target, out StashItemKind kind, out string displayName)
+    {
+        kind = StashItemKind.File;
+        displayName = string.Empty;
+        if (string.IsNullOrWhiteSpace(target))
+            return false;
+
+        if (Uri.TryCreate(target, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+        {
+            kind = StashItemKind.Url;
+            displayName = uri.Host;
+            return true;
+        }
+
+        if (!Path.IsPathFullyQualified(target))
+            return false;
+
+        if (Directory.Exists(target))
+        {
+            kind = StashItemKind.Folder;
+
+            // ドライブのルートは名前が無いので、パスをそのまま見せる
+            var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(target));
+            displayName = string.IsNullOrEmpty(name) ? target : name;
+            return true;
+        }
+
+        kind = StashItemKind.File;
+        var extension = Path.GetExtension(target);
+        displayName = HiddenExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
+            ? Path.GetFileNameWithoutExtension(target)
+            : Path.GetFileName(target);
+        return displayName.Length > 0;
+    }
+}

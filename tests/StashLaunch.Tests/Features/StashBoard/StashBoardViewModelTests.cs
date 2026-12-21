@@ -1,0 +1,205 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using R3;
+using StashLaunch.Features.StashBoard;
+using System.Windows.Input;
+
+namespace StashLaunch.Tests.Features.StashBoard;
+
+/// <summary>
+/// <see cref="StashBoardViewModel"/> のテスト。本物のハンドラーと一時フォルダのデータベースを使う。
+/// </summary>
+public class StashBoardViewModelTests
+{
+    /// <summary>落とした位置に登録し、空きのマスで行の終わりまで埋める。</summary>
+    [Fact]
+    public async Task Drop_落とした位置に登録する()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var a = context.CreateFile("a.txt");
+        var b = context.CreateFile("b.txt");
+
+        Execute(board.DropCommand, new StashDrop(0, [a], null));
+        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 1);
+        Execute(board.DropCommand, new StashDrop(0, [b], null));
+        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 2);
+
+        board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).Should().Equal(b, a);
+        board.Tiles.Should().HaveCount(StashBoardViewModel.Columns * StashBoardViewModel.VisibleRows);
+    }
+
+    /// <summary>選ぶマスは、項目のある範囲から出ない。最初の操作で先頭を選ぶ。</summary>
+    [Fact]
+    public async Task MoveSelection_項目の範囲から出ない()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        await StashAsync(context, board, "a.txt", "b.txt", "c.txt");
+
+        Execute(board.MoveSelectionCommand, StashBoardViewModel.Columns);
+        var first = board.SelectedIndex.Value;
+        Execute(board.MoveSelectionCommand, StashBoardViewModel.Columns);
+        var clamped = board.SelectedIndex.Value;
+        Execute(board.MoveSelectionCommand, -1);
+
+        first.Should().Be(0);
+        clamped.Should().Be(2);
+        board.SelectedIndex.Value.Should().Be(1);
+        board.Tiles[1].IsSelected.Value.Should().BeTrue();
+    }
+
+    /// <summary>Delete で外し、Ctrl + Z で元の位置に戻して選ぶ。</summary>
+    [Fact]
+    public async Task Unstash_と_Undo_で元に戻る()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt", "b.txt", "c.txt");
+        Execute(board.MoveSelectionCommand, 1);
+        Execute(board.MoveSelectionCommand, 1);
+
+        Execute(board.UnstashSelectedCommand, Unit.Default);
+        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 2);
+        var undoText = board.UndoText.Value;
+        Execute(board.UndoByKeyCommand, Unit.Default);
+        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 3);
+
+        undoText.Should().Be("「b.txt」を元に戻す");
+        board.UndoText.Value.Should().BeEmpty();
+        board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).Should().Equal(paths);
+        board.SelectedIndex.Value.Should().Be(1);
+    }
+
+    /// <summary>Ctrl + 矢印で、選んでいる項目を動かし、選択もついていく。</summary>
+    [Fact]
+    public async Task MoveSelectedItem_項目を動かす()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt", "b.txt", "c.txt");
+        Execute(board.MoveSelectionCommand, 1);
+
+        Execute(board.MoveSelectedItemCommand, 1);
+        await WaitUntilAsync(() => board.Tiles[1].Item?.Target == paths[0]);
+
+        board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).Should().Equal(paths[1], paths[0], paths[2]);
+        board.SelectedIndex.Value.Should().Be(1);
+    }
+
+    /// <summary>起動できたら通知する。</summary>
+    [Fact]
+    public async Task Launch_起動できたら通知する()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt");
+        var launched = 0;
+        using var subscription = board.Launched.Subscribe(_ => launched++);
+
+        Execute(board.LaunchCommand, board.Tiles[0]);
+        await WaitUntilAsync(() => launched == 1);
+
+        context.Launcher.Launched.Should().Equal(paths[0]);
+        board.Message.Value.Should().BeEmpty();
+    }
+
+    /// <summary>見つからない項目は、淡色にして外し方を案内する。</summary>
+    [Fact]
+    public async Task Launch_見つからない項目は案内する()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt");
+        System.IO.File.Delete(paths[0]);
+
+        Execute(board.LaunchSelectedCommand, Unit.Default);
+        Execute(board.MoveSelectionCommand, 1);
+        Execute(board.LaunchSelectedCommand, Unit.Default);
+        await WaitUntilAsync(() => board.Message.Value.Length > 0);
+
+        board.Tiles[0].IsMissing.Value.Should().BeTrue();
+        board.Message.Value.Should().Contain("「a.txt」を開けません").And.Contain("Delete キー");
+    }
+
+    /// <summary>隠すときは、マスを作り直さずに、選択と案内を消してリンク切れを調べ直す。</summary>
+    [Fact]
+    public async Task Reset_マスを作り直さずにリンク切れを調べ直す()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt", "b.txt");
+        Execute(board.MoveSelectionCommand, 1);
+        var tile = board.Tiles[1];
+        System.IO.File.Delete(paths[1]);
+
+        board.Reset();
+        await WaitUntilAsync(() => tile.IsMissing.Value);
+
+        board.Tiles[1].Should().BeSameAs(tile);
+        board.Tiles[0].IsMissing.Value.Should().BeFalse();
+        board.SelectedIndex.Value.Should().Be(-1);
+    }
+
+    /// <summary>検索欄に文字があるときは、キーの操作を受け付けない。</summary>
+    [Fact]
+    public void キーを使えないときはコマンドを実行できない()
+    {
+        using var context = new StashTestContext();
+        using var canUseKeys = new ReactiveProperty<bool>(false);
+        using var board = new StashBoardViewModel(context.Mediator, canUseKeys, NullLogger<StashBoardViewModel>.Instance);
+
+        ((ICommand)board.MoveSelectionCommand).CanExecute(1).Should().BeFalse();
+        ((ICommand)board.UnstashSelectedCommand).CanExecute(null).Should().BeFalse();
+        canUseKeys.Value = true;
+        ((ICommand)board.MoveSelectionCommand).CanExecute(1).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// キーを使える状態のグリッドを作る。
+    /// </summary>
+    /// <param name="context">テストの環境。</param>
+    /// <returns>グリッド。</returns>
+    private static StashBoardViewModel CreateBoard(StashTestContext context) =>
+        new(context.Mediator, Observable.Return(true), NullLogger<StashBoardViewModel>.Instance);
+
+    /// <summary>
+    /// ファイルを作って登録し、読み込みを待つ。
+    /// </summary>
+    /// <param name="context">テストの環境。</param>
+    /// <param name="board">グリッド。</param>
+    /// <param name="names">ファイル名。</param>
+    /// <returns>登録したファイルのパス(並び順)。</returns>
+    private static async Task<List<string>> StashAsync(StashTestContext context, StashBoardViewModel board, params string[] names)
+    {
+        var paths = names.Select(context.CreateFile).ToList();
+        Execute(board.DropCommand, new StashDrop(0, paths, null));
+        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == names.Length);
+        return paths;
+    }
+
+    /// <summary>
+    /// コマンドを実行する。
+    /// </summary>
+    /// <param name="command">コマンド。</param>
+    /// <param name="parameter">引数。</param>
+    private static void Execute(ICommand command, object? parameter) => command.Execute(parameter);
+
+    /// <summary>
+    /// 条件が満たされるまで待つ。2 秒で打ち切る。
+    /// </summary>
+    /// <param name="condition">条件。</param>
+    /// <returns>待ち終わり。</returns>
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException("条件が満たされませんでした。");
+            await Task.Delay(10);
+        }
+
+        // 続きの処理(リンク切れの確認など)が終わるのを少し待つ
+        await Task.Delay(30);
+    }
+}

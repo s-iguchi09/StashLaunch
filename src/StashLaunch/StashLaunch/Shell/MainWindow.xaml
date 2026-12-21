@@ -2,12 +2,14 @@
     x:Class="StashLaunch.Shell.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:board="clr-namespace:StashLaunch.Features.StashBoard"
     xmlns:shell="clr-namespace:StashLaunch.Shell"
     Title="StashLaunch"
     Width="560"
-    Height="360"
+    Height="452"
     d:DataContext="{d:DesignInstance Type=shell:MainWindowViewModel}"
     Background="Transparent"
     FocusManager.FocusedElement="{Binding ElementName=SearchBox}"
@@ -26,11 +28,25 @@
             UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
 
+    <Window.Resources>
+        <!--  選ぶマスを動かす量。上下は 1 行分(列の数)。  -->
+        <sys:Int32 x:Key="MinusOne">-1</sys:Int32>
+        <sys:Int32 x:Key="PlusOne">1</sys:Int32>
+        <sys:Int32 x:Key="MinusRow">-6</sys:Int32>
+        <sys:Int32 x:Key="PlusRow">6</sys:Int32>
+    </Window.Resources>
+
     <Window.InputBindings>
         <KeyBinding Key="Escape" Command="{Binding HideCommand}" />
     </Window.InputBindings>
 
     <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!--  グリッドのキー操作は、フォーカスを検索欄に置いたまま受け取る。検索欄に文字があるときは検索欄に譲る。  -->
         <TextBox
             x:Name="SearchBox"
             Height="44"
@@ -39,6 +55,25 @@
             AutomationProperties.AutomationId="SearchBox"
             AutomationProperties.Name="検索"
             FontSize="18"
-            Text="{Binding SearchText.Value, UpdateSourceTrigger=PropertyChanged}" />
+            Text="{Binding SearchText.Value, UpdateSourceTrigger=PropertyChanged}">
+            <TextBox.InputBindings>
+                <KeyBinding Key="Left" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource MinusOne}" />
+                <KeyBinding Key="Right" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource PlusOne}" />
+                <KeyBinding Key="Up" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource MinusRow}" />
+                <KeyBinding Key="Down" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource PlusRow}" />
+                <KeyBinding Key="Left" Command="{Binding Board.MoveSelectedItemCommand}" CommandParameter="{StaticResource MinusOne}" Modifiers="Control" />
+                <KeyBinding Key="Right" Command="{Binding Board.MoveSelectedItemCommand}" CommandParameter="{StaticResource PlusOne}" Modifiers="Control" />
+                <KeyBinding Key="Up" Command="{Binding Board.MoveSelectedItemCommand}" CommandParameter="{StaticResource MinusRow}" Modifiers="Control" />
+                <KeyBinding Key="Down" Command="{Binding Board.MoveSelectedItemCommand}" CommandParameter="{StaticResource PlusRow}" Modifiers="Control" />
+                <KeyBinding Key="Enter" Command="{Binding Board.LaunchSelectedCommand}" />
+                <KeyBinding Key="Delete" Command="{Binding Board.UnstashSelectedCommand}" />
+                <KeyBinding Key="Z" Command="{Binding Board.UndoByKeyCommand}" Modifiers="Control" />
+            </TextBox.InputBindings>
+        </TextBox>
+
+        <board:StashBoardView
+            Grid.Row="1"
+            Margin="-2,12,-2,0"
+            DataContext="{Binding Board}" />
     </Grid>
 </Window>

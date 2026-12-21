@@ -124,6 +124,10 @@ internal static class User32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetCursorPos(out NativePoint point);
 
+    /// <summary>窓の範囲を画面の座標で読む。</summary>
+    [DllImport("user32.dll")]
+    public static extern bool GetWindowRect(nint window, out NativeRect rect);
+
     /// <summary>座標のある画面を返す。</summary>
     [DllImport("user32.dll")]
     public static extern nint MonitorFromPoint(NativePoint point, uint flags);

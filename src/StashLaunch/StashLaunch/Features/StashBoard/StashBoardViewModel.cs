@@ -1,0 +1,429 @@
+using Microsoft.Extensions.Logging;
+using R3;
+using StashLaunch.Features.ItemExecution;
+using StashLaunch.Shared.Mediator;
+using StashLaunch.Shared.Persistence;
+using System.Collections.ObjectModel;
+
+namespace StashLaunch.Features.StashBoard;
+
+/// <summary>
+/// ドラッグを落としたときの内容。
+/// </summary>
+/// <param name="Index">落としたマスの位置。</param>
+/// <param name="Targets">外から落としたファイル、フォルダ、URL。グリッドの中の並べ替えなら空。</param>
+/// <param name="ItemId">グリッドの中で動かした項目の ID。外からなら <see langword="null"/>。</param>
+public sealed record StashDrop(int Index, IReadOnlyList<string> Targets, long? ItemId);
+
+/// <summary>
+/// Stash のグリッドの ViewModel。登録、起動、解除、元に戻す、並べ替えを受け付ける。
+/// </summary>
+public sealed class StashBoardViewModel : IDisposable
+{
+    /// <summary>グリッドの列の数。</summary>
+    public const int Columns = 6;
+
+    /// <summary>スクロールせずに見える行の数。</summary>
+    public const int VisibleRows = 3;
+
+    /// <summary>要求の送り先。</summary>
+    private readonly IMediator _mediator;
+
+    /// <summary>ログの出力先。</summary>
+    private readonly ILogger<StashBoardViewModel> _logger;
+
+    /// <summary>外した項目。新しいものが上。<c>Ctrl + Z</c> で上から戻す。</summary>
+    private readonly Stack<StashItem> _removed = new();
+
+    /// <summary>起動できたことの通知。</summary>
+    private readonly Subject<Unit> _launched = new();
+
+    /// <summary>まとめて破棄するものの一覧。</summary>
+    private DisposableBag _disposables;
+
+    /// <summary>読み込みの世代。古い読み込みの結果を捨てるために使う。</summary>
+    private int _generation;
+
+    /// <summary>
+    /// 要求の送り先を指定して初期化する。
+    /// </summary>
+    /// <param name="mediator">要求の送り先。</param>
+    /// <param name="canUseKeys">グリッドをキーで操作してよいか。検索欄に文字があるときは、矢印キーなどを検索欄に譲る。</param>
+    /// <param name="logger">ログの出力先。</param>
+    public StashBoardViewModel(IMediator mediator, Observable<bool> canUseKeys, ILogger<StashBoardViewModel> logger)
+    {
+        _mediator = mediator;
+        _logger = logger;
+        _launched.AddTo(ref _disposables);
+        SelectedIndex = new BindableReactiveProperty<int>(-1).AddTo(ref _disposables);
+        DropIndex = new BindableReactiveProperty<int>(-1).AddTo(ref _disposables);
+        Message = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
+        UndoText = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
+
+        var keys = canUseKeys.Replay(1).RefCount();
+        LaunchCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
+        LaunchCommand.SubscribeAwait((tile, ct) => LaunchAsync(tile, ct), AwaitOperation.Drop).AddTo(ref _disposables);
+
+        LaunchSelectedCommand = keys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
+        LaunchSelectedCommand.SubscribeAwait((_, ct) => LaunchAsync(SelectedTile, ct), AwaitOperation.Drop).AddTo(ref _disposables);
+
+        MoveSelectionCommand = keys.ToReactiveCommand<int>().AddTo(ref _disposables);
+        MoveSelectionCommand.Subscribe(MoveSelection).AddTo(ref _disposables);
+
+        MoveSelectedItemCommand = keys.ToReactiveCommand<int>().AddTo(ref _disposables);
+        MoveSelectedItemCommand.SubscribeAwait((offset, ct) => MoveSelectedItemAsync(offset, ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+
+        UnstashSelectedCommand = keys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
+        UnstashSelectedCommand.SubscribeAwait((_, ct) => UnstashAsync(SelectedTile, ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+
+        UnstashCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
+        UnstashCommand
+            .SubscribeAwait(
+                (tile, ct) =>
+                {
+                    // マウスで操作したら、キーボードの選択は消す
+                    SelectedIndex.Value = -1;
+                    return UnstashAsync(tile, ct);
+                },
+                AwaitOperation.Sequential)
+            .AddTo(ref _disposables);
+
+        // Ctrl + Z は、元に戻せるものがあるときだけ受け取り、無ければ検索欄の「元に戻す」に譲る
+        var hasRemoved = UndoText.Select(text => text.Length > 0);
+        UndoCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
+        UndoCommand.SubscribeAwait((_, ct) => UndoAsync(ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+        UndoByKeyCommand = keys.CombineLatest(hasRemoved, (a, b) => a && b).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
+        UndoByKeyCommand.SubscribeAwait((_, ct) => UndoAsync(ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+
+        DragOverCommand = new ReactiveCommand<int>().AddTo(ref _disposables);
+        DragOverCommand.Subscribe(index => DropIndex.Value = index).AddTo(ref _disposables);
+
+        DropCommand = new ReactiveCommand<StashDrop>().AddTo(ref _disposables);
+        DropCommand.SubscribeAwait((drop, ct) => DropAsync(drop, ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+
+        SelectedIndex.Subscribe(index =>
+        {
+            foreach (var tile in Tiles)
+                tile.IsSelected.Value = tile.Index == index;
+        }).AddTo(ref _disposables);
+        DropIndex.Subscribe(index =>
+        {
+            foreach (var tile in Tiles)
+                tile.IsDropTarget.Value = tile.Index == index;
+        }).AddTo(ref _disposables);
+    }
+
+    /// <summary>グリッドのマス。項目のあるマスのあとに空きのマスが続く。</summary>
+    public ObservableCollection<StashTileViewModel> Tiles { get; } = [];
+
+    /// <summary>キーボードで選んでいるマスの位置。選んでいなければ -1。</summary>
+    public BindableReactiveProperty<int> SelectedIndex { get; }
+
+    /// <summary>ドラッグ中に、落とすと置かれるマスの位置。ドラッグしていなければ -1。</summary>
+    public BindableReactiveProperty<int> DropIndex { get; }
+
+    /// <summary>起動に失敗したときなどに出す案内。無ければ空。</summary>
+    public BindableReactiveProperty<string> Message { get; }
+
+    /// <summary>「元に戻す」のボタンに出す文字。戻せるものが無ければ空。</summary>
+    public BindableReactiveProperty<string> UndoText { get; }
+
+    /// <summary>起動できたことの通知。窓を隠すのに使う。</summary>
+    public Observable<Unit> Launched => _launched;
+
+    /// <summary>マスをクリックして起動するコマンド。</summary>
+    public ReactiveCommand<StashTileViewModel> LaunchCommand { get; }
+
+    /// <summary>選んでいるマスを起動するコマンド(<c>Enter</c>)。</summary>
+    public ReactiveCommand<Unit> LaunchSelectedCommand { get; }
+
+    /// <summary>選ぶマスを動かすコマンド。引数は動かす量(左右は ±1、上下は ±列の数)。</summary>
+    public ReactiveCommand<int> MoveSelectionCommand { get; }
+
+    /// <summary>選んでいる項目を動かすコマンド(<c>Ctrl + 矢印</c>)。引数は動かす量。</summary>
+    public ReactiveCommand<int> MoveSelectedItemCommand { get; }
+
+    /// <summary>選んでいる項目を外すコマンド(<c>Delete</c>)。</summary>
+    public ReactiveCommand<Unit> UnstashSelectedCommand { get; }
+
+    /// <summary>指定のマスの項目を外すコマンド(窓の外へのドラッグ)。</summary>
+    public ReactiveCommand<StashTileViewModel> UnstashCommand { get; }
+
+    /// <summary>最後に外した項目を元の位置へ戻すコマンド(ボタン)。</summary>
+    public ReactiveCommand<Unit> UndoCommand { get; }
+
+    /// <summary>最後に外した項目を元の位置へ戻すコマンド(<c>Ctrl + Z</c>)。</summary>
+    public ReactiveCommand<Unit> UndoByKeyCommand { get; }
+
+    /// <summary>ドラッグ中に、落とす先のマスが変わったことを受け取るコマンド。引数はマスの位置か -1。</summary>
+    public ReactiveCommand<int> DragOverCommand { get; }
+
+    /// <summary>ドラッグを落としたことを受け取るコマンド。</summary>
+    public ReactiveCommand<StashDrop> DropCommand { get; }
+
+    /// <summary>選んでいるマス。選んでいなければ <see langword="null"/>。</summary>
+    private StashTileViewModel? SelectedTile =>
+        SelectedIndex.Value >= 0 && SelectedIndex.Value < Tiles.Count ? Tiles[SelectedIndex.Value] : null;
+
+    /// <summary>項目の数。</summary>
+    private int ItemCount => Tiles.Count(tile => !tile.IsEmpty);
+
+    /// <summary>
+    /// 項目を読み込み直し、マスを作り直す。リンク切れとアイコンは、あとから順に反映する。
+    /// </summary>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>読み込みの完了。</returns>
+    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    {
+        var generation = ++_generation;
+        IReadOnlyList<StashItem> items;
+        try
+        {
+            items = await _mediator.QueryAsync(new GetTabItemsQuery(StashDatabase.DefaultTabId), cancellationToken);
+        }
+        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
+        {
+            _logger.LogError(ex, "Stash の項目を読み込めませんでした。");
+            Message.Value = "Stash の内容を読み込めませんでした。ログを確かめてください。";
+            return;
+        }
+
+        if (generation != _generation)
+            return;
+
+        Rebuild(items);
+        var tiles = Tiles.Where(tile => !tile.IsEmpty).ToList();
+
+        if (!await RefreshMissingAsync(tiles, generation, cancellationToken))
+            return;
+
+        foreach (var tile in tiles)
+        {
+            var icon = await _mediator.QueryAsync(new GetItemIconQuery(tile.Item!), cancellationToken);
+            if (generation != _generation)
+                return;
+            tile.Icon.Value = icon;
+        }
+    }
+
+    /// <summary>
+    /// 窓を隠すときに、選択と案内を消す。リンク切れの状態は、次に開くときのために調べ直す。
+    /// </summary>
+    /// <remarks>
+    /// マスは作り直さない。作り直すと UI スレッドがしばらく塞がり、すぐ次に押したホットキーの受信が遅れる。
+    /// </remarks>
+    public void Reset()
+    {
+        SelectedIndex.Value = -1;
+        DropIndex.Value = -1;
+        Message.Value = string.Empty;
+        _ = RefreshMissingAsync(Tiles.Where(tile => !tile.IsEmpty).ToList(), _generation, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// マスの項目が見つかるかを調べ直し、リンク切れの表示に反映する。
+    /// </summary>
+    /// <param name="tiles">項目のあるマス。</param>
+    /// <param name="generation">調べ始めたときの読み込みの世代。途中で読み込み直したら反映しない。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>反映したら <see langword="true"/>。読み込み直されていたら <see langword="false"/>。</returns>
+    private async Task<bool> RefreshMissingAsync(IReadOnlyList<StashTileViewModel> tiles, int generation, CancellationToken cancellationToken)
+    {
+        if (tiles.Count == 0)
+            return true;
+
+        var missing = await _mediator.QueryAsync(new FindMissingItemsQuery(tiles.Select(tile => tile.Item!).ToList()), cancellationToken);
+        if (generation != _generation)
+            return false;
+        foreach (var tile in tiles)
+            tile.IsMissing.Value = missing.Contains(tile.Item!.Id);
+        return true;
+    }
+
+    /// <summary>
+    /// 購読とプロパティを破棄する。
+    /// </summary>
+    public void Dispose()
+    {
+        foreach (var tile in Tiles)
+            tile.Dispose();
+        _disposables.Dispose();
+    }
+
+    /// <summary>
+    /// 項目からマスを作り直す。空きのマスを足して、少なくとも見える行を埋める。
+    /// </summary>
+    /// <param name="items">並び順の項目。</param>
+    private void Rebuild(IReadOnlyList<StashItem> items)
+    {
+        foreach (var tile in Tiles)
+            tile.Dispose();
+        Tiles.Clear();
+
+        // 項目の後ろに、落とす先にできる空きのマスを 1 つ以上置き、行の終わりまで埋める
+        var cells = Math.Max(Columns * VisibleRows, (items.Count / Columns + 1) * Columns);
+        for (var i = 0; i < cells; i++)
+        {
+            var tile = new StashTileViewModel(i, i < items.Count ? items[i] : null);
+            tile.IsSelected.Value = i == SelectedIndex.Value;
+            Tiles.Add(tile);
+        }
+
+        if (SelectedIndex.Value >= items.Count)
+            SelectedIndex.Value = items.Count - 1;
+    }
+
+    /// <summary>
+    /// 選ぶマスを動かす。項目のあるマスの範囲から出ない。
+    /// </summary>
+    /// <param name="offset">動かす量。</param>
+    private void MoveSelection(int offset)
+    {
+        var count = ItemCount;
+        if (count == 0)
+            return;
+
+        SelectedIndex.Value = SelectedIndex.Value < 0 ? 0 : Math.Clamp(SelectedIndex.Value + offset, 0, count - 1);
+        Message.Value = string.Empty;
+    }
+
+    /// <summary>
+    /// 選んでいる項目を、隣のマスへ動かす。
+    /// </summary>
+    /// <param name="offset">動かす量。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>処理の完了。</returns>
+    private async ValueTask MoveSelectedItemAsync(int offset, CancellationToken cancellationToken)
+    {
+        if (SelectedTile?.Item is not { } item)
+            return;
+
+        var position = Math.Clamp(item.Position + offset, 0, ItemCount - 1);
+        if (position == item.Position)
+            return;
+
+        Message.Value = string.Empty;
+
+        await RunAsync(() => _mediator.SendAsync(new ReorderItemCommand(item.Id, position), cancellationToken), "並べ替え");
+        SelectedIndex.Value = position;
+        await LoadAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// 項目を起動する。起動できたら通知し、できなければ案内を出す。
+    /// </summary>
+    /// <param name="tile">起動するマス。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>処理の完了。</returns>
+    private async ValueTask LaunchAsync(StashTileViewModel? tile, CancellationToken cancellationToken)
+    {
+        if (tile?.Item is not { } item)
+            return;
+
+        SelectedIndex.Value = tile.Index;
+        var result = await _mediator.SendAsync(new LaunchItemCommand(item), cancellationToken);
+        if (result.Succeeded)
+        {
+            Message.Value = string.Empty;
+            _launched.OnNext(Unit.Default);
+            return;
+        }
+
+        tile.IsMissing.Value = result.IsMissing;
+        Message.Value = result.IsMissing
+            ? $"「{item.DisplayName}」を開けません。{result.Reason} Delete キーか、窓の外へのドラッグで外せます。"
+            : $"「{item.DisplayName}」を開けません。{result.Reason}";
+    }
+
+    /// <summary>
+    /// 項目を外し、元に戻せるように覚えておく。
+    /// </summary>
+    /// <param name="tile">外すマス。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>処理の完了。</returns>
+    private async ValueTask UnstashAsync(StashTileViewModel? tile, CancellationToken cancellationToken)
+    {
+        if (tile?.Item is not { } item)
+            return;
+
+        Message.Value = string.Empty;
+        var removed = await RunAsync(() => _mediator.SendAsync(new UnstashItemCommand(item.Id), cancellationToken), "解除");
+        if (removed is not null)
+        {
+            _removed.Push(removed);
+            UpdateUndoText();
+        }
+
+        await LoadAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// 最後に外した項目を元の位置へ戻し、選んだ状態にする。
+    /// </summary>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>処理の完了。</returns>
+    private async ValueTask UndoAsync(CancellationToken cancellationToken)
+    {
+        if (!_removed.TryPop(out var item))
+            return;
+
+        UpdateUndoText();
+        Message.Value = string.Empty;
+        await RunAsync(() => _mediator.SendAsync(new RestoreItemCommand(item), cancellationToken), "復元");
+        await LoadAsync(cancellationToken);
+        SelectedIndex.Value = Math.Min(item.Position, ItemCount - 1);
+    }
+
+    /// <summary>
+    /// 落としたものを登録するか、グリッドの中で動かす。
+    /// </summary>
+    /// <param name="drop">落とした内容。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>処理の完了。</returns>
+    private async ValueTask DropAsync(StashDrop drop, CancellationToken cancellationToken)
+    {
+        // マウスで操作したら、キーボードの選択は消す
+        DropIndex.Value = -1;
+        SelectedIndex.Value = -1;
+        Message.Value = string.Empty;
+        var count = ItemCount;
+        if (drop.ItemId is { } id)
+        {
+            await RunAsync(() => _mediator.SendAsync(new ReorderItemCommand(id, Math.Min(drop.Index, count - 1)), cancellationToken), "並べ替え");
+        }
+        else if (drop.Targets.Count > 0)
+        {
+            var placed = await RunAsync(() => _mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, drop.Targets, drop.Index), cancellationToken), "登録");
+            Message.Value = placed == 0 ? "登録できるファイル、フォルダ、URL がありませんでした。" : string.Empty;
+        }
+
+        await LoadAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// 変更の要求を送る。データベースの失敗は案内に出し、例外を外へ出さない。
+    /// </summary>
+    /// <typeparam name="T">結果の型。</typeparam>
+    /// <param name="send">要求を送る処理。</param>
+    /// <param name="operation">案内に出す操作の名前。</param>
+    /// <returns>結果。失敗したときは既定値。</returns>
+    private async ValueTask<T?> RunAsync<T>(Func<ValueTask<T>> send, string operation)
+    {
+        try
+        {
+            return await send();
+        }
+        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException or System.IO.IOException)
+        {
+            _logger.LogError(ex, "{Operation}に失敗しました。", operation);
+            Message.Value = $"{operation}に失敗しました。ログを確かめてください。";
+            return default;
+        }
+    }
+
+    /// <summary>
+    /// 「元に戻す」のボタンの文字を、次に戻す項目に合わせる。
+    /// </summary>
+    private void UpdateUndoText() =>
+        UndoText.Value = _removed.TryPeek(out var next) ? $"「{next.DisplayName}」を元に戻す" : string.Empty;
+}

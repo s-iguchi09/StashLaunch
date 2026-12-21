@@ -1,0 +1,213 @@
+using Microsoft.Extensions.Logging;
+using StashLaunch.Shared;
+using StashLaunch.Shared.Interop;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace StashLaunch.Features.StashBoard;
+
+/// <summary>
+/// 項目のアイコンを取り出し、メモリとディスクにためておく。取り出しは UI のスレッドの外で行う。
+/// </summary>
+public sealed class IconCache : IDisposable
+{
+    /// <summary>取り出すアイコンの大きさ(ピクセル)。拡大率 150% の画面でもぼやけない大きさにする。</summary>
+    public const int PixelSize = 64;
+
+    /// <summary>URL の項目で共有する、ブラウザのアイコンのキー。</summary>
+    private const string BrowserKey = "url-browser";
+
+    /// <summary>キャッシュのファイルを置くフォルダ。</summary>
+    private readonly string _directory;
+
+    /// <summary>ログの出力先。</summary>
+    private readonly ILogger<IconCache> _logger;
+
+    /// <summary>取り出し中か取り出し済みのアイコン。キーは項目の種類と対象。</summary>
+    private readonly ConcurrentDictionary<string, Task<ImageSource?>> _memory = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>シェルを呼ぶ専用スレッド。</summary>
+    private readonly StaWorker _worker = new("StashLaunch.IconCache");
+
+    /// <summary>
+    /// キャッシュの置き場所を指定して初期化する。
+    /// </summary>
+    /// <param name="paths">データの置き場所。</param>
+    /// <param name="logger">ログの出力先。</param>
+    public IconCache(AppPaths paths, ILogger<IconCache> logger)
+    {
+        _directory = paths.IconCacheDirectory;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// 項目のアイコンを取得する。ディスクにあればそれを読み、無ければシェルから取り出して保存する。
+    /// 対象が見つからなくなっていても、前に保存したアイコンがあればそれを返す。
+    /// </summary>
+    /// <param name="item">項目。</param>
+    /// <returns>アイコン。取り出せないときは <see langword="null"/>。</returns>
+    public Task<ImageSource?> GetAsync(StashItem item)
+    {
+        var key = item.Kind == StashItemKind.Url ? BrowserKey : $"{item.Kind}:{item.Target}";
+        return _memory.GetOrAdd(key, k => _worker.RunAsync(() => Load(k, item)));
+    }
+
+    /// <summary>
+    /// 専用スレッドを止める。
+    /// </summary>
+    public void Dispose() => _worker.Dispose();
+
+    /// <summary>
+    /// アイコンを読むか、取り出して保存する。専用スレッドで動く。
+    /// </summary>
+    /// <param name="key">キー。</param>
+    /// <param name="item">項目。</param>
+    /// <returns>アイコン。取り出せないときは <see langword="null"/>。</returns>
+    private ImageSource? Load(string key, StashItem item)
+    {
+        var file = Path.Combine(_directory, ToFileName(key));
+        try
+        {
+            if (File.Exists(file))
+                return ReadPng(file);
+
+            var source = item.Kind == StashItemKind.Url ? FindBrowser() : item.Target;
+            if (source is null || !(File.Exists(source) || Directory.Exists(source)))
+                return null;
+
+            var image = Extract(source);
+            if (image is not null)
+                WritePng(file, image);
+            return image;
+        }
+        catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            _logger.LogWarning(ex, "アイコンを取り出せませんでした。{Target}", item.Target);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// シェルからアイコンの画像を取り出す。
+    /// </summary>
+    /// <param name="path">ファイルかフォルダのパス。</param>
+    /// <returns>画像。取り出せないときは <see langword="null"/>。</returns>
+    private static BitmapSource? Extract(string path)
+    {
+        if (ShellImage.SHCreateItemFromParsingName(path, 0, ShellImage.IShellItemImageFactoryId, out var factory) < 0)
+            return null;
+
+        try
+        {
+            var size = new ShellImage.SIZE(PixelSize, PixelSize);
+            if (factory.GetImage(size, ShellImage.SIIGBF_BIGGERSIZEOK | ShellImage.SIIGBF_ICONONLY, out var bitmap) < 0)
+                return null;
+
+            try
+            {
+                return ToBitmapSource(bitmap);
+            }
+            finally
+            {
+                ShellImage.DeleteObject(bitmap);
+            }
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(factory);
+        }
+    }
+
+    /// <summary>
+    /// HBITMAP を、透明度を保ったまま WPF の画像にする。
+    /// <c>Imaging.CreateBitmapSourceFromHBitmap</c> は透明な部分が黒くなるため使わない。
+    /// </summary>
+    /// <param name="bitmap">32 ビットの HBITMAP。</param>
+    /// <returns>画像。読めないときは <see langword="null"/>。</returns>
+    private static BitmapSource? ToBitmapSource(nint bitmap)
+    {
+        if (ShellImage.GetObjectW(bitmap, Marshal.SizeOf<ShellImage.BITMAP>(), out var info) == 0 || info.Width <= 0 || info.Height <= 0)
+            return null;
+
+        var header = new ShellImage.BITMAPINFOHEADER
+        {
+            Size = Marshal.SizeOf<ShellImage.BITMAPINFOHEADER>(),
+            Width = info.Width,
+            Height = -info.Height, // 上の行から順に受け取る
+            Planes = 1,
+            BitCount = 32,
+        };
+        var stride = info.Width * 4;
+        var pixels = new byte[stride * info.Height];
+        var dc = ShellImage.CreateCompatibleDC(0);
+        try
+        {
+            if (ShellImage.GetDIBits(dc, bitmap, 0, (uint)info.Height, pixels, ref header, ShellImage.DIB_RGB_COLORS) == 0)
+                return null;
+        }
+        finally
+        {
+            ShellImage.DeleteDC(dc);
+        }
+
+        // シェルの返すアイコンは、透明度を掛けた色(premultiplied)で入っている
+        var image = BitmapSource.Create(info.Width, info.Height, 96, 96, PixelFormats.Pbgra32, null, pixels, stride);
+        image.Freeze();
+        return image;
+    }
+
+    /// <summary>
+    /// 既定のブラウザの実行ファイルを探す。
+    /// </summary>
+    /// <returns>実行ファイルのパス。見つからないときは <see langword="null"/>。</returns>
+    private static string? FindBrowser()
+    {
+        var buffer = new char[1024];
+        var length = (uint)buffer.Length;
+        return ShellImage.AssocQueryStringW(0, ShellImage.ASSOCSTR_EXECUTABLE, "http", "open", buffer, ref length) < 0 || length <= 1
+            ? null
+            : new string(buffer, 0, (int)length - 1);
+    }
+
+    /// <summary>
+    /// 保存したアイコンを読む。
+    /// </summary>
+    /// <param name="file">PNG のファイル。</param>
+    /// <returns>画像。</returns>
+    private static BitmapSource ReadPng(string file)
+    {
+        using var stream = File.OpenRead(file);
+        var frame = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        frame.Freeze();
+        return frame;
+    }
+
+    /// <summary>
+    /// アイコンを PNG で保存する。ほかの処理と重ならないよう、一時ファイルに書いてから置き換える。
+    /// </summary>
+    /// <param name="file">保存先。</param>
+    /// <param name="image">画像。</param>
+    private static void WritePng(string file, BitmapSource image)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var temporary = file + ".tmp";
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        using (var stream = File.Create(temporary))
+            encoder.Save(stream);
+        File.Move(temporary, file, overwrite: true);
+    }
+
+    /// <summary>
+    /// キーから、キャッシュのファイル名を作る。パスに使えない文字を避けるため、ハッシュにする。
+    /// </summary>
+    /// <param name="key">キー。</param>
+    /// <returns>ファイル名。</returns>
+    private static string ToFileName(string key) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key.ToUpperInvariant())), 0, 16) + ".png";
+}

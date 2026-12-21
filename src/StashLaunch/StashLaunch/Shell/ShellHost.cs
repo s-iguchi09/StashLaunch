@@ -2,10 +2,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using R3;
+using StashLaunch.Features.ItemExecution;
 using StashLaunch.Features.Settings;
+using StashLaunch.Features.StashBoard;
 using StashLaunch.Shared;
 using StashLaunch.Shared.Logging;
 using StashLaunch.Shared.Mediator;
+using StashLaunch.Shared.Persistence;
 using System.Reflection;
 using System.Windows;
 
@@ -93,6 +96,10 @@ public sealed class ShellHost : IDisposable
         builder.Services.AddSingleton(_ => singleInstance); // 終了時にホストが破棄するよう、ファクトリーで登録する
         builder.Services.AddSingleton<UnhandledExceptionRecorder>();
         builder.Services.AddSingleton<SettingsStore>();
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<StashDatabase>();
+        builder.Services.AddSingleton<IconCache>();
+        builder.Services.AddSingleton<IItemLauncher, ShellItemLauncher>();
         builder.Services.AddMediator(typeof(ShellHost).Assembly);
 
         builder.Services.AddSingleton(_ => new ShellMessageWindow(SingleInstanceGuard.GetMessageWindowTitle(paths)));

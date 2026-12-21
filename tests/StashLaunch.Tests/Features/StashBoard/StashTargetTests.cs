@@ -1,0 +1,54 @@
+using StashLaunch.Features.StashBoard;
+
+namespace StashLaunch.Tests.Features.StashBoard;
+
+/// <summary>
+/// <see cref="StashTarget"/> のテスト。
+/// </summary>
+public class StashTargetTests
+{
+    /// <summary>http と https の URL は、ホスト名を表示名にする。</summary>
+    [Theory]
+    [InlineData("https://learn.microsoft.com/ja-jp/dotnet/", "learn.microsoft.com")]
+    [InlineData("http://localhost:8080/", "localhost")]
+    public void URL_はホスト名を表示名にする(string url, string expected)
+    {
+        StashTarget.TryClassify(url, out var kind, out var name).Should().BeTrue();
+
+        kind.Should().Be(StashItemKind.Url);
+        name.Should().Be(expected);
+    }
+
+    /// <summary>登録できない文字列は断る。</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("相対\\パス.txt")]
+    [InlineData("mailto:a@example.com")]
+    public void 登録できない文字列は断る(string target)
+    {
+        StashTarget.TryClassify(target, out _, out _).Should().BeFalse();
+    }
+
+    /// <summary>ドライブのルートは、パスをそのまま表示名にする。</summary>
+    [Fact]
+    public void ドライブのルートはパスを表示名にする()
+    {
+        var root = System.IO.Path.GetPathRoot(Environment.SystemDirectory)!;
+
+        StashTarget.TryClassify(root, out var kind, out var name).Should().BeTrue();
+
+        kind.Should().Be(StashItemKind.Folder);
+        name.Should().Be(root);
+    }
+
+    /// <summary>まだ無いファイルのパスも、ファイルとして登録できる。表示名は拡張子付きのファイル名。</summary>
+    [Fact]
+    public void ファイルは拡張子付きの名前にする()
+    {
+        StashTarget.TryClassify(@"C:\存在しない\報告書.xlsx", out var kind, out var name).Should().BeTrue();
+
+        kind.Should().Be(StashItemKind.File);
+        name.Should().Be("報告書.xlsx");
+    }
+}
