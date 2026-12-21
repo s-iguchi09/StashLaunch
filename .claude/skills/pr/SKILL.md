@@ -89,7 +89,6 @@ description: 現在の変更をPR化し、CodeRabbitのレビュー指摘がゼ�
   - 既存確認: `mcp__github__list_pull_requests`（`head` にブランチ、`base` に `main`）。
     返却の `base.ref == "main"` を必ず確認する。
   - 無ければ作成: `mcp__github__create_pull_request`（`base: main`）。
-    依頼（ステップ 4）の直前に、B と同じく基準時刻 `since`、先頭コミット `head`、依頼の前からあるレビューとコメントの ID を記録し、選ぶときに除く。
   - **購読**: `subscribe_pr_activity` で PR を購読し、以降のイベントを
     `<github-webhook-activity>` として受け取れるようにする。
   - **購読直後に状態を再取得**して取りこぼしを補う: `mcp__github__pull_request_read`
@@ -121,6 +120,8 @@ CodeRabbit App は導入済み。ただし、このリポジトリでは **PR �
 投稿方法:
 
 - **A（Webhook）**: `mcp__github__add_issue_comment`（または同等の PR コメントツール）で上記コマンドを投稿。
+  投稿の直前に、毎回（PR を作った直後、既存 PR を再開したとき、修正を push した後の再依頼のどれでも）、B と同じく基準時刻 `since`、先頭コミット `head`、依頼の前からあるレビューとコメントの ID を記録し直し、選ぶときに除く。
+  記録し直さないと、修正を push した後も `head` が古いままになり、新しいレビューを採用できずに待ち続けるため。
 - **B（ポーリング）**: レビュー依頼の **直前に基準時刻を記録**する。同一秒のレビュー取りこぼしを
   防ぐため **1 秒前にずらす**（`since=$(date -u -d '-1 second' +%Y-%m-%dT%H:%M:%SZ)`）。PR の先頭コミットも記録する（`head=$(timeout 50 gh api repos/s-iguchi09/StashLaunch/pulls/<n> --jq .head.sha)`）。
   取得に失敗したとき（終了状態が 0 でない、または `head` が空）は、依頼を投稿せずに止める。
