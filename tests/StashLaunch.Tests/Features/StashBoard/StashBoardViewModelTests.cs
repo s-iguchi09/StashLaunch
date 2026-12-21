@@ -71,19 +71,25 @@ public class StashBoardViewModelTests
         board.SelectedIndex.Value.Should().Be(1);
     }
 
-    /// <summary>登録できるものが無いドロップは、一覧を変えずに案内を出す。</summary>
-    [Fact]
-    public async Task Drop_登録できるものが無ければ案内する()
+    /// <summary>登録できるものが無いドロップは、一覧を読み込み直さずに案内だけを出す。</summary>
+    /// <param name="targets">落とした対象。</param>
+    [Theory]
+    [InlineData]
+    [InlineData("hello")]
+    public async Task Drop_登録できるものが無ければ案内する(params string[] targets)
     {
         using var context = new StashTestContext();
         using var board = CreateBoard(context);
         var paths = await StashAsync(context, board, "a.txt");
 
-        Execute(board.DropCommand, new StashDrop(0, [], null));
+        var tile = board.Tiles[0];
+
+        Execute(board.DropCommand, new StashDrop(0, targets, null));
         await WaitUntilAsync(() => board.Message.Value.Length > 0);
 
         board.Message.Value.Should().Be("登録できるファイル、フォルダ、URL がありませんでした。");
         TargetsOf(board).Should().Equal(paths);
+        board.Tiles[0].Should().BeSameAs(tile);
     }
 
     /// <summary>続けて押した Delete と Ctrl + Z は、押した順に行う。外したものがそのまま戻る。</summary>

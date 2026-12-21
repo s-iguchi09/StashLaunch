@@ -40,6 +40,10 @@ public sealed class StashItemsCommandHandler(StashDatabase database, TimeProvide
                 targets.Add((target, kind, name));
         }
 
+        // 置くものが無ければ、データベースには触らない
+        if (targets.Count == 0)
+            return 0;
+
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
         var items = StashItemRows.LoadTab(connection, transaction, command.TabId);

@@ -506,7 +506,11 @@ public sealed class StashBoardViewModel : IDisposable
         {
             var stashed = await TryRunAsync(() => _mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, drop.Targets, drop.Index), cancellationToken), "登録");
             if (stashed is { Succeeded: true, Value: 0 })
+            {
+                // 何も変わっていないので、読み込み直さない
                 Message.Value = "登録できるファイル、フォルダ、URL がありませんでした。";
+                return;
+            }
         }
 
         await LoadAsync(cancellationToken);
