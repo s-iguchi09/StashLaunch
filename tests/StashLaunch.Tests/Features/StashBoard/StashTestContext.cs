@@ -21,13 +21,18 @@ internal sealed class StashTestContext : IDisposable
     /// <summary>サービス。</summary>
     private readonly ServiceProvider _services;
 
+    /// <summary>項目を読み込んだ回数。</summary>
+    private int _loadCount;
+
     /// <summary>
     /// データベースを作り、ハンドラーを登録する。アイコンの取得はシェルを呼ばないものに差し替える。
     /// </summary>
-    public StashTestContext()
+    /// <param name="file">使うデータベースのファイル。初めて使うときに開く。省くと、一時フォルダに新しく作って開いておく。</param>
+    public StashTestContext(string? file = null)
     {
-        Database = new StashDatabase(Path.Combine(_directory.Path, "stash.db"));
-        Database.Initialize();
+        Database = new StashDatabase(file ?? Path.Combine(_directory.Path, "stash.db"));
+        if (file is null)
+            Database.Initialize();
 
         var services = new ServiceCollection();
         services.AddSingleton(Database);
@@ -35,7 +40,10 @@ internal sealed class StashTestContext : IDisposable
         services.AddSingleton<IItemLauncher>(Launcher);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddMediator(typeof(StashDatabase).Assembly);
-        services.AddTransient<IQueryHandler<GetItemIconQuery, ImageSource?>, NoIconHandler>();
+        services.AddTransient<IQueryHandler<GetItemIconQuery, ImageSource?>, FakeIconHandler>();
+        services.AddSingleton<Func<StashItem, Task<ImageSource?>>>(item => LoadIcon(item));
+        services.AddTransient<IQueryHandler<GetTabItemsQuery, IReadOnlyList<StashItem>>>(
+            provider => new CountingLoadHandler(new GetTabItemsQueryHandler(Database), () => Interlocked.Increment(ref _loadCount)));
         _services = services.BuildServiceProvider();
     }
 
@@ -44,6 +52,12 @@ internal sealed class StashTestContext : IDisposable
 
     /// <summary>起動を記録する偽物。</summary>
     public FakeLauncher Launcher { get; } = new();
+
+    /// <summary>項目を読み込んだ回数。</summary>
+    public int LoadCount => Volatile.Read(ref _loadCount);
+
+    /// <summary>アイコンを返す処理。初めは常に <see langword="null"/> を返す。</summary>
+    public Func<StashItem, Task<ImageSource?>> LoadIcon { get; set; } = _ => Task.FromResult<ImageSource?>(null);
 
     /// <summary>要求の送り先。</summary>
     public IMediator Mediator => _services.GetRequiredService<IMediator>();
@@ -106,13 +120,31 @@ internal sealed class StashTestContext : IDisposable
     }
 
     /// <summary>
-    /// アイコンを返さない <see cref="GetItemIconQuery"/> のハンドラー。
+    /// シェルを呼ばず、<see cref="LoadIcon"/> の結果を返す <see cref="GetItemIconQuery"/> のハンドラー。
     /// </summary>
-    private sealed class NoIconHandler : IQueryHandler<GetItemIconQuery, ImageSource?>
+    /// <param name="load">アイコンを返す処理。</param>
+    private sealed class FakeIconHandler(Func<StashItem, Task<ImageSource?>> load) : IQueryHandler<GetItemIconQuery, ImageSource?>
     {
         /// <summary>
-        /// 常に <see langword="null"/> を返す。
+        /// アイコンを返す。
         /// </summary>
-        public ValueTask<ImageSource?> HandleAsync(GetItemIconQuery query, CancellationToken cancellationToken) => ValueTask.FromResult<ImageSource?>(null);
+        public ValueTask<ImageSource?> HandleAsync(GetItemIconQuery query, CancellationToken cancellationToken) => new(load(query.Item));
+    }
+
+    /// <summary>
+    /// 読み込みの回数を数えてから、本物のハンドラーに渡す。
+    /// </summary>
+    /// <param name="inner">本物のハンドラー。</param>
+    /// <param name="onLoad">読み込みのたびに呼ぶ処理。</param>
+    private sealed class CountingLoadHandler(GetTabItemsQueryHandler inner, Action onLoad) : IQueryHandler<GetTabItemsQuery, IReadOnlyList<StashItem>>
+    {
+        /// <summary>
+        /// 回数を数え、項目を読む。
+        /// </summary>
+        public ValueTask<IReadOnlyList<StashItem>> HandleAsync(GetTabItemsQuery query, CancellationToken cancellationToken)
+        {
+            onLoad();
+            return inner.HandleAsync(query, cancellationToken);
+        }
     }
 }

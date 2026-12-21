@@ -220,8 +220,9 @@ public sealed class StashBoardViewModel : IDisposable
         {
             items = await _mediator.QueryAsync(new GetTabItemsQuery(StashDatabase.DefaultTabId), cancellationToken);
         }
-        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException or System.IO.IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // ネイティブの SQLite が読み込めないときなども含め、失敗を覚えておいて後で読み直す
             _logger.LogError(ex, "Stash の項目を読み込めませんでした。");
             if (generation != _generation)
                 return;
@@ -268,16 +269,32 @@ public sealed class StashBoardViewModel : IDisposable
 
     /// <summary>
     /// リンク切れを調べ直し、まだ無いアイコンを取得してマスに反映する。
+    /// ネットワークの場所の応答が遅くても、この PC の中の項目の表示が待たされないよう、分けて並行に行う。
+    /// </summary>
+    /// <param name="tiles">項目のあるマス。</param>
+    /// <param name="generation">調べ始めたときの読み込みの世代。途中で読み込み直したら反映をやめる。</param>
+    /// <returns>処理の完了。</returns>
+    private Task DecorateAsync(IReadOnlyList<StashTileViewModel> tiles, int generation)
+    {
+        var sequence = ++_missingSequence;
+        return Task.WhenAll(tiles
+            .GroupBy(tile => tile.Item!.IsRemote)
+            .Select(group => DecorateGroupAsync(group.ToList(), generation, sequence)));
+    }
+
+    /// <summary>
+    /// 渡されたマスについて、リンク切れを調べ直し、まだ無いアイコンを順に取得して反映する。
     /// </summary>
     /// <remarks>
     /// 前に取り出せなかったアイコンも、ここで取り直す(つながらなかったネットワークの場所が戻ったときなど)。
     /// </remarks>
     /// <param name="tiles">項目のあるマス。</param>
     /// <param name="generation">調べ始めたときの読み込みの世代。途中で読み込み直したら反映をやめる。</param>
+    /// <param name="sequence">リンク切れの確認の連番。</param>
     /// <returns>処理の完了。</returns>
-    private async Task DecorateAsync(IReadOnlyList<StashTileViewModel> tiles, int generation)
+    private async Task DecorateGroupAsync(IReadOnlyList<StashTileViewModel> tiles, int generation, int sequence)
     {
-        if (!await RefreshMissingAsync(tiles, generation, CancellationToken.None))
+        if (!await RefreshMissingAsync(tiles, generation, sequence, CancellationToken.None))
             return;
 
         foreach (var tile in tiles.Where(tile => tile.Icon.Value is null))
@@ -297,14 +314,11 @@ public sealed class StashBoardViewModel : IDisposable
     /// </summary>
     /// <param name="tiles">項目のあるマス。</param>
     /// <param name="generation">調べ始めたときの読み込みの世代。途中で読み込み直したら反映しない。</param>
+    /// <param name="sequence">この確認の連番。後から始めた確認があれば反映しない。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>反映したら <see langword="true"/>。読み込み直されていたら <see langword="false"/>。</returns>
-    private async Task<bool> RefreshMissingAsync(IReadOnlyList<StashTileViewModel> tiles, int generation, CancellationToken cancellationToken)
+    private async Task<bool> RefreshMissingAsync(IReadOnlyList<StashTileViewModel> tiles, int generation, int sequence, CancellationToken cancellationToken)
     {
-        if (tiles.Count == 0)
-            return true;
-
-        var sequence = ++_missingSequence;
         var missing = await _mediator.QueryAsync(new FindMissingItemsQuery(tiles.Select(tile => tile.Item!).ToList()), cancellationToken);
         if (generation != _generation)
             return false;

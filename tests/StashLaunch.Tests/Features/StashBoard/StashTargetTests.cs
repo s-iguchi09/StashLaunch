@@ -19,6 +19,14 @@ public class StashTargetTests
         name.Should().Be(expected);
     }
 
+    /// <summary>ネットワークの場所は、パスの形で見分ける。URL とこの PC のドライブは含めない。</summary>
+    [Theory]
+    [InlineData(StashItemKind.File, @"\\server\share\a.txt", true)]
+    [InlineData(StashItemKind.File, @"C:\a.txt", false)]
+    [InlineData(StashItemKind.Url, "https://example.com/", false)]
+    public void IsRemote_ネットワークの場所を見分ける(StashItemKind kind, string target, bool expected) =>
+        new StashItem(1, 1, kind, target, "a", 0).IsRemote.Should().Be(expected);
+
     /// <summary>登録できない文字列は断る。</summary>
     [Theory]
     [InlineData("")]

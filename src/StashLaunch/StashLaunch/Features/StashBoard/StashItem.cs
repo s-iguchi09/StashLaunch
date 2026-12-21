@@ -29,6 +29,14 @@ public enum StashItemKind
 public sealed record StashItem(long Id, long TabId, StashItemKind Kind, string Target, string DisplayName, int Position)
 {
     /// <summary>
+    /// 対象がネットワークの場所にあるかどうか。応答が遅いことがあるので、この PC の中の項目とは分けて調べる。
+    /// </summary>
+    /// <remarks>パスの形とドライブの種類だけで決め、ネットワークには問い合わせない。</remarks>
+    public bool IsRemote => Kind != StashItemKind.Url
+        && (Target.StartsWith(@"\\", StringComparison.Ordinal)
+            || (Path.GetPathRoot(Target) is { Length: > 0 } root && new DriveInfo(root).DriveType == DriveType.Network));
+
+    /// <summary>
     /// 対象がいまも存在するかを調べる。URL は調べず、常に存在するとみなす。
     /// </summary>
     /// <returns>存在すれば <see langword="true"/>。</returns>

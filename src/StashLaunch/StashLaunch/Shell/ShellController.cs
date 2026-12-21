@@ -75,9 +75,9 @@ public sealed class ShellController(
             // ネイティブの SQLite が読み込めないときなども含め、知らせて常駐は続ける
             logger.LogError(ex, "データベースを開けませんでした。{File}", database.File);
             tray.ShowWarning("Stash を開けませんでした", "stash.db を開けないため、登録した項目を表示できません。詳しくはログを確かめてください。");
-            return;
         }
 
+        // 開けなかったときも読み込みを試し、失敗をグリッドに伝える。グリッドは、窓を隠すたびに読み直す
         _ = viewModel.Board.LoadAsync();
     }
 

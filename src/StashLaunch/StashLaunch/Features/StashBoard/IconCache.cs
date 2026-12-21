@@ -32,8 +32,11 @@ public sealed class IconCache : IDisposable
     /// <summary>取り出し中か取り出し済みのアイコン。キーは項目の種類と対象。</summary>
     private readonly ConcurrentDictionary<string, Task<ImageSource?>> _memory = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>シェルを呼ぶ専用スレッド。</summary>
-    private readonly StaWorker _worker = new("StashLaunch.IconCache");
+    /// <summary>この PC の中の項目と URL のために、シェルを呼ぶ専用スレッド。</summary>
+    private readonly StaWorker _localWorker = new("StashLaunch.IconCache.Local");
+
+    /// <summary>ネットワークの場所の項目のために、シェルを呼ぶ専用スレッド。応答を待つ間、ほかの項目を止めないよう分ける。</summary>
+    private readonly StaWorker _remoteWorker = new("StashLaunch.IconCache.Remote");
 
     /// <summary>
     /// キャッシュの置き場所を指定して初期化する。
@@ -55,7 +58,7 @@ public sealed class IconCache : IDisposable
     public Task<ImageSource?> GetAsync(StashItem item)
     {
         var key = item.Kind == StashItemKind.Url ? BrowserKey : $"{item.Kind}:{item.Target}";
-        var task = _memory.GetOrAdd(key, k => _worker.RunAsync(() => Load(k, item)));
+        var task = _memory.GetOrAdd(key, k => (item.IsRemote ? _remoteWorker : _localWorker).RunAsync(() => Load(k, item)));
 
         // 取り出せなかった結果は覚えない。ネットワークのつながらない間などの一時的な失敗でも、次に開くときに取り直す
         _ = task.ContinueWith(
@@ -73,7 +76,11 @@ public sealed class IconCache : IDisposable
     /// <summary>
     /// 専用スレッドを止める。
     /// </summary>
-    public void Dispose() => _worker.Dispose();
+    public void Dispose()
+    {
+        _localWorker.Dispose();
+        _remoteWorker.Dispose();
+    }
 
     /// <summary>
     /// アイコンを読むか、取り出して保存する。専用スレッドで動く。

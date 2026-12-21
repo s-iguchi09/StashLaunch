@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using R3;
 using StashLaunch.Features.StashBoard;
+using StashLaunch.Shared.Persistence;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace StashLaunch.Tests.Features.StashBoard;
 
@@ -80,16 +82,40 @@ public class StashBoardViewModelTests
     {
         using var context = new StashTestContext();
         using var board = CreateBoard(context);
-        var paths = await StashAsync(context, board, "a.txt");
-
-        var tile = board.Tiles[0];
+        await StashAsync(context, board, "a.txt");
+        var messages = new List<string>();
+        using var subscription = board.Message.Subscribe(messages.Add);
+        var loads = context.LoadCount;
 
         Execute(board.DropCommand, new StashDrop(0, targets, null));
-        await WaitUntilAsync(() => board.Message.Value.Length > 0);
+        // 後ろに登録を 1 つ入れ、それが終われば、登録できないドロップの処理も済んでいる
+        Execute(board.DropCommand, new StashDrop(1, [context.CreateFile("b.txt")], null));
+        await WaitUntilAsync(() => TargetsOf(board).Count == 2);
 
-        board.Message.Value.Should().Be("登録できるファイル、フォルダ、URL がありませんでした。");
-        TargetsOf(board).Should().Equal(paths);
-        board.Tiles[0].Should().BeSameAs(tile);
+        messages.Should().Contain("登録できるファイル、フォルダ、URL がありませんでした。");
+        context.LoadCount.Should().Be(loads + 1, "読み込み直すのは、後ろに入れた登録の分だけ");
+    }
+
+    /// <summary>ネットワークの場所のアイコンが返ってこなくても、この PC の中の項目のアイコンは出る。</summary>
+    [Fact]
+    public async Task Load_ネットワークの項目が遅くてもほかのアイコンは出る()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        await Task.Yield();
+        var pending = new TaskCompletionSource<ImageSource?>();
+        ImageSource icon = new DrawingImage();
+        icon.Freeze();
+        context.LoadIcon = item => item.IsRemote ? pending.Task : Task.FromResult<ImageSource?>(icon);
+
+        // \\?\ で始まるパスはネットワークの場所として扱うので、本物のネットワークを使わずに試せる
+        Execute(board.DropCommand, new StashDrop(0, [@"\\?\" + context.CreateFile("remote.txt"), context.CreateFile("local.txt")], null));
+        await WaitUntilAsync(() => TargetsOf(board).Count == 2 && board.Tiles[1].Icon.Value is not null);
+
+        board.Tiles[0].Item!.IsRemote.Should().BeTrue();
+        board.Tiles[0].Icon.Value.Should().BeNull();
+        pending.SetResult(icon);
+        await WaitUntilAsync(() => board.Tiles[0].Icon.Value is not null);
     }
 
     /// <summary>続けて押した Delete と Ctrl + Z は、押した順に行う。外したものがそのまま戻る。</summary>
@@ -270,6 +296,26 @@ public class StashBoardViewModelTests
         board.Message.Value.Should().Be("Stash の内容を読み込めませんでした。ログを確かめてください。");
     }
 
+    /// <summary>起動したときにデータベースを開けなくても、原因が無くなれば、窓を隠したときに読み直す。</summary>
+    [Fact]
+    public async Task Load_開けなかったデータベースは窓を隠したときに開き直す()
+    {
+        using var context = new StashTestContext();
+        await context.Mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, [context.CreateFile("a.txt")], 0));
+        SetVersion(context, 999);
+        using var broken = new StashTestContext(context.Database.File);
+        using var board = CreateBoard(broken);
+        await Task.Yield();
+        await board.LoadAsync();
+        board.Message.Value.Should().NotBeEmpty();
+
+        SetVersion(context, StashDatabase.SchemaVersion);
+        board.Reset();
+        await WaitUntilAsync(() => TargetsOf(board).Count == 1);
+
+        board.Message.Value.Should().BeEmpty();
+    }
+
     /// <summary>検索欄に文字があるときは、キーの操作を受け付けない。</summary>
     [Fact]
     public void キーを使えないときはコマンドを実行できない()
@@ -318,6 +364,19 @@ public class StashBoardViewModelTests
     /// <param name="command">コマンド。</param>
     /// <param name="parameter">引数。</param>
     private static void Execute(ICommand command, object? parameter) => command.Execute(parameter);
+
+    /// <summary>
+    /// データベースのファイルに記録された、スキーマの版を書き換える。
+    /// </summary>
+    /// <param name="context">テストの環境。</param>
+    /// <param name="version">版。</param>
+    private static void SetVersion(StashTestContext context, int version)
+    {
+        using var connection = context.Database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA user_version = {version};";
+        command.ExecuteNonQuery();
+    }
 
     /// <summary>
     /// 項目のあるマスの対象を、並び順に取り出す。
