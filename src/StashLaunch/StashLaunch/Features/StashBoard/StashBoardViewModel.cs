@@ -36,11 +36,10 @@ public sealed class StashBoardViewModel : IDisposable
     private readonly Stack<StashItem> _removed = new();
 
     /// <summary>
-    /// 変更の操作(登録、移動、解除、復元)を 1 つずつ順に行うための鍵。
-    /// ボタンとキーの購読が別でも、外した順と戻す順が食い違わないようにする。
-    /// 待ち合わせのハンドルを使わないので破棄しない(途中の操作が終わるときの解放で例外にならないように)。
+    /// 変更の操作(登録、移動、解除、復元)の待ち行列。ボタン、キー、ドラッグのどれから来ても、
+    /// 受け付けた順に 1 つずつ行う。対象の項目は受け付けたときに決めておく。
     /// </summary>
-    private readonly SemaphoreSlim _editGate = new(1, 1);
+    private readonly Subject<Func<CancellationToken, ValueTask>> _edits = new();
 
     /// <summary>起動できたことの通知。</summary>
     private readonly Subject<Unit> _launched = new();
@@ -62,6 +61,8 @@ public sealed class StashBoardViewModel : IDisposable
         _mediator = mediator;
         _logger = logger;
         _launched.AddTo(ref _disposables);
+        _edits.AddTo(ref _disposables);
+        _edits.SubscribeAwait((edit, ct) => edit(ct), AwaitOperation.Sequential).AddTo(ref _disposables);
         SelectedIndex = new BindableReactiveProperty<int>(-1).AddTo(ref _disposables);
         DropIndex = new BindableReactiveProperty<int>(-1).AddTo(ref _disposables);
         Message = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
@@ -78,35 +79,46 @@ public sealed class StashBoardViewModel : IDisposable
         MoveSelectionCommand.Subscribe(MoveSelection).AddTo(ref _disposables);
 
         MoveSelectedItemCommand = keys.ToReactiveCommand<int>().AddTo(ref _disposables);
-        MoveSelectedItemCommand.SubscribeAwait((offset, ct) => EditAsync(() => MoveSelectedItemAsync(offset, ct), ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+        MoveSelectedItemCommand
+            .Subscribe(offset =>
+            {
+                var item = SelectedTile?.Item;
+                Enqueue(ct => MoveItemAsync(item, offset, ct));
+            })
+            .AddTo(ref _disposables);
 
         UnstashSelectedCommand = keys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
-        UnstashSelectedCommand.SubscribeAwait((_, ct) => EditAsync(() => UnstashAsync(SelectedTile, ct), ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+        UnstashSelectedCommand
+            .Subscribe(_ =>
+            {
+                var item = SelectedTile?.Item;
+                Enqueue(ct => UnstashAsync(item, ct));
+            })
+            .AddTo(ref _disposables);
 
         UnstashCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
         UnstashCommand
-            .SubscribeAwait(
-                (tile, ct) =>
-                {
-                    // マウスで操作したら、キーボードの選択は消す
-                    SelectedIndex.Value = -1;
-                    return EditAsync(() => UnstashAsync(tile, ct), ct);
-                },
-                AwaitOperation.Sequential)
+            .Subscribe(tile =>
+            {
+                // マウスで操作したら、キーボードの選択は消す
+                SelectedIndex.Value = -1;
+                var item = tile.Item;
+                Enqueue(ct => UnstashAsync(item, ct));
+            })
             .AddTo(ref _disposables);
 
         // Ctrl + Z は、元に戻せるものがあるときだけ受け取り、無ければ検索欄の「元に戻す」に譲る
         var hasRemoved = UndoText.Select(text => text.Length > 0);
         UndoCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
-        UndoCommand.SubscribeAwait((_, ct) => EditAsync(() => UndoAsync(ct), ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+        UndoCommand.Subscribe(_ => Enqueue(UndoAsync)).AddTo(ref _disposables);
         UndoByKeyCommand = keys.CombineLatest(hasRemoved, (a, b) => a && b).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
-        UndoByKeyCommand.SubscribeAwait((_, ct) => EditAsync(() => UndoAsync(ct), ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+        UndoByKeyCommand.Subscribe(_ => Enqueue(UndoAsync)).AddTo(ref _disposables);
 
         DragOverCommand = new ReactiveCommand<int>().AddTo(ref _disposables);
         DragOverCommand.Subscribe(index => DropIndex.Value = index).AddTo(ref _disposables);
 
         DropCommand = new ReactiveCommand<StashDrop>().AddTo(ref _disposables);
-        DropCommand.SubscribeAwait((drop, ct) => EditAsync(() => DropAsync(drop, ct), ct), AwaitOperation.Sequential).AddTo(ref _disposables);
+        DropCommand.Subscribe(drop => Enqueue(ct => DropAsync(drop, ct))).AddTo(ref _disposables);
 
         SelectedIndex.Subscribe(index =>
         {
@@ -176,7 +188,7 @@ public sealed class StashBoardViewModel : IDisposable
     private int ItemCount => Tiles.Count(tile => !tile.IsEmpty);
 
     /// <summary>
-    /// 項目を読み込み直し、マスを作り直す。リンク切れとアイコンは、あとから順に反映する。
+    /// 項目を読み込み直し、マスを作り直す。リンク切れとアイコンは、待たずにあとから順に反映する。
     /// </summary>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>読み込みの完了。</returns>
@@ -199,18 +211,10 @@ public sealed class StashBoardViewModel : IDisposable
             return;
 
         Rebuild(items);
-        var tiles = Tiles.Where(tile => !tile.IsEmpty).ToList();
 
-        if (!await RefreshMissingAsync(tiles, generation, cancellationToken))
-            return;
-
-        foreach (var tile in tiles)
-        {
-            var icon = await _mediator.QueryAsync(new GetItemIconQuery(tile.Item!), cancellationToken);
-            if (generation != _generation)
-                return;
-            tile.Icon.Value = icon;
-        }
+        // リンク切れとアイコンは時間がかかることがある(ネットワークの場所など)ので待たない。
+        // 待つと、変更の操作の待ち行列がその間止まる
+        _ = DecorateAsync(Tiles.Where(tile => !tile.IsEmpty).ToList(), generation);
     }
 
     /// <summary>
@@ -224,7 +228,30 @@ public sealed class StashBoardViewModel : IDisposable
         SelectedIndex.Value = -1;
         DropIndex.Value = -1;
         Message.Value = string.Empty;
-        _ = RefreshMissingAsync(Tiles.Where(tile => !tile.IsEmpty).ToList(), _generation, CancellationToken.None);
+        _ = DecorateAsync(Tiles.Where(tile => !tile.IsEmpty).ToList(), _generation);
+    }
+
+    /// <summary>
+    /// リンク切れを調べ直し、まだ無いアイコンを取得してマスに反映する。
+    /// </summary>
+    /// <remarks>
+    /// 前に取り出せなかったアイコンも、ここで取り直す(つながらなかったネットワークの場所が戻ったときなど)。
+    /// </remarks>
+    /// <param name="tiles">項目のあるマス。</param>
+    /// <param name="generation">調べ始めたときの読み込みの世代。途中で読み込み直したら反映をやめる。</param>
+    /// <returns>処理の完了。</returns>
+    private async Task DecorateAsync(IReadOnlyList<StashTileViewModel> tiles, int generation)
+    {
+        if (!await RefreshMissingAsync(tiles, generation, CancellationToken.None))
+            return;
+
+        foreach (var tile in tiles.Where(tile => tile.Icon.Value is null))
+        {
+            var icon = await _mediator.QueryAsync(new GetItemIconQuery(tile.Item!), CancellationToken.None);
+            if (generation != _generation)
+                return;
+            tile.Icon.Value = icon;
+        }
     }
 
     /// <summary>
@@ -297,22 +324,25 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>
     /// 選んでいる項目を、隣のマスへ動かす。
     /// </summary>
+    /// <param name="item">動かす項目。受け付けたときに選んでいたもの。無ければ <see langword="null"/>。</param>
     /// <param name="offset">動かす量。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>処理の完了。</returns>
-    private async ValueTask MoveSelectedItemAsync(int offset, CancellationToken cancellationToken)
+    private async ValueTask MoveItemAsync(StashItem? item, int offset, CancellationToken cancellationToken)
     {
-        if (SelectedTile?.Item is not { } item)
+        // 受け付けてから順番が来るまでに、ほかの操作で位置が変わっていることがあるので、今の位置から動かす
+        var current = item is null ? null : Tiles.FirstOrDefault(tile => tile.Item?.Id == item.Id)?.Item;
+        if (current is null)
             return;
 
-        var position = Math.Clamp(item.Position + offset, 0, ItemCount - 1);
-        if (position == item.Position)
+        var position = Math.Clamp(current.Position + offset, 0, ItemCount - 1);
+        if (position == current.Position)
             return;
 
         Message.Value = string.Empty;
-
-        await RunAsync(() => _mediator.SendAsync(new ReorderItemCommand(item.Id, position), cancellationToken), "並べ替え");
-        SelectedIndex.Value = position;
+        var moved = await TryRunAsync(() => _mediator.SendAsync(new ReorderItemCommand(current.Id, position), cancellationToken), "並べ替え");
+        if (moved.Succeeded)
+            SelectedIndex.Value = position;
         await LoadAsync(cancellationToken);
     }
 
@@ -345,12 +375,12 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>
     /// 項目を外し、元に戻せるように覚えておく。
     /// </summary>
-    /// <param name="tile">外すマス。</param>
+    /// <param name="item">外す項目。受け付けたときに選んでいたもの。無ければ <see langword="null"/>。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>処理の完了。</returns>
-    private async ValueTask UnstashAsync(StashTileViewModel? tile, CancellationToken cancellationToken)
+    private async ValueTask UnstashAsync(StashItem? item, CancellationToken cancellationToken)
     {
-        if (tile?.Item is not { } item)
+        if (item is null)
             return;
 
         Message.Value = string.Empty;
@@ -417,23 +447,10 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 変更の操作を、ほかの変更の操作が終わってから行う。
+    /// 変更の操作を待ち行列に入れる。ほかの変更の操作が終わってから、受け付けた順に行う。
     /// </summary>
     /// <param name="edit">変更の操作。</param>
-    /// <param name="cancellationToken">中断の通知。</param>
-    /// <returns>処理の完了。</returns>
-    private async ValueTask EditAsync(Func<ValueTask> edit, CancellationToken cancellationToken)
-    {
-        await _editGate.WaitAsync(cancellationToken);
-        try
-        {
-            await edit();
-        }
-        finally
-        {
-            _editGate.Release();
-        }
-    }
+    private void Enqueue(Func<CancellationToken, ValueTask> edit) => _edits.OnNext(edit);
 
     /// <summary>
     /// 変更の要求を送る。データベースの失敗は案内に出し、例外を外へ出さない。

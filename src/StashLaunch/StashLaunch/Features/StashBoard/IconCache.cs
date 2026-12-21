@@ -83,19 +83,24 @@ public sealed class IconCache : IDisposable
     /// <returns>アイコン。取り出せないときは <see langword="null"/>。</returns>
     private ImageSource? Load(string key, StashItem item)
     {
-        var file = Path.Combine(_directory, ToFileName(key));
         try
         {
+            // URL はそのときの既定のブラウザの絵を使う。ブラウザを変えたら別のファイルになるよう、パスもキーに入れる
+            var browser = item.Kind == StashItemKind.Url ? FindBrowser() : null;
+            if (item.Kind == StashItemKind.Url && browser is null)
+                return null;
+
+            var file = Path.Combine(_directory, ToFileName(browser is null ? key : $"{key}:{browser}"));
             if (File.Exists(file) && TryReadPng(file, out var cached))
                 return cached;
 
-            var source = item.Kind == StashItemKind.Url ? FindBrowser() : item.Target;
-            if (source is null || !(File.Exists(source) || Directory.Exists(source)))
+            var source = browser ?? item.Target;
+            if (!(File.Exists(source) || Directory.Exists(source)))
                 return null;
 
             var image = Extract(source);
             if (image is not null)
-                WritePng(file, image);
+                TryWritePng(file, image);
             return image;
         }
         catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
@@ -229,6 +234,24 @@ public sealed class IconCache : IDisposable
         var frame = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
         frame.Freeze();
         return frame;
+    }
+
+    /// <summary>
+    /// アイコンを PNG で保存する。保存できなかったときはログに残すだけにする。
+    /// </summary>
+    /// <param name="file">保存先。</param>
+    /// <param name="image">画像。</param>
+    private void TryWritePng(string file, BitmapSource image)
+    {
+        try
+        {
+            WritePng(file, image);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // 保存できなくても、取り出した絵はそのまま使う
+            _logger.LogWarning(ex, "アイコンを保存できませんでした。{File}", file);
+        }
     }
 
     /// <summary>

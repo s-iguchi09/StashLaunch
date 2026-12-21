@@ -70,6 +70,24 @@ public class StashBoardViewModelTests
         board.SelectedIndex.Value.Should().Be(1);
     }
 
+    /// <summary>続けて押した Delete と Ctrl + Z は、押した順に行う。外したものがそのまま戻る。</summary>
+    [Fact]
+    public async Task Unstash_と_Undo_を続けて押しても押した順に行う()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt", "b.txt", "c.txt");
+        Execute(board.MoveSelectionCommand, 1);
+
+        Execute(board.UnstashSelectedCommand, Unit.Default);
+        Execute(board.UndoCommand, Unit.Default);
+        Execute(board.UnstashCommand, board.Tiles[2]);
+        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 2 && board.UndoText.Value.Length > 0);
+
+        board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).Should().Equal(paths[0], paths[1]);
+        board.UndoText.Value.Should().Be("「c.txt」を元に戻す");
+    }
+
     /// <summary>Ctrl + 矢印で、選んでいる項目を動かし、選択もついていく。</summary>
     [Fact]
     public async Task MoveSelectedItem_項目を動かす()

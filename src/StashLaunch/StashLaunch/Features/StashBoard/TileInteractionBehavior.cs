@@ -166,7 +166,11 @@ public static class TileInteractionBehavior
         // アプリ専用のデータ形式だけを渡す。ファイルの形式で渡すと、離した先のフォルダに実物が複製されるおそれがある
         var data = new DataObject(StashDropBehavior.ItemFormat, itemId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var isCancelled = false;
-        QueryContinueDragEventHandler onQueryContinue = (_, args) => isCancelled |= args.EscapePressed;
+
+        // Esc のほか、ドラッグ中に別のボタンを押したときも、WPF は取り消しにする
+        const DragDropKeyStates otherButtons = DragDropKeyStates.RightMouseButton | DragDropKeyStates.MiddleMouseButton;
+        QueryContinueDragEventHandler onQueryContinue = (_, args) =>
+            isCancelled |= args.EscapePressed || (args.KeyStates & otherButtons) != 0;
 
         element.QueryContinueDrag += onQueryContinue;
         DragDropEffects result;

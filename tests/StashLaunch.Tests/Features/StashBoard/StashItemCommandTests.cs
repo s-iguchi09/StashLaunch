@@ -41,6 +41,21 @@ public class StashItemCommandTests
         (await context.TargetsAsync()).Should().Equal(a, b);
     }
 
+    /// <summary>登録済みの対象を後ろのマスへ落とし直すと、グリッドの中での並べ替えと同じ位置になる。</summary>
+    [Fact]
+    public async Task Stash_登録済みを後ろへ落とし直す()
+    {
+        using var context = new StashTestContext();
+        var a = context.CreateFile("a.txt");
+        var b = context.CreateFile("b.txt");
+        var c = context.CreateFile("c.txt");
+        await context.Mediator.SendAsync(new StashItemsCommand(Tab, [a, b, c], 0));
+
+        await context.Mediator.SendAsync(new StashItemsCommand(Tab, [a], 2));
+
+        (await context.TargetsAsync()).Should().Equal(b, c, a);
+    }
+
     /// <summary>登録済みの対象は増やさず、落とした位置へ動かす。</summary>
     [Fact]
     public async Task Stash_登録済みは位置を動かす()

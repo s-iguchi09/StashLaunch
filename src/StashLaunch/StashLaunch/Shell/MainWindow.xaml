@@ -46,7 +46,10 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!--  グリッドのキー操作は、フォーカスを検索欄に置いたまま受け取る。検索欄に文字があるときは検索欄に譲る。  -->
+        <!--
+            グリッドのキー操作は、フォーカスを検索欄に置いたまま受け取る。検索欄に文字があるときは検索欄に譲る。
+            TextBox.InputBindings はコマンドを実行できないときもキーを処理済みにするので使わない。
+        -->
         <TextBox
             x:Name="SearchBox"
             Height="44"
@@ -56,7 +59,7 @@
             AutomationProperties.Name="検索"
             FontSize="18"
             Text="{Binding SearchText.Value, UpdateSourceTrigger=PropertyChanged}">
-            <TextBox.InputBindings>
+            <shell:GuardedKeyBindings.Bindings>
                 <KeyBinding Key="Left" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource MinusOne}" />
                 <KeyBinding Key="Right" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource PlusOne}" />
                 <KeyBinding Key="Up" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource MinusRow}" />
@@ -68,7 +71,7 @@
                 <KeyBinding Key="Enter" Command="{Binding Board.LaunchSelectedCommand}" />
                 <KeyBinding Key="Delete" Command="{Binding Board.UnstashSelectedCommand}" />
                 <KeyBinding Key="Z" Command="{Binding Board.UndoByKeyCommand}" Modifiers="Control" />
-            </TextBox.InputBindings>
+            </shell:GuardedKeyBindings.Bindings>
         </TextBox>
 
         <board:StashBoardView

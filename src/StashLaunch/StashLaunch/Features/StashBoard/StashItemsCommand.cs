@@ -36,7 +36,6 @@ public sealed class StashItemsCommandHandler(StashDatabase database, TimeProvide
         using var transaction = connection.BeginTransaction();
         var items = StashItemRows.LoadTab(connection, transaction, command.TabId);
         var order = items.Select(item => item.Id).ToList();
-        var insertAt = Math.Clamp(command.Position, 0, order.Count);
         var placed = new List<long>();
 
         foreach (var target in command.Targets)
@@ -53,10 +52,9 @@ public sealed class StashItemsCommandHandler(StashDatabase database, TimeProvide
                 placed.Add(id);
         }
 
-        // 置く項目をいったん抜き、指定の位置にまとめて差し込む。動かす項目が前にあった分だけ位置を詰める
-        insertAt -= order.Take(insertAt).Count(placed.Contains);
+        // 置く項目をいったん抜き、指定の位置にまとめて差し込む。グリッドの中での並べ替えと同じく、抜いた後の位置で数える
         order.RemoveAll(placed.Contains);
-        order.InsertRange(Math.Min(insertAt, order.Count), placed);
+        order.InsertRange(Math.Clamp(command.Position, 0, order.Count), placed);
         StashItemRows.WriteOrder(connection, transaction, order);
         transaction.Commit();
         return placed.Count;

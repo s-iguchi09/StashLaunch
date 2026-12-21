@@ -100,8 +100,9 @@ public sealed class LaunchItemCommandHandler(IItemLauncher launcher, StashDataba
             command.Parameters.AddWithValue("$succeeded", succeeded ? 1 : 0);
             command.ExecuteNonQuery();
         }
-        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
+        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException or System.IO.IOException or UnauthorizedAccessException)
         {
+            // 記録できなくても、起動の結果は返す
             logger.LogWarning(ex, "起動ログに記録できませんでした。{Target}", item.Target);
         }
     }
