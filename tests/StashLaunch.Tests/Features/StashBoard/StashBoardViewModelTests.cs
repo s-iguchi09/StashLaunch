@@ -82,7 +82,8 @@ public class StashBoardViewModelTests
         Execute(board.UnstashSelectedCommand, Unit.Default);
         Execute(board.UndoCommand, Unit.Default);
         Execute(board.UnstashCommand, board.Tiles[2]);
-        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 2 && board.UndoText.Value.Length > 0);
+        // 途中(b を外した直後)も 2 件なので、最後の操作の結果がそろうまで待つ
+        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 2 && board.UndoText.Value == "「c.txt」を元に戻す");
 
         board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).Should().Equal(paths[0], paths[1]);
         board.UndoText.Value.Should().Be("「c.txt」を元に戻す");
@@ -203,13 +204,13 @@ public class StashBoardViewModelTests
     private static void Execute(ICommand command, object? parameter) => command.Execute(parameter);
 
     /// <summary>
-    /// 条件が満たされるまで待つ。2 秒で打ち切る。
+    /// 条件が満たされるまで待つ。10 秒で打ち切る(並行して動くほかのテストや、初回の JIT で遅れることがあるため)。
     /// </summary>
     /// <param name="condition">条件。</param>
     /// <returns>待ち終わり。</returns>
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(2);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
         while (!condition())
         {
             if (DateTime.UtcNow > deadline)

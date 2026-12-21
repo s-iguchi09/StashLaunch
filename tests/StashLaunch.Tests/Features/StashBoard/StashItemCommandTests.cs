@@ -142,6 +142,20 @@ public class StashItemCommandTests
         (await context.TargetsAsync()).Should().Equal(a, b);
     }
 
+    /// <summary>外した項目の ID は、後から登録した項目に使い回さない。</summary>
+    [Fact]
+    public async Task Unstash_した_ID_は使い回さない()
+    {
+        using var context = new StashTestContext();
+        await context.Mediator.SendAsync(new StashItemsCommand(Tab, [context.CreateFile("a.txt")], 0));
+        var first = (await context.Mediator.QueryAsync(new GetTabItemsQuery(Tab))).Single();
+        await context.Mediator.SendAsync(new UnstashItemCommand(first.Id));
+
+        await context.Mediator.SendAsync(new StashItemsCommand(Tab, [context.CreateFile("b.txt")], 0));
+
+        (await context.Mediator.QueryAsync(new GetTabItemsQuery(Tab))).Single().Id.Should().NotBe(first.Id);
+    }
+
     /// <summary>無い項目を外しても何も起きない。</summary>
     [Fact]
     public async Task Unstash_無い項目は_null()

@@ -32,17 +32,22 @@ public sealed class StashItemsCommandHandler(StashDatabase database, TimeProvide
     /// <returns>置いた(または動かした)項目の数。</returns>
     private int Stash(StashItemsCommand command)
     {
+        // 種類を決めるにはファイルシステムを見る(ネットワークの場所なら遅い)ので、データベースを書き込みで握る前に済ませる
+        var targets = new List<(string Target, StashItemKind Kind, string Name)>();
+        foreach (var target in command.Targets)
+        {
+            if (StashTarget.TryClassify(target, out var kind, out var name))
+                targets.Add((target, kind, name));
+        }
+
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
         var items = StashItemRows.LoadTab(connection, transaction, command.TabId);
         var order = items.Select(item => item.Id).ToList();
         var placed = new List<long>();
 
-        foreach (var target in command.Targets)
+        foreach (var (target, kind, name) in targets)
         {
-            if (!StashTarget.TryClassify(target, out var kind, out var name))
-                continue;
-
             var existing = items.FirstOrDefault(item => StashTarget.IsSame(item.Kind, item.Target, kind, target));
             var id = existing?.Id
                 ?? StashItemRows.Insert(connection, transaction, new(0, command.TabId, kind, target, name, order.Count), time.GetUtcNow());

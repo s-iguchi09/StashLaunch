@@ -14,7 +14,10 @@ public sealed class StashDatabase
     /// <summary>最初から用意しておく「Stash」タブの ID。</summary>
     public const long DefaultTabId = 1;
 
-    /// <summary>版ごとに、ひとつ前の版から上げる SQL。添字 0 が版 1 への変更。</summary>
+    /// <summary>
+    /// 版ごとに、ひとつ前の版から上げる SQL。添字 0 が版 1 への変更。
+    /// 項目の ID は外した後も使い回さない(AUTOINCREMENT)。待たされた解除や移動が、後から登録した別の項目に当たらないようにする。
+    /// </summary>
     private static readonly string[] Migrations =
     [
         """
@@ -24,7 +27,7 @@ public sealed class StashDatabase
             position INTEGER NOT NULL
         );
         CREATE TABLE items (
-            id INTEGER PRIMARY KEY,
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
             tab_id INTEGER NOT NULL REFERENCES tabs(id) ON DELETE CASCADE,
             kind INTEGER NOT NULL,
             target TEXT NOT NULL,
