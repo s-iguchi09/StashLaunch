@@ -40,12 +40,14 @@ public sealed class LaunchItemCommandHandler(IItemLauncher launcher, StashDataba
     /// <summary>
     /// 項目を開く。見つからない対象は開こうとせずに失敗を返す。
     /// </summary>
-    public ValueTask<LaunchResult> HandleAsync(LaunchItemCommand command, CancellationToken cancellationToken)
+    public async ValueTask<LaunchResult> HandleAsync(LaunchItemCommand command, CancellationToken cancellationToken)
     {
         var item = command.Item;
         var result = Launch(item);
-        Record(item, result.Succeeded);
-        return ValueTask.FromResult(result);
+
+        // 記録はデータベースを開くので、UI スレッドを止めないよう別のスレッドで行う
+        await Task.Run(() => Record(item, result.Succeeded), CancellationToken.None);
+        return result;
     }
 
     /// <summary>

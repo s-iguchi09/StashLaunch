@@ -1,10 +1,8 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using R3;
 using StashLaunch.Features.Settings;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shared.Persistence;
-using System.IO;
 
 namespace StashLaunch.Shell;
 
@@ -72,8 +70,9 @@ public sealed class ShellController(
             await Task.Run(database.Initialize);
             logger.LogInformation("データベースを開きました。{File}", database.File);
         }
-        catch (Exception ex) when (ex is SqliteException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
+            // ネイティブの SQLite が読み込めないときなども含め、知らせて常駐は続ける
             logger.LogError(ex, "データベースを開けませんでした。{File}", database.File);
             tray.ShowWarning("Stash を開けませんでした", "stash.db を開けないため、登録した項目を表示できません。詳しくはログを確かめてください。");
             return;

@@ -20,18 +20,26 @@ public sealed class ReorderItemCommandHandler(StashDatabase database) : ICommand
     /// <summary>
     /// 項目を抜いて、指定の位置に差し込む。
     /// </summary>
-    public ValueTask<Unit> HandleAsync(ReorderItemCommand command, CancellationToken cancellationToken)
+    public ValueTask<Unit> HandleAsync(ReorderItemCommand command, CancellationToken cancellationToken) =>
+        new(Task.Run(() => Reorder(command), cancellationToken));
+
+    /// <summary>
+    /// 項目を指定の位置へ動かす。別のスレッドで動く。
+    /// </summary>
+    /// <param name="command">要求。</param>
+    /// <returns>常に <see cref="Unit.Default"/>。</returns>
+    private Unit Reorder(ReorderItemCommand command)
     {
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
         var item = StashItemRows.Find(connection, transaction, command.ItemId);
         if (item is null)
-            return ValueTask.FromResult(Unit.Default);
+            return Unit.Default;
 
         var order = StashItemRows.LoadTab(connection, transaction, item.TabId).Select(i => i.Id).Where(i => i != item.Id).ToList();
         order.Insert(Math.Clamp(command.Position, 0, order.Count), item.Id);
         StashItemRows.WriteOrder(connection, transaction, order);
         transaction.Commit();
-        return ValueTask.FromResult(Unit.Default);
+        return Unit.Default;
     }
 }

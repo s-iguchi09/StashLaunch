@@ -49,6 +49,22 @@ public static class StashTarget
     private static readonly string[] HiddenExtensions = [".lnk", ".url", ".appref-ms"];
 
     /// <summary>
+    /// 2 つの対象が同じものかを調べる。パスは大文字と小文字を区別せず、URL は区別する。
+    /// </summary>
+    /// <param name="kind1">1 つ目の種類。</param>
+    /// <param name="target1">1 つ目の対象。</param>
+    /// <param name="kind2">2 つ目の種類。</param>
+    /// <param name="target2">2 つ目の対象。</param>
+    /// <returns>同じものなら <see langword="true"/>。</returns>
+    public static bool IsSame(StashItemKind kind1, string target1, StashItemKind kind2, string target2)
+    {
+        var isUrl1 = kind1 == StashItemKind.Url;
+        if (isUrl1 != (kind2 == StashItemKind.Url))
+            return false;
+        return string.Equals(target1, target2, isUrl1 ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// 登録する対象の種類と表示名を決める。
     /// </summary>
     /// <param name="target">パスか URL。</param>

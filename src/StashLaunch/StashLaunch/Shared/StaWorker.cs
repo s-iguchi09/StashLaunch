@@ -63,8 +63,10 @@ public sealed class StaWorker : IDisposable
     public void Dispose()
     {
         _queue.CompleteAdding();
-        _thread.Join(TimeSpan.FromSeconds(2));
-        _queue.Dispose();
+
+        // 実行中の処理が長引いて止まりきらないときは、スレッドがまだ読むので破棄しない(背景スレッドなので終了時に止まる)
+        if (_thread.Join(TimeSpan.FromSeconds(2)))
+            _queue.Dispose();
     }
 
     /// <summary>

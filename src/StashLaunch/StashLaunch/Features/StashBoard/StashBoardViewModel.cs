@@ -367,9 +367,16 @@ public sealed class StashBoardViewModel : IDisposable
         if (!_removed.TryPop(out var item))
             return;
 
-        UpdateUndoText();
         Message.Value = string.Empty;
-        await RunAsync(() => _mediator.SendAsync(new RestoreItemCommand(item), cancellationToken), "復元");
+        var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemCommand(item), cancellationToken), "復元");
+        if (!restored.Succeeded)
+        {
+            // 戻せなかったときは、もう一度試せるよう一覧に残す
+            _removed.Push(item);
+            return;
+        }
+
+        UpdateUndoText();
         await LoadAsync(cancellationToken);
         SelectedIndex.Value = Math.Min(item.Position, ItemCount - 1);
     }
@@ -393,8 +400,9 @@ public sealed class StashBoardViewModel : IDisposable
         }
         else if (drop.Targets.Count > 0)
         {
-            var placed = await RunAsync(() => _mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, drop.Targets, drop.Index), cancellationToken), "登録");
-            Message.Value = placed == 0 ? "登録できるファイル、フォルダ、URL がありませんでした。" : string.Empty;
+            var stashed = await TryRunAsync(() => _mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, drop.Targets, drop.Index), cancellationToken), "登録");
+            if (stashed is { Succeeded: true, Value: 0 })
+                Message.Value = "登録できるファイル、フォルダ、URL がありませんでした。";
         }
 
         await LoadAsync(cancellationToken);
@@ -407,17 +415,27 @@ public sealed class StashBoardViewModel : IDisposable
     /// <param name="send">要求を送る処理。</param>
     /// <param name="operation">案内に出す操作の名前。</param>
     /// <returns>結果。失敗したときは既定値。</returns>
-    private async ValueTask<T?> RunAsync<T>(Func<ValueTask<T>> send, string operation)
+    private async ValueTask<T?> RunAsync<T>(Func<ValueTask<T>> send, string operation) =>
+        (await TryRunAsync(send, operation)).Value;
+
+    /// <summary>
+    /// 変更の要求を送り、成否も返す。データベースの失敗は案内に出し、例外を外へ出さない。
+    /// </summary>
+    /// <typeparam name="T">結果の型。</typeparam>
+    /// <param name="send">要求を送る処理。</param>
+    /// <param name="operation">案内に出す操作の名前。</param>
+    /// <returns>成否と結果。失敗したときの結果は既定値。</returns>
+    private async ValueTask<(bool Succeeded, T? Value)> TryRunAsync<T>(Func<ValueTask<T>> send, string operation)
     {
         try
         {
-            return await send();
+            return (true, await send());
         }
         catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException or System.IO.IOException)
         {
             _logger.LogError(ex, "{Operation}に失敗しました。", operation);
             Message.Value = $"{operation}に失敗しました。ログを確かめてください。";
-            return default;
+            return (false, default);
         }
     }
 

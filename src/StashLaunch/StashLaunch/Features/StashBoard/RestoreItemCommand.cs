@@ -20,13 +20,20 @@ public sealed class RestoreItemCommandHandler(StashDatabase database, TimeProvid
     /// <summary>
     /// 項目を元の ID で戻し、元の位置に差し込む。同じ対象をもう登録し直していたら、それを元の位置へ動かす。
     /// </summary>
-    public ValueTask<Unit> HandleAsync(RestoreItemCommand command, CancellationToken cancellationToken)
+    public ValueTask<Unit> HandleAsync(RestoreItemCommand command, CancellationToken cancellationToken) =>
+        new(Task.Run(() => Restore(command.Item), cancellationToken));
+
+    /// <summary>
+    /// 項目を元の位置へ戻す。別のスレッドで動く。
+    /// </summary>
+    /// <param name="item">戻す項目。</param>
+    /// <returns>常に <see cref="Unit.Default"/>。</returns>
+    private Unit Restore(StashItem item)
     {
-        var item = command.Item;
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
         var items = StashItemRows.LoadTab(connection, transaction, item.TabId);
-        var existing = items.FirstOrDefault(i => string.Equals(i.Target, item.Target, StringComparison.OrdinalIgnoreCase));
+        var existing = items.FirstOrDefault(i => StashTarget.IsSame(i.Kind, i.Target, item.Kind, item.Target));
         var id = existing?.Id;
         if (id is null)
         {
@@ -39,6 +46,6 @@ public sealed class RestoreItemCommandHandler(StashDatabase database, TimeProvid
         order.Insert(Math.Clamp(item.Position, 0, order.Count), id.Value);
         StashItemRows.WriteOrder(connection, transaction, order);
         transaction.Commit();
-        return ValueTask.FromResult(Unit.Default);
+        return Unit.Default;
     }
 }

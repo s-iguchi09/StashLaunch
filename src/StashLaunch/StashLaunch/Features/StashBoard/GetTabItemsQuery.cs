@@ -18,9 +18,17 @@ public sealed class GetTabItemsQueryHandler(StashDatabase database) : IQueryHand
     /// <summary>
     /// タブの項目を読む。
     /// </summary>
-    public ValueTask<IReadOnlyList<StashItem>> HandleAsync(GetTabItemsQuery query, CancellationToken cancellationToken)
+    public ValueTask<IReadOnlyList<StashItem>> HandleAsync(GetTabItemsQuery query, CancellationToken cancellationToken) =>
+        new(Task.Run(() => Load(query.TabId), cancellationToken));
+
+    /// <summary>
+    /// タブの項目を読む。別のスレッドで動く。
+    /// </summary>
+    /// <param name="tabId">タブの ID。</param>
+    /// <returns>並び順の項目。</returns>
+    private IReadOnlyList<StashItem> Load(long tabId)
     {
         using var connection = database.Open();
-        return ValueTask.FromResult<IReadOnlyList<StashItem>>(StashItemRows.LoadTab(connection, null, query.TabId));
+        return StashItemRows.LoadTab(connection, null, tabId);
     }
 }

@@ -56,6 +56,19 @@ public class StashItemCommandTests
         (await context.TargetsAsync()).Should().Equal(c, a, b);
     }
 
+    /// <summary>URL は大文字と小文字を区別し、パスは区別しない。同じ対象を 2 つ落としても 1 つにまとめる。</summary>
+    [Fact]
+    public async Task Stash_URL_は大文字と小文字を区別する()
+    {
+        using var context = new StashTestContext();
+        var file = context.CreateFile("a.txt");
+
+        var placed = await context.Mediator.SendAsync(new StashItemsCommand(Tab, ["https://example.com/Docs", "https://example.com/docs", file, file.ToUpperInvariant()], 0));
+
+        placed.Should().Be(3);
+        (await context.TargetsAsync()).Should().Equal("https://example.com/Docs", "https://example.com/docs", file);
+    }
+
     /// <summary>種類と表示名を決めて保存する。登録できない文字列は飛ばす。</summary>
     [Fact]
     public async Task Stash_種類と表示名を保存する()

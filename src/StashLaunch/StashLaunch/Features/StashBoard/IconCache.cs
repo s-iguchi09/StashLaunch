@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using StashLaunch.Shared;
 using StashLaunch.Shared.Interop;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -54,7 +55,19 @@ public sealed class IconCache : IDisposable
     public Task<ImageSource?> GetAsync(StashItem item)
     {
         var key = item.Kind == StashItemKind.Url ? BrowserKey : $"{item.Kind}:{item.Target}";
-        return _memory.GetOrAdd(key, k => _worker.RunAsync(() => Load(k, item)));
+        var task = _memory.GetOrAdd(key, k => _worker.RunAsync(() => Load(k, item)));
+
+        // 取り出せなかった結果は覚えない。ネットワークのつながらない間などの一時的な失敗でも、次に開くときに取り直す
+        _ = task.ContinueWith(
+            t =>
+            {
+                if (!t.IsCompletedSuccessfully || t.Result is null)
+                    _memory.TryRemove(new KeyValuePair<string, Task<ImageSource?>>(key, t));
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        return task;
     }
 
     /// <summary>
@@ -73,8 +86,8 @@ public sealed class IconCache : IDisposable
         var file = Path.Combine(_directory, ToFileName(key));
         try
         {
-            if (File.Exists(file))
-                return ReadPng(file);
+            if (File.Exists(file) && TryReadPng(file, out var cached))
+                return cached;
 
             var source = item.Kind == StashItemKind.Url ? FindBrowser() : item.Target;
             if (source is null || !(File.Exists(source) || Directory.Exists(source)))
@@ -175,9 +188,40 @@ public sealed class IconCache : IDisposable
     }
 
     /// <summary>
-    /// 保存したアイコンを読む。
+    /// 保存したアイコンを読む。読めないときはファイルを消す。
     /// </summary>
     /// <param name="file">PNG のファイル。</param>
+    /// <param name="image">読んだ画像。読めないときは <see langword="null"/>。</param>
+    /// <returns>読めたら <see langword="true"/>。</returns>
+    private bool TryReadPng(string file, [NotNullWhen(true)] out BitmapSource? image)
+    {
+        try
+        {
+            image = ReadPng(file);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // 壊れたファイルは消し、シェルから取り出し直す
+            _logger.LogWarning(ex, "保存したアイコンを読めないため、取り出し直します。{File}", file);
+            image = null;
+            try
+            {
+                File.Delete(file);
+            }
+            catch (Exception deleteError) when (deleteError is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(deleteError, "読めないアイコンのファイルを消せませんでした。{File}", file);
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// PNG のファイルを読む。
+    /// </summary>
+    /// <param name="file">ファイル。</param>
     /// <returns>画像。</returns>
     private static BitmapSource ReadPng(string file)
     {

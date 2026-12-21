@@ -147,9 +147,18 @@ public sealed class StashDatabase
     {
         Directory.CreateDirectory(Path.GetDirectoryName(File)!);
         var connection = new SqliteConnection(_connectionString);
-        connection.Open();
-        Execute(connection, "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;");
-        return connection;
+        try
+        {
+            connection.Open();
+            Execute(connection, "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;");
+            return connection;
+        }
+        catch
+        {
+            // Pooling を切っているので、失敗した接続はここで閉じないとファイルを握ったままになる
+            connection.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
