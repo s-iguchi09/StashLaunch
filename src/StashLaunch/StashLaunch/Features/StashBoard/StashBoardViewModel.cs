@@ -134,7 +134,8 @@ public sealed class StashBoardViewModel : IDisposable
         // ボタンは戻す項目の名前を示すので、示しているものが変わりうる間(操作が終わるまで)は押せないようにする
         UndoCommand = hasRemoved.CombineLatest(_isIdle, (a, b) => a && b).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
         UndoCommand.Subscribe(_ => Enqueue(UndoAsync)).AddTo(ref _disposables);
-        UndoByKeyCommand = keys.CombineLatest(hasRemoved, (a, b) => a && b).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
+        // Ctrl + Z もボタンと同じく、操作が終わってから受け付ける。終わる前に受け付けると、先の解除が失敗したときに、前に外した別の項目を戻してしまう
+        UndoByKeyCommand = keys.CombineLatest(hasRemoved, _isIdle, (a, b, c) => a && b && c).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
         UndoByKeyCommand.Subscribe(_ => Enqueue(UndoAsync)).AddTo(ref _disposables);
 
         DragOverCommand = new ReactiveCommand<int>().AddTo(ref _disposables);
@@ -447,7 +448,9 @@ public sealed class StashBoardViewModel : IDisposable
             return;
 
         item = tile.Item!;
-        SelectedIndex.Value = tile.Index;
+        // 順番を待つ間に窓を隠していたら、出し直した窓の選択を変えない
+        if (shown == _shownGeneration)
+            SelectedIndex.Value = tile.Index;
         var result = await _mediator.SendAsync(new LaunchItemCommand(item), cancellationToken);
 
         // 起動を待つ間に窓を隠していたら、出し直した窓を閉じたり、古い案内を出したりしない

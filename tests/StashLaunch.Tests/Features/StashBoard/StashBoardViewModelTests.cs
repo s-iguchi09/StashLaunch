@@ -118,17 +118,21 @@ public class StashBoardViewModelTests
         await WaitUntilAsync(() => board.Tiles[0].Icon.Value is not null);
     }
 
-    /// <summary>続けて押した Delete と Ctrl + Z は、押した順に行う。外したものがそのまま戻る。</summary>
+    /// <summary>Ctrl + Z は、先に受け付けた操作が終わるまで受け付けない。終わってから押すと、外したものがそのまま戻る。</summary>
     [Fact]
-    public async Task Unstash_と_Undo_を続けて押しても押した順に行う()
+    public async Task Undo_キーは操作が終わってから受け付ける()
     {
         using var context = new StashTestContext();
         using var board = CreateBoard(context);
         var paths = await StashAsync(context, board, "a.txt", "b.txt", "c.txt");
+        ICommand undo = board.UndoByKeyCommand;
         Execute(board.MoveSelectionCommand, 1);
 
         Execute(board.UnstashSelectedCommand, Unit.Default);
-        Execute(board.UndoByKeyCommand, Unit.Default);
+        undo.CanExecute(null).Should().BeFalse();
+        await WaitUntilAsync(() => undo.CanExecute(null));
+        Execute(undo, Unit.Default);
+        await WaitUntilAsync(() => TargetsOf(board).Count == 3);
         Execute(board.UnstashCommand, board.Tiles[2]);
         // 途中(b を外した直後)も 2 件なので、最後の操作の結果がそろうまで待つ
         await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 2 && board.UndoText.Value == "「c.txt」を元に戻す");
@@ -255,11 +259,40 @@ public class StashBoardViewModelTests
         await Task.Delay(50);
         board.Reset();
         gate.Set();
-        await WaitUntilAsync(() => context.Launcher.Launched.Count == 1);
-        await Task.Delay(100);
+        // 後ろに解除を 1 つ入れ、それが終われば、起動の結果の処理も済んでいる
+        Execute(board.UnstashCommand, board.Tiles[1]);
+        await WaitUntilAsync(() => TargetsOf(board).Count == 1);
 
         context.Launcher.Launched.Should().Equal(paths[0]);
         launched.Should().Be(0);
+    }
+
+    /// <summary>順番を待つ起動は、その間に窓を隠したら、出し直した窓の選択を変えない。</summary>
+    [Fact]
+    public async Task Launch_順番を待つ間に窓を隠したら選択を変えない()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt", "b.txt", "c.txt");
+        var launched = 0;
+        using var subscription = board.Launched.Subscribe(_ => launched++);
+
+        // データベースを握って、先に入れた解除を待たせる
+        using (var connection = context.Database.Open())
+        using (var transaction = connection.BeginTransaction())
+        {
+            Execute(board.UnstashCommand, board.Tiles[2]);
+            Execute(board.LaunchCommand, board.Tiles[0]);
+            await Task.Delay(100);
+            board.Reset();
+        }
+
+        Execute(board.UnstashCommand, board.Tiles[1]);
+        await WaitUntilAsync(() => TargetsOf(board).Count == 1);
+
+        context.Launcher.Launched.Should().Equal(paths[0]);
+        launched.Should().Be(0);
+        board.SelectedIndex.Value.Should().Be(-1);
     }
 
     /// <summary>見つからない項目は、淡色にして外し方を案内する。</summary>
