@@ -65,6 +65,9 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>起動を待ち行列に入れてから、終わるまでの間かどうか。続けて押されても、二重に起動しないために使う。</summary>
     private bool _launchPending;
 
+    /// <summary>窓を隠した回数。起動を受け付けた後に窓を隠していたら、その結果を窓に反映しないために使う。</summary>
+    private int _shownGeneration;
+
     /// <summary>最後の読み込みに失敗したかどうか。失敗していたら、次に窓を隠すときに読み直す。</summary>
     private bool _loadFailed;
 
@@ -254,6 +257,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// </remarks>
     public void Reset()
     {
+        _shownGeneration++;
         SelectedIndex.Value = -1;
         DropIndex.Value = -1;
         Message.Value = string.Empty;
@@ -411,11 +415,12 @@ public sealed class StashBoardViewModel : IDisposable
             return;
 
         _launchPending = true;
+        var shown = _shownGeneration;
         Enqueue(async ct =>
         {
             try
             {
-                await LaunchAsync(item, ct);
+                await LaunchAsync(item, shown, ct);
             }
             finally
             {
@@ -431,9 +436,10 @@ public sealed class StashBoardViewModel : IDisposable
     /// 変更の操作と同じ待ち行列で行う。先に受け付けた解除が終わってから、まだ登録されているかを確かめて起動するため。
     /// </remarks>
     /// <param name="item">起動する項目。</param>
+    /// <param name="shown">受け付けたときの、窓を隠した回数。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>処理の完了。</returns>
-    private async ValueTask LaunchAsync(StashItem item, CancellationToken cancellationToken)
+    private async ValueTask LaunchAsync(StashItem item, int shown, CancellationToken cancellationToken)
     {
         // 順番が来るまでに外された項目は起動しない
         var tile = Tiles.FirstOrDefault(tile => tile.Item?.Id == item.Id);
@@ -443,6 +449,11 @@ public sealed class StashBoardViewModel : IDisposable
         item = tile.Item!;
         SelectedIndex.Value = tile.Index;
         var result = await _mediator.SendAsync(new LaunchItemCommand(item), cancellationToken);
+
+        // 起動を待つ間に窓を隠していたら、出し直した窓を閉じたり、古い案内を出したりしない
+        if (shown != _shownGeneration)
+            return;
+
         if (result.Succeeded)
         {
             Message.Value = string.Empty;

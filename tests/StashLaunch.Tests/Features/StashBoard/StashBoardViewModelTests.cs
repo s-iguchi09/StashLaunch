@@ -239,6 +239,29 @@ public class StashBoardViewModelTests
         board.Message.Value.Should().BeEmpty();
     }
 
+    /// <summary>起動を待つ間に窓を隠したら、起動はするが、出し直した窓には結果を反映しない。</summary>
+    [Fact]
+    public async Task Launch_待つ間に窓を隠したら結果を反映しない()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt");
+        using var gate = new ManualResetEventSlim();
+        context.Launcher.BeforeLaunch = () => gate.Wait(TimeSpan.FromSeconds(10));
+        var launched = 0;
+        using var subscription = board.Launched.Subscribe(_ => launched++);
+
+        Execute(board.LaunchCommand, board.Tiles[0]);
+        await Task.Delay(50);
+        board.Reset();
+        gate.Set();
+        await WaitUntilAsync(() => context.Launcher.Launched.Count == 1);
+        await Task.Delay(100);
+
+        context.Launcher.Launched.Should().Equal(paths[0]);
+        launched.Should().Be(0);
+    }
+
     /// <summary>見つからない項目は、淡色にして外し方を案内する。</summary>
     [Fact]
     public async Task Launch_見つからない項目は案内する()

@@ -108,11 +108,15 @@ internal sealed class StashTestContext : IDisposable
         /// <summary>起動のときに投げる例外。無ければ <see langword="null"/>。</summary>
         public Exception? Failure { get; set; }
 
+        /// <summary>起動の前に呼ぶ処理。起動を待たせるのに使う。無ければ <see langword="null"/>。</summary>
+        public Action? BeforeLaunch { get; set; }
+
         /// <summary>
         /// 対象を記録する。<see cref="Failure"/> があれば投げる。
         /// </summary>
         public void Launch(string target)
         {
+            BeforeLaunch?.Invoke();
             if (Failure is not null)
                 throw Failure;
             Launched.Add(target);
