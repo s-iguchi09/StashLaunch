@@ -125,10 +125,14 @@ push だけでは再レビューされない。必ず PR に明示コメント�
   時刻だけで絞ると、1 秒の余白に入った前のラウンドの完了コメントを拾うことがあるため。そのうえで投稿する。
   ただし、**PR 作成直後の自動レビューを使う（明示依頼を省く）ときは、`known` を空のファイルにする。**
   PR を作る前にはレビューもコメントも無いので除くものが無く、ID を後から取ると、その間に終わった自動レビューまで除いてしまうため。
-  基準時刻 `since` も、PR を作る**前**に記録する。PR を作ってから記録すると、その前に終わった自動レビューを時刻の条件で除いてしまうため。
+  基準時刻 `since` と先頭コミット `head` も、PR を作る**前**に記録する（`head` は push したコミット、`git rev-parse HEAD`）。
+  PR を作ってから記録すると、その前に終わった自動レビューを時刻の条件で除いたり、後から push したコミットを対象と取り違えたりするため。
+  同じコミットへの依頼は重ねない。前の依頼の結果（レビュー、上限のお知らせ）を待ってから次の依頼を出す。
+  重ねると、前の依頼の結果を今回の結果と見分けられないため。
 
   ```bash
   # 取得に失敗したら、レビューを依頼せずに止める(取り違えを防げないため)
+  # PR 作成直後の自動レビューを使うときは、mktemp だけを行い、下の ID の取得は行わない(known は空のまま)
   known=$(mktemp)
   timeout 50 gh api --paginate "repos/s-iguchi09/StashLaunch/pulls/<n>/reviews?per_page=100" --jq '.[].id' > "$known" \
     && timeout 50 gh api --paginate "repos/s-iguchi09/StashLaunch/issues/<n>/comments?per_page=100" --jq '.[].id' >> "$known" \
@@ -192,7 +196,8 @@ CodeRabbit のレビューは数分かかる。完了を待って自動で次へ
     [ "$rc" -ne 0 ] && { echo "API_ERROR ack rc=$rc"; exit 1; }
     ack=$(printf '%s\n' "$ack" | grep -vxF -f "$known" | grep .)
     if [ -n "$rev$ack" ]; then                             # どちらかあれば1ラウンド完了
-      echo "review-complete rev=$(printf '%s' "$rev"|grep -c .) ack=$(printf '%s' "$ack"|grep -c .)"; break
+      # 指摘の収集で使うので、件数ではなく ID を出す
+      echo "review-complete rev_ids=$(printf '%s' "$rev"|tr '\n' ' ') ack_ids=$(printf '%s' "$ack"|tr '\n' ' ')"; break
     fi
     sleep 60
   done
@@ -203,6 +208,7 @@ CodeRabbit のレビューは数分かかる。完了を待って自動で次へ
 - レビュー本文: `.../pulls/<n>/reviews`（A: `mcp__github__pull_request_read` `get_reviews`）
 - インラインコメント: `.../pulls/<n>/comments`（A: 同 `get_review_comments`）。
   **完了を検知したレビューの ID で絞る**（`--jq ".[]|select(.pull_request_review_id==<検知したレビューID>)"`）。
+  ID は監視の出力（`rev_ids=`）のものを使い、一覧を取り直して選び直さない。
   時刻だけで絞ると、前のレビューの指摘が遅れて届いたものまで今回の修正対象に入るため。
 - B では **必ず `--paginate`（`?per_page=100`）で全ページ取得**する（既定 30 件で切れて
   31 件目以降を取りこぼさないため）。
