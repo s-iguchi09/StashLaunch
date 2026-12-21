@@ -50,6 +50,9 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>読み込みの世代。古い読み込みの結果を捨てるために使う。</summary>
     private int _generation;
 
+    /// <summary>最後の読み込みに失敗したかどうか。失敗していたら、次に窓を隠すときに読み直す。</summary>
+    private bool _loadFailed;
+
     /// <summary>
     /// 要求の送り先を指定して初期化する。
     /// </summary>
@@ -203,12 +206,20 @@ public sealed class StashBoardViewModel : IDisposable
         catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
         {
             _logger.LogError(ex, "Stash の項目を読み込めませんでした。");
+            if (generation != _generation)
+                return;
+
+            // 古いマスを残すと、外したはずの項目を起動できてしまうので、空にする
+            _loadFailed = true;
+            Rebuild([]);
             Message.Value = "Stash の内容を読み込めませんでした。ログを確かめてください。";
             return;
         }
 
         if (generation != _generation)
             return;
+
+        _loadFailed = false;
 
         Rebuild(items);
 
@@ -218,7 +229,7 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 窓を隠すときに、選択と案内を消す。リンク切れの状態は、次に開くときのために調べ直す。
+    /// 窓を隠すときに、選択と案内を消す。リンク切れの状態は、次に開くときのために調べ直す。前の読み込みに失敗していたら読み直す。
     /// </summary>
     /// <remarks>
     /// マスは作り直さない。作り直すと UI スレッドがしばらく塞がり、すぐ次に押したホットキーの受信が遅れる。
@@ -228,6 +239,13 @@ public sealed class StashBoardViewModel : IDisposable
         SelectedIndex.Value = -1;
         DropIndex.Value = -1;
         Message.Value = string.Empty;
+        if (_loadFailed)
+        {
+            // 前に読み込めなかったときは、次に出すときのために読み直す
+            _ = LoadAsync();
+            return;
+        }
+
         _ = DecorateAsync(Tiles.Where(tile => !tile.IsEmpty).ToList(), _generation);
     }
 

@@ -159,6 +159,26 @@ public class StashBoardViewModelTests
         board.SelectedIndex.Value.Should().Be(-1);
     }
 
+    /// <summary>読み込みに失敗したら、古いマスを残さず空にして案内する。</summary>
+    [Fact]
+    public async Task Load_失敗したら古いマスを残さない()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        await StashAsync(context, board, "a.txt");
+        using (var connection = context.Database.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "ALTER TABLE items RENAME TO items_broken;";
+            command.ExecuteNonQuery();
+        }
+
+        await board.LoadAsync();
+
+        board.Tiles.Should().OnlyContain(tile => tile.IsEmpty);
+        board.Message.Value.Should().Be("Stash の内容を読み込めませんでした。ログを確かめてください。");
+    }
+
     /// <summary>検索欄に文字があるときは、キーの操作を受け付けない。</summary>
     [Fact]
     public void キーを使えないときはコマンドを実行できない()
