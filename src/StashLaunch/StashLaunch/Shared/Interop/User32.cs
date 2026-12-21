@@ -1,0 +1,225 @@
+using System.Runtime.InteropServices;
+
+namespace StashLaunch.Shared.Interop;
+
+/// <summary>
+/// user32.dll などの、窓と入力に関わる関数。
+/// </summary>
+internal static class User32
+{
+    /// <summary>何もしないメッセージ。</summary>
+    public const int WM_NULL = 0x0000;
+
+    /// <summary>システムの設定が変わった通知。</summary>
+    public const int WM_SETTINGCHANGE = 0x001A;
+
+    /// <summary>右クリックメニューの要求。</summary>
+    public const int WM_CONTEXTMENU = 0x007B;
+
+    /// <summary>システムメニューのコマンド。</summary>
+    public const int WM_SYSCOMMAND = 0x0112;
+
+    /// <summary>DWM の合成の有無が変わった通知。</summary>
+    public const int WM_DWMCOMPOSITIONCHANGED = 0x031E;
+
+    /// <summary>テーマが変わった通知。</summary>
+    public const int WM_THEMECHANGED = 0x031A;
+
+    /// <summary>ホットキーが押された通知。</summary>
+    public const int WM_HOTKEY = 0x0312;
+
+    /// <summary>アプリが独自に使えるメッセージの先頭。</summary>
+    public const int WM_APP = 0x8000;
+
+    /// <summary>キー操作でシステムメニューを開くコマンド。</summary>
+    public const int SC_KEYMENU = 0xF100;
+
+    /// <summary>RegisterHotKey: 押しっぱなしで繰り返さない。</summary>
+    public const uint MOD_NOREPEAT = 0x4000;
+
+    /// <summary>SetWindowPos: 重なり順を変えない。</summary>
+    public const uint SWP_NOZORDER = 0x0004;
+
+    /// <summary>SetWindowPos: アクティブにしない。</summary>
+    public const uint SWP_NOACTIVATE = 0x0010;
+
+    /// <summary>MonitorFromPoint: 該当する画面が無ければ最も近い画面を返す。</summary>
+    public const uint MONITOR_DEFAULTTONEAREST = 2;
+
+    /// <summary>TrackPopupMenuEx: 選ばれた項目の番号を戻り値で返す。</summary>
+    public const uint TPM_RETURNCMD = 0x0100;
+
+    /// <summary>TrackPopupMenuEx: 右ボタンでも項目を選べる。</summary>
+    public const uint TPM_RIGHTBUTTON = 0x0002;
+
+    /// <summary>GetWindowLongPtr: 拡張スタイル。</summary>
+    public const int GWL_EXSTYLE = -20;
+
+    /// <summary>拡張スタイル: タスクバーと Alt+Tab に出さない窓。</summary>
+    public const long WS_EX_TOOLWINDOW = 0x80;
+
+    /// <summary>拡張スタイル: タスクバーに出す窓。</summary>
+    public const long WS_EX_APPWINDOW = 0x40000;
+
+    /// <summary>窓の属性を返す。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint GetWindowLongPtrW(nint window, int index);
+
+    /// <summary>窓の属性を変える。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint SetWindowLongPtrW(nint window, int index, nint value);
+
+    /// <summary>ホットキーを登録する。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool RegisterHotKey(nint window, int id, uint modifiers, uint virtualKey);
+
+    /// <summary>ホットキーの登録を解除する。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UnregisterHotKey(nint window, int id);
+
+    /// <summary>前面の窓を返す。</summary>
+    [DllImport("user32.dll")]
+    public static extern nint GetForegroundWindow();
+
+    /// <summary>窓を前面に出す。</summary>
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetForegroundWindow(nint window);
+
+    /// <summary>指定したプロセスが窓を前面に出すことを許可する。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool AllowSetForegroundWindow(uint processId);
+
+    /// <summary>窓を作ったプロセスを調べる。</summary>
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(nint window, out uint processId);
+
+    /// <summary>タイトルから窓を探す。指定した窓の次から探す。</summary>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern nint FindWindowExW(nint parent, nint childAfter, string? className, string? windowName);
+
+    /// <summary>名前に対応する、システム全体で共通のメッセージ番号を返す。</summary>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern uint RegisterWindowMessageW(string name);
+
+    /// <summary>メッセージを送り、処理を待たずに戻る。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool PostMessageW(nint window, uint message, nint wParam, nint lParam);
+
+    /// <summary>窓の位置と大きさを変える。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetWindowPos(nint window, nint insertAfter, int x, int y, int width, int height, uint flags);
+
+    /// <summary>窓の DPI を返す。</summary>
+    [DllImport("user32.dll")]
+    public static extern uint GetDpiForWindow(nint window);
+
+    /// <summary>カーソルの位置を返す。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetCursorPos(out NativePoint point);
+
+    /// <summary>座標のある画面を返す。</summary>
+    [DllImport("user32.dll")]
+    public static extern nint MonitorFromPoint(NativePoint point, uint flags);
+
+    /// <summary>画面の情報を返す。</summary>
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
+
+    /// <summary>画面の DPI を返す。</summary>
+    [DllImport("shcore.dll")]
+    public static extern int GetDpiForMonitor(nint monitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    /// <summary>空のポップアップメニューを作る。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint CreatePopupMenu();
+
+    /// <summary>メニューに項目を足す。</summary>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool AppendMenuW(nint menu, uint flags, nuint id, string text);
+
+    /// <summary>メニューを表示し、選ばれるまで待つ。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern int TrackPopupMenuEx(nint menu, uint flags, int x, int y, nint window, nint parameters);
+
+    /// <summary>メニューを破棄する。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DestroyMenu(nint menu);
+
+    /// <summary>実行ファイルに埋め込まれたアイコンなどを読み込む。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint LoadImageW(nint instance, nint name, uint type, int width, int height, uint flags);
+
+    /// <summary>アイコンを破棄する。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DestroyIcon(nint icon);
+
+    /// <summary>画面の部品の大きさなどを返す。</summary>
+    [DllImport("user32.dll")]
+    public static extern int GetSystemMetrics(int index);
+
+    /// <summary>実行中のモジュールのハンドルを返す。</summary>
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern nint GetModuleHandleW(string? moduleName);
+}
+
+/// <summary>
+/// 画面上の座標(物理ピクセル)。
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativePoint
+{
+    /// <summary>横の位置。</summary>
+    public int X;
+
+    /// <summary>縦の位置。</summary>
+    public int Y;
+}
+
+/// <summary>
+/// 画面上の範囲(物理ピクセル)。
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeRect
+{
+    /// <summary>左端。</summary>
+    public int Left;
+
+    /// <summary>上端。</summary>
+    public int Top;
+
+    /// <summary>右端。</summary>
+    public int Right;
+
+    /// <summary>下端。</summary>
+    public int Bottom;
+}
+
+/// <summary>
+/// 画面の情報。
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct MonitorInfo
+{
+    /// <summary>この構造体の大きさ。</summary>
+    public int Size;
+
+    /// <summary>画面全体。</summary>
+    public NativeRect Monitor;
+
+    /// <summary>タスクバーなどを除いた作業領域。</summary>
+    public NativeRect WorkArea;
+
+    /// <summary>画面の属性。</summary>
+    public uint Flags;
+}

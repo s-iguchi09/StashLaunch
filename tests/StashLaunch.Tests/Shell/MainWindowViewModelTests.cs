@@ -1,0 +1,62 @@
+using R3;
+using StashLaunch.Shared.Mediator;
+using StashLaunch.Shell;
+
+namespace StashLaunch.Tests.Shell;
+
+/// <summary>
+/// <see cref="MainWindowViewModel"/> のテスト。
+/// </summary>
+public class MainWindowViewModelTests
+{
+    /// <summary>隠すコマンドが要求として送られる。</summary>
+    [Fact]
+    public void HideCommand_隠す要求を送る()
+    {
+        var mediator = new RecordingMediator();
+        using var viewModel = new MainWindowViewModel(mediator);
+
+        ((System.Windows.Input.ICommand)viewModel.HideCommand).Execute(null);
+
+        mediator.Requests.Should().ContainSingle().Which.Should().BeOfType<HideLauncherCommand>();
+    }
+
+    /// <summary>入力の途中だった内容を消す。</summary>
+    [Fact]
+    public void Reset_検索欄を空にする()
+    {
+        using var viewModel = new MainWindowViewModel(new RecordingMediator());
+        viewModel.SearchText.Value = "途中";
+
+        viewModel.Reset();
+
+        viewModel.SearchText.Value.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// 送られた要求を記録するだけの <see cref="IMediator"/>。
+    /// </summary>
+    private sealed class RecordingMediator : IMediator
+    {
+        /// <summary>送られた要求。</summary>
+        public List<object> Requests { get; } = [];
+
+        /// <summary>
+        /// 変更の要求を記録し、既定値を返す。
+        /// </summary>
+        public ValueTask<TResult> SendAsync<TResult>(ICommand<TResult> command, CancellationToken cancellationToken = default)
+        {
+            Requests.Add(command);
+            return ValueTask.FromResult(default(TResult)!);
+        }
+
+        /// <summary>
+        /// 読み取りの要求を記録し、既定値を返す。
+        /// </summary>
+        public ValueTask<TResult> QueryAsync<TResult>(IQuery<TResult> query, CancellationToken cancellationToken = default)
+        {
+            Requests.Add(query);
+            return ValueTask.FromResult(default(TResult)!);
+        }
+    }
+}

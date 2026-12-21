@@ -1,0 +1,44 @@
+<Window
+    x:Class="StashLaunch.Shell.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:shell="clr-namespace:StashLaunch.Shell"
+    Title="StashLaunch"
+    Width="560"
+    Height="360"
+    d:DataContext="{d:DesignInstance Type=shell:MainWindowViewModel}"
+    Background="Transparent"
+    FocusManager.FocusedElement="{Binding ElementName=SearchBox}"
+    ResizeMode="CanResize"
+    ShowInTaskbar="True"
+    Topmost="True"
+    WindowStartupLocation="Manual"
+    WindowStyle="None"
+    mc:Ignorable="d">
+    <!--  ResizeMode を NoResize にすると Acrylic が単色になるため、CanResize のまま枠の幅を 0 にして大きさの変更を防ぐ。  -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome
+            CaptionHeight="0"
+            GlassFrameThickness="-1"
+            ResizeBorderThickness="0"
+            UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Window.InputBindings>
+        <KeyBinding Key="Escape" Command="{Binding HideCommand}" />
+    </Window.InputBindings>
+
+    <Grid Margin="16">
+        <TextBox
+            x:Name="SearchBox"
+            Height="44"
+            VerticalAlignment="Top"
+            VerticalContentAlignment="Center"
+            AutomationProperties.AutomationId="SearchBox"
+            AutomationProperties.Name="検索"
+            FontSize="18"
+            Text="{Binding SearchText.Value, UpdateSourceTrigger=PropertyChanged}" />
+    </Grid>
+</Window>
