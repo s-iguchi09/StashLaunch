@@ -107,6 +107,26 @@ public class StashBoardViewModelTests
         board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).Should().Equal(paths[0], paths[2]);
     }
 
+    /// <summary>後から外した項目より先に、前に外した項目をボタンで戻しても、残りは Ctrl + Z で元の位置に戻る。</summary>
+    [Fact]
+    public async Task Undo_ボタンで先に戻しても残りは元の位置に戻る()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt", "x.txt", "b.txt");
+        Execute(board.UnstashCommand, board.Tiles[0]);
+        await WaitUntilAsync(() => board.UndoText.Value == "「a.txt」を元に戻す");
+
+        // [x, b] から b を外す前に、a を示すボタンを押す。a が戻って [a, x] になる
+        Execute(board.UnstashCommand, board.Tiles[1]);
+        Execute(board.UndoCommand, Unit.Default);
+        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 2 && board.UndoText.Value == "「b.txt」を元に戻す");
+        Execute(board.UndoByKeyCommand, Unit.Default);
+        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 3);
+
+        board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).Should().Equal(paths);
+    }
+
     /// <summary>解除を受け付けた後に押した起動は、解除が終わってから行い、外れた項目は起動しない。</summary>
     [Fact]
     public async Task Launch_先に受け付けた解除で外れた項目は起動しない()
@@ -268,7 +288,7 @@ public class StashBoardViewModelTests
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (!condition())
+        while (!TryCheck(condition))
         {
             if (DateTime.UtcNow > deadline)
                 throw new TimeoutException("条件が満たされませんでした。");
@@ -277,5 +297,25 @@ public class StashBoardViewModelTests
 
         // 続きの処理(リンク切れの確認など)が終わるのを少し待つ
         await Task.Delay(30);
+    }
+
+    /// <summary>
+    /// 条件を調べる。マスを作り直している途中で一覧を読んで失敗したら、まだ満たされていないと見なす。
+    /// </summary>
+    /// <remarks>
+    /// テストには UI スレッドが無く、ViewModel の続きの処理がスレッドプールで動くため、読んでいる間に一覧が変わることがある。
+    /// </remarks>
+    /// <param name="condition">条件。</param>
+    /// <returns>満たされていれば <see langword="true"/>。</returns>
+    private static bool TryCheck(Func<bool> condition)
+    {
+        try
+        {
+            return condition();
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
     }
 }

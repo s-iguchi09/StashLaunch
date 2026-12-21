@@ -275,6 +275,9 @@ public sealed class StashBoardViewModel : IDisposable
 
         foreach (var tile in tiles.Where(tile => tile.Icon.Value is null))
         {
+            // 読み込み直されていたら(外した項目があるときなど)、次の取得を始めない
+            if (generation != _generation)
+                return;
             var icon = await _mediator.QueryAsync(new GetItemIconQuery(tile.Item!), CancellationToken.None);
             if (generation != _generation)
                 return;
@@ -465,11 +468,21 @@ public sealed class StashBoardViewModel : IDisposable
             return;
 
         Message.Value = string.Empty;
+        var restoredAt = Math.Clamp(item.Position, 0, ItemCount);
         var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemCommand(item), cancellationToken), "復元");
         if (!restored.Succeeded)
             return; // 戻せなかったときは、もう一度試せるよう一覧に残す
 
-        _removed.Remove(item);
+        // この項目より後に外した項目の位置は、この項目が無い並びでのもの。
+        // 戻した位置以降にあったものは 1 つ後ろへずらし、あとで戻すときも元の位置に入るようにする
+        var index = _removed.IndexOf(item);
+        for (var i = index + 1; i < _removed.Count; i++)
+        {
+            if (_removed[i].Position >= restoredAt)
+                _removed[i] = _removed[i] with { Position = _removed[i].Position + 1 };
+        }
+
+        _removed.RemoveAt(index);
         UpdateUndoText();
         await LoadAsync(cancellationToken);
         SelectedIndex.Value = Math.Min(item.Position, ItemCount - 1);
