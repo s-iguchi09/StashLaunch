@@ -89,17 +89,14 @@ description: 現在の変更をPR化し、CodeRabbitのレビュー指摘がゼ�
   - 既存確認: `mcp__github__list_pull_requests`（`head` にブランチ、`base` に `main`）。
     返却の `base.ref == "main"` を必ず確認する。
   - 無ければ作成: `mcp__github__create_pull_request`（`base: main`）。
-    作成の直前に、B と同じく基準時刻 `since` と先頭コミット `head`（`git rev-parse HEAD`）を記録する。
-    既存 PR に依頼するときは、依頼の直前に記録し、B と同じく依頼の前からあるレビューとコメントの ID も記録して、選ぶときに除く。
+    依頼（ステップ 4）の直前に、B と同じく基準時刻 `since`、先頭コミット `head`、依頼の前からあるレビューとコメントの ID を記録し、選ぶときに除く。
   - **購読**: `subscribe_pr_activity` で PR を購読し、以降のイベントを
     `<github-webhook-activity>` として受け取れるようにする。
   - **購読直後に状態を再取得**して取りこぼしを補う: `mcp__github__pull_request_read`
     （`get_status` / `get_check_runs` / `get_reviews` / `get_review_comments`）。
 - **B（ポーリング）**:
   - 既存確認: `gh pr list --head <branch> --base main --state open`
-  - 無ければ作成。**作成の直前に、基準時刻 `since` と先頭コミット `head` を記録する**
-    （`since=$(date -u -d '-1 second' +%Y-%m-%dT%H:%M:%SZ)`、`head=$(git rev-parse HEAD)`、`known` は空のファイル）。
-    PR 作成直後の自動レビューを使うときに、ステップ4・5でこの値をそのまま使うため（ステップ4の説明を参照）:
+  - 無ければ作成:
 
     ```powershell
     gh pr create --base main --head <branch> --title "<日本語タイトル>" --body "<日本語本文>"
@@ -109,14 +106,14 @@ description: 現在の変更をPR化し、CodeRabbitのレビュー指摘がゼ�
 
 ### 4. CodeRabbit レビューを依頼
 
-CodeRabbit App は導入済み。`.coderabbit.yaml` は `auto_incremental_review: false` のため
-push だけでは再レビューされない。必ず PR に明示コメントで依頼する。
+CodeRabbit App は導入済み。ただし、このリポジトリでは **PR を作っても自動ではレビューされない**
+（スターが 10 未満の公開リポジトリには自動レビューを行わない、というお知らせが付くだけ）。
+`.coderabbit.yaml` は `auto_incremental_review: false` のため、push でも再レビューされない。
+**初回も含めて、必ず PR に明示コメントで依頼する。** PR を作ったら、自動レビューを待たずにすぐ依頼する。
 
 **依頼コマンドはラウンドで使い分ける**（収束性・使用量・ノイズ低減のため）:
 
 - **初回ラウンド** → `@coderabbitai full review`（PR 全体を網羅レビュー）。
-  ※ このスキルで PR を作った直後に自動初回レビューが走っている場合はそれを利用し、明示依頼は省略してよい。
-    既存 PR を再開したときは、作成前の基準値が無いので自動レビューを使わず、必ず明示依頼する。
 - **2 ラウンド目以降** → `@coderabbitai review`（**インクリメンタル**。直前の修正差分だけを検証）。
   解決済みの蒸し返しが少なく、指摘ゼロへ収束しやすい。使用量も少ない。
 - 網羅性を再確認したい時（例: マージ直前）だけ、任意で `full review` を使う。
@@ -130,16 +127,11 @@ push だけでは再レビューされない。必ず PR に明示コメント�
   投稿の直前にもう一度先頭コミットを取り、`head` と違えば記録からやり直す（記録と投稿の間の push で、依頼の対象を取り違えないため）。
   さらに、依頼の前からあるレビューとコメントの ID を記録しておき、前のラウンドの結果を今回の結果と取り違えないようにする。
   時刻だけで絞ると、1 秒の余白に入った前のラウンドの完了コメントを拾うことがあるため。そのうえで投稿する。
-  ただし、**PR 作成直後の自動レビューを使う（明示依頼を省く）ときは、`known` を空のファイルにする。**
-  PR を作る前にはレビューもコメントも無いので除くものが無く、ID を後から取ると、その間に終わった自動レビューまで除いてしまうため。
-  基準時刻 `since` と先頭コミット `head` は、ステップ3で PR を作る**前**に記録したものを使う。
-  PR を作ってから記録すると、その前に終わった自動レビューを時刻の条件で除いたり、後から push したコミットを対象と取り違えたりするため。
   同じコミットへの依頼は重ねない。前の依頼の結果（レビュー、上限のお知らせ）を待ってから次の依頼を出す。
   重ねると、前の依頼の結果を今回の結果と見分けられないため。
 
   ```bash
   # 取得に失敗したら、レビューを依頼せずに止める(取り違えを防げないため)
-  # PR 作成直後の自動レビューを使うときは、mktemp だけを行い、下の ID の取得は行わない(known は空のまま)
   known=$(mktemp)
   timeout 50 gh api --paginate "repos/s-iguchi09/StashLaunch/pulls/<n>/reviews?per_page=100" --jq '.[].id' > "$known" \
     && timeout 50 gh api --paginate "repos/s-iguchi09/StashLaunch/issues/<n>/comments?per_page=100" --jq '.[].id' >> "$known" \
