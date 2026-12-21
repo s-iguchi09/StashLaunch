@@ -95,7 +95,9 @@ description: 現在の変更をPR化し、CodeRabbitのレビュー指摘がゼ�
     （`get_status` / `get_check_runs` / `get_review_comments`）。
 - **B（ポーリング）**:
   - 既存確認: `gh pr list --head <branch> --base main --state open`
-  - 無ければ作成:
+  - 無ければ作成。**作成の直前に、基準時刻 `since` と先頭コミット `head` を記録する**
+    （`since=$(date -u -d '-1 second' +%Y-%m-%dT%H:%M:%SZ)`、`head=$(git rev-parse HEAD)`、`known` は空のファイル）。
+    PR 作成直後の自動レビューを使うときに、ステップ4・5でこの値をそのまま使うため（ステップ4の説明を参照）:
 
     ```powershell
     gh pr create --base main --head <branch> --title "<日本語タイトル>" --body "<日本語本文>"
@@ -125,7 +127,7 @@ push だけでは再レビューされない。必ず PR に明示コメント�
   時刻だけで絞ると、1 秒の余白に入った前のラウンドの完了コメントを拾うことがあるため。そのうえで投稿する。
   ただし、**PR 作成直後の自動レビューを使う（明示依頼を省く）ときは、`known` を空のファイルにする。**
   PR を作る前にはレビューもコメントも無いので除くものが無く、ID を後から取ると、その間に終わった自動レビューまで除いてしまうため。
-  基準時刻 `since` と先頭コミット `head` も、PR を作る**前**に記録する（`head` は push したコミット、`git rev-parse HEAD`）。
+  基準時刻 `since` と先頭コミット `head` は、ステップ3で PR を作る**前**に記録したものを使う。
   PR を作ってから記録すると、その前に終わった自動レビューを時刻の条件で除いたり、後から push したコミットを対象と取り違えたりするため。
   同じコミットへの依頼は重ねない。前の依頼の結果（レビュー、上限のお知らせ）を待ってから次の依頼を出す。
   重ねると、前の依頼の結果を今回の結果と見分けられないため。
@@ -208,7 +210,7 @@ CodeRabbit のレビューは数分かかる。完了を待って自動で次へ
 - レビュー本文: `.../pulls/<n>/reviews`（A: `mcp__github__pull_request_read` `get_reviews`）
 - インラインコメント: `.../pulls/<n>/comments`（A: 同 `get_review_comments`）。
   **完了を検知したレビューの ID で絞る**（`--jq ".[]|select(.pull_request_review_id==<検知したレビューID>)"`）。
-  ID は監視の出力（`rev_ids=`）のものを使い、一覧を取り直して選び直さない。
+  ID は、B では監視の出力（`rev_ids=`）のもの、A では完了を知らせた Webhook のイベント（`pull_request_review` の `review.id`）のものを使い、一覧を取り直して選び直さない。
   時刻だけで絞ると、前のレビューの指摘が遅れて届いたものまで今回の修正対象に入るため。
 - B では **必ず `--paginate`（`?per_page=100`）で全ページ取得**する（既定 30 件で切れて
   31 件目以降を取りこぼさないため）。
