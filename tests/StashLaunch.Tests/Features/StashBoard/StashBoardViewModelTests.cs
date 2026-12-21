@@ -16,6 +16,7 @@ public class StashBoardViewModelTests
     {
         using var context = new StashTestContext();
         using var board = CreateBoard(context);
+        await Task.Yield();
         var a = context.CreateFile("a.txt");
         var b = context.CreateFile("b.txt");
 
@@ -113,6 +114,30 @@ public class StashBoardViewModelTests
 
         TargetsOf(board).Should().Equal(paths);
         undo.CanExecute(null).Should().BeFalse();
+    }
+
+    /// <summary>外す前のマスで受け付けた操作は、元に戻した後の項目には効かない。</summary>
+    [Fact]
+    public async Task Undo_外す前のマスで受け付けた操作は戻した項目に効かない()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt", "b.txt", "c.txt");
+        var a = board.Tiles[0];
+        var c = board.Tiles[2];
+        Execute(board.MoveSelectionCommand, 1);
+
+        Execute(board.UnstashSelectedCommand, Unit.Default);
+        Execute(board.UndoByKeyCommand, Unit.Default);
+        Execute(board.MoveSelectedItemCommand, 1);
+        Execute(board.LaunchCommand, a);
+        Execute(board.UnstashCommand, a);
+        // 後ろにもう 1 つ解除を入れ、それが終われば、ここまでの操作も済んでいる
+        Execute(board.UnstashCommand, c);
+        await WaitUntilAsync(() => board.UndoText.Value == "「c.txt」を元に戻す" && TargetsOf(board).Count == 2);
+
+        TargetsOf(board).Should().Equal(paths[0], paths[1]);
+        context.Launcher.Launched.Should().BeEmpty();
     }
 
     /// <summary>解除を受け付けた後に押した起動は、解除が終わってから行い、外れた項目は起動しない。</summary>
@@ -239,12 +264,15 @@ public class StashBoardViewModelTests
     }
 
     /// <summary>
-    /// キーを使える状態のグリッドを作る。
+    /// キーを使える状態のグリッドを作る。この後の最初の <c>await</c> から、テストもグリッドも 1 つずつ順に動く。
     /// </summary>
     /// <param name="context">テストの環境。</param>
     /// <returns>グリッド。</returns>
-    private static StashBoardViewModel CreateBoard(StashTestContext context) =>
-        new(context.Mediator, Observable.Return(true), NullLogger<StashBoardViewModel>.Instance);
+    private static StashBoardViewModel CreateBoard(StashTestContext context)
+    {
+        SynchronizationContext.SetSynchronizationContext(new SerialSynchronizationContext());
+        return new(context.Mediator, Observable.Return(true), NullLogger<StashBoardViewModel>.Instance);
+    }
 
     /// <summary>
     /// ファイルを作って登録し、読み込みを待つ。
@@ -255,6 +283,8 @@ public class StashBoardViewModelTests
     /// <returns>登録したファイルのパス(並び順)。</returns>
     private static async Task<List<string>> StashAsync(StashTestContext context, StashBoardViewModel board, params string[] names)
     {
+        // UI スレッドの代わりのコンテキストへ移ってから操作する
+        await Task.Yield();
         var paths = names.Select(context.CreateFile).ToList();
         Execute(board.DropCommand, new StashDrop(0, paths, null));
         await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == names.Length);
@@ -284,7 +314,7 @@ public class StashBoardViewModelTests
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (!TryCheck(condition))
+        while (!condition())
         {
             if (DateTime.UtcNow > deadline)
                 throw new TimeoutException("条件が満たされませんでした。");
@@ -293,25 +323,5 @@ public class StashBoardViewModelTests
 
         // 続きの処理(リンク切れの確認など)が終わるのを少し待つ
         await Task.Delay(30);
-    }
-
-    /// <summary>
-    /// 条件を調べる。マスを作り直している途中で一覧を読んで失敗したら、まだ満たされていないと見なす。
-    /// </summary>
-    /// <remarks>
-    /// テストには UI スレッドが無く、ViewModel の続きの処理がスレッドプールで動くため、読んでいる間に一覧が変わることがある。
-    /// </remarks>
-    /// <param name="condition">条件。</param>
-    /// <returns>満たされていれば <see langword="true"/>。</returns>
-    private static bool TryCheck(Func<bool> condition)
-    {
-        try
-        {
-            return condition();
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
     }
 }

@@ -121,7 +121,7 @@ public class StashItemCommandTests
         afterRemove.Should().Equal(a, c);
         var items = await context.Mediator.QueryAsync(new GetTabItemsQuery(Tab));
         items.Select(item => item.Target).Should().Equal(a, b, c);
-        items[1].Id.Should().Be(target.Id);
+        items[1].Id.Should().NotBe(target.Id, "外す前に受け付けた操作が、戻した項目に効かないようにするため");
         items.Select(item => item.Position).Should().Equal(0, 1, 2);
     }
 

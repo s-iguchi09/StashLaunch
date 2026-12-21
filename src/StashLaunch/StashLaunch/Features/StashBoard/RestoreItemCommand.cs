@@ -18,8 +18,11 @@ public sealed record RestoreItemCommand(StashItem Item) : ICommand<Unit>;
 public sealed class RestoreItemCommandHandler(StashDatabase database, TimeProvider time) : ICommandHandler<RestoreItemCommand, Unit>
 {
     /// <summary>
-    /// 項目を元の ID で戻し、元の位置に差し込む。同じ対象をもう登録し直していたら、それを元の位置へ動かす。
+    /// 項目を新しい ID で登録し直し、元の位置に差し込む。同じ対象をもう登録し直していたら、それを元の位置へ動かす。
     /// </summary>
+    /// <remarks>
+    /// 元の ID は使わない。外す前の表示で受け付けた操作(解除、並べ替え、起動)が、戻した後の項目に効くのを防ぐため。
+    /// </remarks>
     public ValueTask<Unit> HandleAsync(RestoreItemCommand command, CancellationToken cancellationToken) =>
         new(Task.Run(() => Restore(command.Item), cancellationToken));
 
@@ -34,16 +37,10 @@ public sealed class RestoreItemCommandHandler(StashDatabase database, TimeProvid
         using var transaction = connection.BeginTransaction();
         var items = StashItemRows.LoadTab(connection, transaction, item.TabId);
         var existing = items.FirstOrDefault(i => StashTarget.IsSame(i.Kind, i.Target, item.Kind, item.Target));
-        var id = existing?.Id;
-        if (id is null)
-        {
-            // 元の ID が別の項目に使われていたら、新しい ID を振る
-            var isIdUsed = StashItemRows.Find(connection, transaction, item.Id) is not null;
-            id = StashItemRows.Insert(connection, transaction, isIdUsed ? item with { Id = 0 } : item, time.GetUtcNow());
-        }
+        var id = existing?.Id ?? StashItemRows.Insert(connection, transaction, item with { Id = 0 }, time.GetUtcNow());
 
         var order = items.Select(i => i.Id).Where(i => i != id).ToList();
-        order.Insert(Math.Clamp(item.Position, 0, order.Count), id.Value);
+        order.Insert(Math.Clamp(item.Position, 0, order.Count), id);
         StashItemRows.WriteOrder(connection, transaction, order);
         transaction.Commit();
         return Unit.Default;
