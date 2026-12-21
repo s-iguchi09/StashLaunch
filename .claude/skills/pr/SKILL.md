@@ -75,6 +75,8 @@ description: 現在の変更をPR化し、CodeRabbitのレビュー指摘がゼ�
     ユーザーへ報告**する。
   - 日本語メッセージで論理単位ごとに commit。メッセージ末尾に付与:
     `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
+- **未コミットの変更の有無にかかわらず**、push の前に AGENTS.md の `dotnet build` と `dotnet test` を実行する。
+  失敗したら直して commit してから進む（レビューが初回で指摘ゼロだと、ステップ 6 の検証を一度も通らずに終わるため）。
 - リモートへ push: `git push -u origin <branch>`
 - **PR に出せる変更が無い場合**（`main` と差分ゼロ）はその旨を報告して停止。
 
@@ -87,13 +89,17 @@ description: 現在の変更をPR化し、CodeRabbitのレビュー指摘がゼ�
   - 既存確認: `mcp__github__list_pull_requests`（`head` にブランチ、`base` に `main`）。
     返却の `base.ref == "main"` を必ず確認する。
   - 無ければ作成: `mcp__github__create_pull_request`（`base: main`）。
+    作成の直前に、B と同じく基準時刻 `since` と先頭コミット `head`（`git rev-parse HEAD`）を記録する。
+    既存 PR に依頼するときは、依頼の直前に記録し、B と同じく依頼の前からあるレビューとコメントの ID も記録して、選ぶときに除く。
   - **購読**: `subscribe_pr_activity` で PR を購読し、以降のイベントを
     `<github-webhook-activity>` として受け取れるようにする。
   - **購読直後に状態を再取得**して取りこぼしを補う: `mcp__github__pull_request_read`
-    （`get_status` / `get_check_runs` / `get_review_comments`）。
+    （`get_status` / `get_check_runs` / `get_reviews` / `get_review_comments`）。
 - **B（ポーリング）**:
   - 既存確認: `gh pr list --head <branch> --base main --state open`
-  - 無ければ作成:
+  - 無ければ作成。**作成の直前に、基準時刻 `since` と先頭コミット `head` を記録する**
+    （`since=$(date -u -d '-1 second' +%Y-%m-%dT%H:%M:%SZ)`、`head=$(git rev-parse HEAD)`、`known` は空のファイル）。
+    PR 作成直後の自動レビューを使うときに、ステップ4・5でこの値をそのまま使うため（ステップ4の説明を参照）:
 
     ```powershell
     gh pr create --base main --head <branch> --title "<日本語タイトル>" --body "<日本語本文>"
@@ -109,7 +115,8 @@ push だけでは再レビューされない。必ず PR に明示コメント�
 **依頼コマンドはラウンドで使い分ける**（収束性・使用量・ノイズ低減のため）:
 
 - **初回ラウンド** → `@coderabbitai full review`（PR 全体を網羅レビュー）。
-  ※ PR 作成直後の自動初回レビューが既に走っている場合はそれを利用し、明示依頼は省略してよい。
+  ※ このスキルで PR を作った直後に自動初回レビューが走っている場合はそれを利用し、明示依頼は省略してよい。
+    既存 PR を再開したときは、作成前の基準値が無いので自動レビューを使わず、必ず明示依頼する。
 - **2 ラウンド目以降** → `@coderabbitai review`（**インクリメンタル**。直前の修正差分だけを検証）。
   解決済みの蒸し返しが少なく、指摘ゼロへ収束しやすい。使用量も少ない。
 - 網羅性を再確認したい時（例: マージ直前）だけ、任意で `full review` を使う。
@@ -118,7 +125,26 @@ push だけでは再レビューされない。必ず PR に明示コメント�
 
 - **A（Webhook）**: `mcp__github__add_issue_comment`（または同等の PR コメントツール）で上記コマンドを投稿。
 - **B（ポーリング）**: レビュー依頼の **直前に基準時刻を記録**する。同一秒のレビュー取りこぼしを
-  防ぐため **1 秒前にずらす**（`since=$(date -u -d '-1 second' +%Y-%m-%dT%H:%M:%SZ)`）。そのうえで投稿する。
+  防ぐため **1 秒前にずらす**（`since=$(date -u -d '-1 second' +%Y-%m-%dT%H:%M:%SZ)`）。PR の先頭コミットも記録する（`head=$(timeout 50 gh api repos/s-iguchi09/StashLaunch/pulls/<n> --jq .head.sha)`）。
+  取得に失敗したとき（終了状態が 0 でない、または `head` が空）は、依頼を投稿せずに止める。
+  投稿の直前にもう一度先頭コミットを取り、`head` と違えば記録からやり直す（記録と投稿の間の push で、依頼の対象を取り違えないため）。
+  さらに、依頼の前からあるレビューとコメントの ID を記録しておき、前のラウンドの結果を今回の結果と取り違えないようにする。
+  時刻だけで絞ると、1 秒の余白に入った前のラウンドの完了コメントを拾うことがあるため。そのうえで投稿する。
+  ただし、**PR 作成直後の自動レビューを使う（明示依頼を省く）ときは、`known` を空のファイルにする。**
+  PR を作る前にはレビューもコメントも無いので除くものが無く、ID を後から取ると、その間に終わった自動レビューまで除いてしまうため。
+  基準時刻 `since` と先頭コミット `head` は、ステップ3で PR を作る**前**に記録したものを使う。
+  PR を作ってから記録すると、その前に終わった自動レビューを時刻の条件で除いたり、後から push したコミットを対象と取り違えたりするため。
+  同じコミットへの依頼は重ねない。前の依頼の結果（レビュー、上限のお知らせ）を待ってから次の依頼を出す。
+  重ねると、前の依頼の結果を今回の結果と見分けられないため。
+
+  ```bash
+  # 取得に失敗したら、レビューを依頼せずに止める(取り違えを防げないため)
+  # PR 作成直後の自動レビューを使うときは、mktemp だけを行い、下の ID の取得は行わない(known は空のまま)
+  known=$(mktemp)
+  timeout 50 gh api --paginate "repos/s-iguchi09/StashLaunch/pulls/<n>/reviews?per_page=100" --jq '.[].id' > "$known" \
+    && timeout 50 gh api --paginate "repos/s-iguchi09/StashLaunch/issues/<n>/comments?per_page=100" --jq '.[].id' >> "$known" \
+    || { echo "API_ERROR known"; exit 1; }
+  ```
 
   ```powershell
   # 初回ラウンド
@@ -156,20 +182,33 @@ CodeRabbit のレビューは数分かかる。完了を待って自動で次へ
 
   ```bash
   n="<PR番号>"; since="<ステップ4Bで記録した時刻(1秒マージン)>"; repo="s-iguchi09/StashLaunch"
+  head="<ステップ4Bで依頼の直前に記録した PR の先頭コミット(gh api repos/$repo/pulls/$n --jq .head.sha)>"
+  known="<ステップ4Bで依頼の直前に記録した、既存のレビューとコメントの ID のファイル>"
   filt='.user.type=="Bot" and (.user.login|startswith("coderabbitai"))'
   deadline=$(( $(date +%s) + 900 ))                       # 15分で打ち切り
   while [ "$(date +%s)" -lt "$deadline" ]; do
     # timeout でハング対策（gh api 自体にリクエストtimeoutは無い）。--paginate で全ページ集計
     # (1) 指摘あり: 新規レビュー提出
+    # 依頼の後に別のコミットが push されたら、古いレビューを完了と見なさず、依頼し直す
+    cur=$(timeout 50 gh api "repos/$repo/pulls/$n" --jq .head.sha); rc=$?
+    [ "$rc" -ne 0 ] && { echo "API_ERROR head rc=$rc"; exit 1; }
+    [ "$cur" != "$head" ] && { echo "HEAD_CHANGED $head -> $cur"; exit 2; }
     rev=$(timeout 50 gh api --paginate "repos/$repo/pulls/$n/reviews?per_page=100" \
-      --jq ".[]|select($filt and .submitted_at>\"$since\")|.id"); rc=$?
+      --jq ".[]|select($filt and .submitted_at>\"$since\" and .commit_id==\"$head\")|.id"); rc=$?
+    rev=$(printf '%s\n' "$rev" | grep -vxF -f "$known" | grep .)          # 依頼の前からあるものは除く
     [ "$rc" -ne 0 ] && { echo "API_ERROR rev rc=$rc"; exit 1; }   # 失敗を0扱いにしない
     # (2) 指摘ゼロ: review 提出は無く「Review finished」完了コメントだけが返る
     ack=$(timeout 50 gh api --paginate "repos/$repo/issues/$n/comments?per_page=100" \
       --jq ".[]|select($filt and .created_at>\"$since\" and (.body|test(\"Review finished|Actionable comments posted\")))|.id"); rc=$?
     [ "$rc" -ne 0 ] && { echo "API_ERROR ack rc=$rc"; exit 1; }
+    ack=$(printf '%s\n' "$ack" | grep -vxF -f "$known" | grep .)
+    # 取得している間に push されていないかを、完了と判定する直前にも確かめる
+    cur=$(timeout 50 gh api "repos/$repo/pulls/$n" --jq .head.sha); rc=$?
+    [ "$rc" -ne 0 ] && { echo "API_ERROR head rc=$rc"; exit 1; }
+    [ "$cur" != "$head" ] && { echo "HEAD_CHANGED $head -> $cur"; exit 2; }
     if [ -n "$rev$ack" ]; then                             # どちらかあれば1ラウンド完了
-      echo "review-complete rev=$(printf '%s' "$rev"|grep -c .) ack=$(printf '%s' "$ack"|grep -c .)"; break
+      # 指摘の収集で使うので、件数ではなく ID を出す
+      echo "review-complete rev_ids=$(printf '%s' "$rev"|tr '\n' ' ') ack_ids=$(printf '%s' "$ack"|tr '\n' ' ')"; break
     fi
     sleep 60
   done
@@ -178,7 +217,13 @@ CodeRabbit のレビューは数分かかる。完了を待って自動で次へ
 **指摘の収集**（モード共通。A は MCP、B は `gh api --paginate --jq`）:
 
 - レビュー本文: `.../pulls/<n>/reviews`（A: `mcp__github__pull_request_read` `get_reviews`）
-- インラインコメント: `.../pulls/<n>/comments`（A: 同 `get_review_comments`）
+- インラインコメント: `.../pulls/<n>/comments`（A: 同 `get_review_comments`）。
+  **完了を検知したレビューの ID で絞る**（`--jq ".[]|select(.pull_request_review_id==<検知したレビューID>)"`）。
+  ID は、B では監視の出力（`rev_ids=`）のもの、A では完了を知らせた Webhook のイベント（`pull_request_review` の `review.id`）のものを使い、一覧を取り直して選び直さない。
+  A でも、採用の前にそのレビューを `get_reviews` で取り、`commit_id` が `head` と同じで、`submitted_at` が `since` より後で、`known` に無いことを確かめる。合わなければ待ち続ける。
+  先頭コミットが変わったときに前の依頼の結果を待ってから依頼し直す決まり（下の「先頭コミットが変わったとき」）は、A にも当てはまる。
+  A で購読より前にレビューが終わっていて Webhook が届かないときは、購読直後に再取得したレビューのうち、`commit_id` が `head` と同じで、`submitted_at` が `since` より後の、CodeRabbit のものを使う。
+  時刻だけで絞ると、前のレビューの指摘が遅れて届いたものまで今回の修正対象に入るため。
 - B では **必ず `--paginate`（`?per_page=100`）で全ページ取得**する（既定 30 件で切れて
   31 件目以降を取りこぼさないため）。
 
@@ -191,6 +236,14 @@ CodeRabbit のレビューは数分かかる。完了を待って自動で次へ
 - `N > 0`（新規インラインコメントあり）→ 各指摘（ファイル・行・内容・提案）を収集して次へ
 - CI グリーンや walkthrough / 「Pre-merge checks passed」だけを根拠にクリーンと判断しない
   （中間シグナル。後から actionable な指摘が追加され得る）。
+
+**先頭コミットが変わったとき**: ループが `HEAD_CHANGED` で終わったら（依頼の後に別のコミットが push された）、そのレビューは完了と見なさず、ステップ 4 から依頼し直す。
+依頼し直すのは、前の依頼の結果（レビュー、完了コメント、上限のお知らせ）が届いてからにする。
+完了コメントはどの依頼のものかを示さないので、前の依頼の完了コメントが後から届くと、新しい依頼の完了と取り違えるため。
+前の依頼の結果は、上の監視から先頭コミットの比較（`HEAD_CHANGED` で終わる2か所）を外し、`commit_id` の条件を前の `head` のままにしたもので待つ。
+A では監視のループを使わず、前の `head` に対するレビューの Webhook のイベントか、完了コメントのイベントを待つ（届いたかは `get_reviews` と PR のコメントの再取得でも確かめる）。
+届いたら、その ID を `known` に足してから依頼し直す。
+上限のお知らせ（`Review limit reached`）が届いたときは、それだけで前の依頼が終わったとは見なさない。示された待ち時間が過ぎてから、前の依頼のレビューか完了コメントが届いていないかを確かめ、届いていなければ依頼し直す。
 
 **タイムアウト / フォールバック**: 15 分待ってどちらのシグナルも来ない場合は、最新レビュー本文と
 `@coderabbitai` の直近コメントを直接読んで状況を判断する。それでも判断できない時のみユーザーへ報告する。
