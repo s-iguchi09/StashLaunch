@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using R3;
+using StashLaunch.Features.AppIndexing;
 using StashLaunch.Features.Settings;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shared.Persistence;
@@ -17,6 +18,7 @@ namespace StashLaunch.Shell;
 /// <param name="settings">設定。</param>
 /// <param name="database">Stash のデータベース。</param>
 /// <param name="viewModel">窓の ViewModel。</param>
+/// <param name="indexer">検索の索引を作るサービス。</param>
 /// <param name="mediator">要求の送り先。</param>
 /// <param name="logger">ログの出力先。</param>
 public sealed class ShellController(
@@ -28,6 +30,7 @@ public sealed class ShellController(
     SettingsStore settings,
     StashDatabase database,
     MainWindowViewModel viewModel,
+    IndexerService indexer,
     IMediator mediator,
     ILogger<ShellController> logger) : IDisposable
 {
@@ -53,6 +56,7 @@ public sealed class ShellController(
             tray.ShowWarning("設定を読み込めませんでした", "settings.json が壊れているため、既定の設定で動いています。");
         RegisterHotkey();
         _ = OpenDatabaseAsync();
+        indexer.Start(settings.Current.IndexFolders);
     }
 
     /// <summary>

@@ -13,4 +13,7 @@ public sealed record AppSettings
 
     /// <summary>窓を出すホットキー。「Ctrl+Alt+S」のように書く。</summary>
     public string ShowHotkey { get; init; } = DefaultShowHotkey;
+
+    /// <summary>検索の索引に入れるフォルダ(絶対パス)。中のファイルとフォルダを、下の階層まで索引に入れる。</summary>
+    public IReadOnlyList<string> IndexFolders { get; init; } = [];
 }

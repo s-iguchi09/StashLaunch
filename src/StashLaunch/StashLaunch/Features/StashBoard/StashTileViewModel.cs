@@ -50,6 +50,7 @@ public sealed class StashTileViewModel : IDisposable
     {
         StashItemKind.Folder => "\uE8B7",
         StashItemKind.Url => "\uE774",
+        StashItemKind.App => "\uE71D",
         _ => "\uE7C3",
     };
 

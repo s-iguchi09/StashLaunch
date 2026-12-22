@@ -34,10 +34,10 @@ public sealed class SettingsStoreTests : IDisposable
     {
         _store.Load().Should().BeTrue();
 
-        _store.Current.Should().Be(new AppSettings());
+        _store.Current.Should().BeEquivalentTo(new AppSettings());
         File.ReadAllText(_paths.SettingsFile).Should().Contain("\"showHotkey\": \"Alt+Shift+Space\"");
         _store.Load().Should().BeTrue();
-        _store.Current.Should().Be(new AppSettings());
+        _store.Current.Should().BeEquivalentTo(new AppSettings());
     }
 
     /// <summary>書かれた値を読み込む。コメント、末尾のカンマ、知らない項目があってもよい。</summary>
@@ -64,7 +64,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         _store.Load().Should().BeFalse();
 
-        _store.Current.Should().Be(new AppSettings());
+        _store.Current.Should().BeEquivalentTo(new AppSettings());
         File.ReadAllText(_paths.SettingsFile).Should().Be(text);
     }
 
