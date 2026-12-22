@@ -193,6 +193,10 @@ public sealed class InstantSearchViewModel : IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "検索できませんでした。");
+
+            // 入力が変わって取り消された古い検索の失敗は、今の案内に出さない
+            if (cancellationToken.IsCancellationRequested)
+                return;
             Message.Value = "検索できませんでした。ログを確かめてください。";
         }
     }

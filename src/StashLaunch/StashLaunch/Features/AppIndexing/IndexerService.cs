@@ -27,6 +27,9 @@ public sealed class IndexerService : IDisposable
     /// <summary>見張れていないフォルダ(まだ無い、消された)ができたかを確かめる間隔。</summary>
     private static readonly TimeSpan MissingFolderCheckInterval = TimeSpan.FromMinutes(1);
 
+    /// <summary>変更が続いても、最初の変更からこれだけ経ったら待ち直さずに読み直す長さ(ミリ秒)。</summary>
+    private const long MaxRescanWaitMilliseconds = 10_000;
+
     /// <summary>変更を見つけてから読み直すまで待つ長さ。</summary>
     private static readonly TimeSpan RescanDelay = TimeSpan.FromSeconds(2);
 
@@ -47,6 +50,9 @@ public sealed class IndexerService : IDisposable
 
     /// <summary>読み直しを待っている元ごとの、待ちの取り消し。</summary>
     private readonly Dictionary<string, CancellationTokenSource> _pendingRescans = [];
+
+    /// <summary>読み直しを待っている元ごとの、最初に変更を見つけた時刻(Environment.TickCount64)。</summary>
+    private readonly Dictionary<string, long> _pendingSince = [];
 
     /// <summary>読み直しの予定を書き換えるときのロック。</summary>
     private readonly Lock _lock = new();
@@ -349,10 +355,20 @@ public sealed class IndexerService : IDisposable
             if (_stopping.IsCancellationRequested)
                 return;
 
-            if (_pendingRescans.Remove(source, out var previous))
+            var now = Environment.TickCount64;
+            if (_pendingRescans.TryGetValue(source, out var previous))
             {
+                // 変更が止まらないフォルダがあっても、同じ元のほかの変更をいつまでも待たせない
+                if (now - _pendingSince[source] >= MaxRescanWaitMilliseconds)
+                    return;
+
+                _pendingRescans.Remove(source);
                 previous.Cancel();
                 previous.Dispose();
+            }
+            else
+            {
+                _pendingSince[source] = now;
             }
 
             // 別の通知が同時に来て、この待ちを取り消して捨てることがあるので、Token はロックの中で取る
@@ -379,6 +395,17 @@ public sealed class IndexerService : IDisposable
         catch (OperationCanceledException)
         {
             return;
+        }
+
+        lock (_lock)
+        {
+            // 待ち終えたので、次の変更は新しい待ちにする
+            if (_pendingRescans.TryGetValue(source, out var pending) && pending.Token == cancellationToken)
+            {
+                _pendingRescans.Remove(source);
+                _pendingSince.Remove(source);
+                pending.Dispose();
+            }
         }
 
         await ScanAsync(source);
