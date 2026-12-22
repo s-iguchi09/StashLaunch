@@ -55,6 +55,24 @@ internal static unsafe class DllExports
     }
 
     /// <summary>
+    /// この DLL のファイルの絶対パスを返す。
+    /// </summary>
+    /// <returns>絶対パス。分からなければ <see langword="null"/>。</returns>
+    public static string? GetModulePath()
+    {
+        delegate* unmanaged<int> address = &DllCanUnloadNow;
+        if (!NativeMethods.GetModuleHandleExW(
+                NativeMethods.GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | NativeMethods.GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                (nint)address,
+                out var module))
+            return null;
+
+        var buffer = stackalloc char[1024];
+        var length = NativeMethods.GetModuleFileNameW(module, buffer, 1024);
+        return length is 0 or >= 1024 ? null : new string(buffer, 0, (int)length);
+    }
+
+    /// <summary>
     /// DLL を外してよいかどうかを返す。Native AOT の DLL は途中で外せないため、常に断る。
     /// </summary>
     /// <returns>HRESULT。</returns>
