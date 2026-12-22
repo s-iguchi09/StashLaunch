@@ -40,7 +40,47 @@ public class SetContextMenuEnabledCommandTests
         var result = await CreateHandler(package, isPackaged: true).HandleAsync(new SetContextMenuEnabledCommand(false), default);
 
         result.Succeeded.Should().BeFalse();
+        package.Hidden.Should().BeFalse();
+    }
+
+    /// <summary>外すときは、パッケージの登録は残して隠すだけにする。</summary>
+    [Fact]
+    public async Task Handle_外すときは登録を残して隠す()
+    {
+        var package = new FakePackage { Registered = true };
+
+        var result = await CreateHandler(package).HandleAsync(new SetContextMenuEnabledCommand(false), default);
+
+        result.Succeeded.Should().BeTrue();
         package.Registered.Should().BeTrue();
+        package.Hidden.Should().BeTrue();
+    }
+
+    /// <summary>登録済みなら、登録し直さずに隠すのをやめる。</summary>
+    [Fact]
+    public async Task Handle_登録済みなら登録し直さない()
+    {
+        var package = new FakePackage { Registered = true, Hidden = true };
+
+        var result = await CreateHandler(package).HandleAsync(new SetContextMenuEnabledCommand(true), default);
+
+        result.Succeeded.Should().BeTrue();
+        package.Hidden.Should().BeFalse();
+        package.RegisterCount.Should().Be(0);
+    }
+
+    /// <summary>登録していなければ、登録してから出す。</summary>
+    [Fact]
+    public async Task Handle_登録していなければ登録して出す()
+    {
+        var package = new FakePackage { Hidden = true };
+
+        var result = await CreateHandler(package).HandleAsync(new SetContextMenuEnabledCommand(true), default);
+
+        result.Succeeded.Should().BeTrue();
+        package.Registered.Should().BeTrue();
+        package.Hidden.Should().BeFalse();
+        package.RegisterCount.Should().Be(1);
     }
 
     /// <summary>
@@ -60,6 +100,12 @@ public class SetContextMenuEnabledCommandTests
         /// <summary>登録しているかどうか。</summary>
         public bool Registered { get; set; }
 
+        /// <summary>項目を隠しているかどうか。</summary>
+        public bool Hidden { get; set; }
+
+        /// <summary>登録した回数。</summary>
+        public int RegisterCount { get; private set; }
+
         /// <summary>切り替えた後、処理を戻さないかどうか。</summary>
         public bool HangAfterChange { get; init; }
 
@@ -72,8 +118,18 @@ public class SetContextMenuEnabledCommandTests
         /// <summary>登録しているかを返す。</summary>
         public override bool IsRegistered() => Registered;
 
+        /// <summary>隠しているかを返す。</summary>
+        public override bool IsHidden() => Hidden;
+
+        /// <summary>隠すかどうかを決める。</summary>
+        public override void SetHidden(bool hidden) => Hidden = hidden;
+
         /// <summary>登録したことにする。</summary>
-        public override Task RegisterAsync(CancellationToken cancellationToken) => Change(true);
+        public override Task RegisterAsync(CancellationToken cancellationToken)
+        {
+            RegisterCount++;
+            return Change(true);
+        }
 
         /// <summary>外したことにする。</summary>
         public override Task UnregisterAsync(CancellationToken cancellationToken) => Change(false);

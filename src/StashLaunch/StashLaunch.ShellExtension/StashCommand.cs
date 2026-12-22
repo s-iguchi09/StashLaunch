@@ -65,13 +65,36 @@ internal partial class StashCommand : IExplorerCommand
     }
 
     /// <summary>
-    /// 項目の状態を返す。常に有効にする。
+    /// 項目の状態を返す。本体の設定で隠すことにしていれば隠し、それ以外は有効にする。
     /// </summary>
+    /// <remarks>
+    /// エクスプローラーはメニューを出すたびに呼ぶので、レジストリの値を 1 つ読むだけにする。
+    /// </remarks>
     public int GetState(nint items, int isSlowAllowed, out int state)
     {
-        state = 0; // 常に有効
+        state = IsHidden() ? ECS_HIDDEN : ECS_ENABLED;
         return S_OK;
     }
+
+    /// <summary>
+    /// 本体の設定で、項目を隠すことにしているかを返す。値が読めなければ出す。
+    /// </summary>
+    /// <returns>隠すなら <see langword="true"/>。</returns>
+    private static unsafe bool IsHidden()
+    {
+        uint value = 0;
+        var size = (uint)sizeof(uint);
+        var result = NativeMethods.RegGetValueW(
+            NativeMethods.HKEY_CURRENT_USER, RegisterProtocol.SettingsKeyPath, RegisterProtocol.HiddenValueName,
+            NativeMethods.RRF_RT_REG_DWORD, 0, &value, ref size);
+        return result == 0 && value != 0;
+    }
+
+    /// <summary>EXPCMDSTATE: 有効。</summary>
+    private const int ECS_ENABLED = 0;
+
+    /// <summary>EXPCMDSTATE: 隠す。(0x1 は ECS_DISABLED で、押せない状態で表示される)</summary>
+    private const int ECS_HIDDEN = 0x2;
 
     /// <summary>
     /// 項目の種類を返す。

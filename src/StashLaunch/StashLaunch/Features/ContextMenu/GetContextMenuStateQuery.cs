@@ -34,7 +34,7 @@ public sealed class GetContextMenuStateQueryHandler(ContextMenuPackage package) 
     /// <returns>右クリックメニューの状態。</returns>
     public ValueTask<ContextMenuState> HandleAsync(GetContextMenuStateQuery query, CancellationToken cancellationToken) =>
         new(Task.Run(
-            () => package.IsRegistered()
+            () => package.IsRegistered() && !package.IsHidden()
                 ? ContextMenuState.Enabled
                 : package.FindMissingFiles().Count > 0 ? ContextMenuState.Unavailable : ContextMenuState.Disabled,
             cancellationToken));

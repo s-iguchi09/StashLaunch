@@ -1,3 +1,5 @@
+using Microsoft.Win32;
+using StashLaunch.ShellExtension;
 using System.IO;
 using Windows.Management.Deployment;
 
@@ -49,6 +51,26 @@ public class ContextMenuPackage
     /// <returns>欠けているファイル(置き場所からの相対パス)。無ければ空。</returns>
     public virtual IReadOnlyList<string> FindMissingFiles() =>
         RequiredFiles.Where(file => !File.Exists(Path.Combine(Directory, file))).ToList();
+
+    /// <summary>
+    /// 右クリックメニューの項目を隠すことにしているかを返す。
+    /// </summary>
+    /// <returns>隠すなら <see langword="true"/>。</returns>
+    public virtual bool IsHidden()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RegisterProtocol.SettingsKeyPath);
+        return key?.GetValue(RegisterProtocol.HiddenValueName) is int value && value != 0;
+    }
+
+    /// <summary>
+    /// 右クリックメニューの項目を隠すかどうかを決める。DLL がメニューを出すたびに読むので、すぐに反映される。
+    /// </summary>
+    /// <param name="hidden">隠すなら <see langword="true"/>。</param>
+    public virtual void SetHidden(bool hidden)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(RegisterProtocol.SettingsKeyPath);
+        key.SetValue(RegisterProtocol.HiddenValueName, hidden ? 1 : 0, RegistryValueKind.DWord);
+    }
 
     /// <summary>
     /// このフォルダのパッケージが登録されているかを返す。

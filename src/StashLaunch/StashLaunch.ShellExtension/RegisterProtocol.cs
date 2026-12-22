@@ -24,6 +24,17 @@ internal static class RegisterProtocol
     /// <summary>本体を起動するときに渡す引数。窓を出さずに常駐だけを始める(すでに常駐していれば何もしない)。</summary>
     public const string BackgroundArgument = "--background";
 
+    /// <summary>右クリックメニューの設定を置くレジストリのキー(HKEY_CURRENT_USER の下)。</summary>
+    public const string SettingsKeyPath = @"Software\StashLaunch";
+
+    /// <summary>
+    /// 右クリックメニューの項目を隠すかどうかの値の名前(REG_DWORD)。0 以外なら隠す。無ければ出す。
+    /// </summary>
+    /// <remarks>
+    /// パッケージの登録と削除には数秒かかるので、出す/外すの切り替えはこの値で行い、登録は残しておく。
+    /// </remarks>
+    public const string HiddenValueName = "ContextMenuHidden";
+
     /// <summary>
     /// パスの一覧を、送る形にする。
     /// </summary>
