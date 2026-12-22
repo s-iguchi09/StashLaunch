@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using R3;
+using StashLaunch.Features.InstantSearch;
 using StashLaunch.Features.StashBoard;
 using StashLaunch.Shared.Mediator;
 
@@ -19,12 +20,25 @@ public sealed class MainWindowViewModel : IDisposable
     /// </summary>
     /// <param name="mediator">要求の送り先。</param>
     /// <param name="boardLogger">Stash のグリッドのログの出力先。省略するとログを出さない。</param>
-    public MainWindowViewModel(IMediator mediator, ILogger<StashBoardViewModel>? boardLogger = null)
+    /// <param name="searchLogger">検索の一覧のログの出力先。省略するとログを出さない。</param>
+    public MainWindowViewModel(IMediator mediator, ILogger<StashBoardViewModel>? boardLogger = null, ILogger<InstantSearchViewModel>? searchLogger = null)
     {
         SearchText = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
         HideCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
         HideCommand
             .SubscribeAwait(async (_, cancellationToken) => await mediator.SendAsync(new HideLauncherCommand(), cancellationToken))
+            .AddTo(ref _disposables);
+
+        // Esc は、検索欄に文字があれば消してグリッドに戻り、無ければ窓を隠す
+        EscapeCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
+        EscapeCommand
+            .SubscribeAwait(async (_, cancellationToken) =>
+            {
+                if (SearchText.Value.Length > 0)
+                    SearchText.Value = string.Empty;
+                else
+                    await mediator.SendAsync(new HideLauncherCommand(), cancellationToken);
+            })
             .AddTo(ref _disposables);
 
         // 検索欄に文字があるときは、矢印キーなどを検索欄に譲る
@@ -33,11 +47,24 @@ public sealed class MainWindowViewModel : IDisposable
             SearchText.Select(string.IsNullOrEmpty),
             boardLogger ?? NullLogger<StashBoardViewModel>.Instance).AddTo(ref _disposables);
 
+        // 検索で Stash を変えるときは、グリッドの操作と同じ順番待ちに乗せ、終わったらグリッドを読み直す
+        Search = new InstantSearchViewModel(
+            mediator,
+            SearchText,
+            change => Board.EnqueueExternalChangeAsync(change, _ => true),
+            searchLogger ?? NullLogger<InstantSearchViewModel>.Instance).AddTo(ref _disposables);
+
         // 起動したら窓を隠す
-        Board.Launched
+        Board.Launched.Merge(Search.Launched)
             .SubscribeAwait(async (_, cancellationToken) => await mediator.SendAsync(new HideLauncherCommand(), cancellationToken))
             .AddTo(ref _disposables);
     }
+
+    /// <summary>Esc のコマンド。検索欄に文字があれば消し、無ければ窓を隠す。</summary>
+    public ReactiveCommand<Unit> EscapeCommand { get; }
+
+    /// <summary>検索の結果の一覧。</summary>
+    public InstantSearchViewModel Search { get; }
 
     /// <summary>検索欄の文字列。</summary>
     public BindableReactiveProperty<string> SearchText { get; }
@@ -55,6 +82,7 @@ public sealed class MainWindowViewModel : IDisposable
     {
         SearchText.Value = string.Empty;
         Board.Reset();
+        Search.Reset();
     }
 
     /// <summary>
