@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using R3;
 using StashLaunch.Features.Settings;
 using StashLaunch.Shared.Mediator;
+using StashLaunch.Shared.Persistence;
 
 namespace StashLaunch.Shell;
 
@@ -14,6 +15,8 @@ namespace StashLaunch.Shell;
 /// <param name="tray">トレイのアイコン。</param>
 /// <param name="singleInstance">多重起動の防止。</param>
 /// <param name="settings">設定。</param>
+/// <param name="database">Stash のデータベース。</param>
+/// <param name="viewModel">窓の ViewModel。</param>
 /// <param name="mediator">要求の送り先。</param>
 /// <param name="logger">ログの出力先。</param>
 public sealed class ShellController(
@@ -23,6 +26,8 @@ public sealed class ShellController(
     TrayIconService tray,
     SingleInstanceGuard singleInstance,
     SettingsStore settings,
+    StashDatabase database,
+    MainWindowViewModel viewModel,
     IMediator mediator,
     ILogger<ShellController> logger) : IDisposable
 {
@@ -47,6 +52,33 @@ public sealed class ShellController(
         if (!settings.Load())
             tray.ShowWarning("設定を読み込めませんでした", "settings.json が壊れているため、既定の設定で動いています。");
         RegisterHotkey();
+        _ = OpenDatabaseAsync();
+    }
+
+    /// <summary>
+    /// Stash のデータベースを開いて項目を読み込む。開けないときは利用者に知らせ、常駐は続ける。
+    /// </summary>
+    /// <remarks>
+    /// 初回はネイティブの SQLite の読み込みやファイルの作成で時間がかかることがあるので、
+    /// UI スレッドを止めないよう別のスレッドで開く。その間もホットキーで窓は出せる。
+    /// </remarks>
+    /// <returns>読み込みの開始まで。</returns>
+    private async Task OpenDatabaseAsync()
+    {
+        try
+        {
+            await Task.Run(database.Initialize);
+            logger.LogInformation("データベースを開きました。{File}", database.File);
+        }
+        catch (Exception ex)
+        {
+            // ネイティブの SQLite が読み込めないときなども含め、知らせて常駐は続ける
+            logger.LogError(ex, "データベースを開けませんでした。{File}", database.File);
+            tray.ShowWarning("Stash を開けませんでした", "stash.db を開けないため、登録した項目を表示できません。詳しくはログを確かめてください。");
+        }
+
+        // 開けなかったときも読み込みを試し、失敗をグリッドに伝える。グリッドは、窓を隠すたびに読み直す
+        _ = viewModel.Board.LoadAsync();
     }
 
     /// <summary>

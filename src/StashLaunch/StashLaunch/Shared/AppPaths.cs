@@ -46,6 +46,12 @@ public sealed class AppPaths
     /// <summary>ログを置くフォルダの絶対パス。</summary>
     public string LogDirectory => Path.Combine(DataDirectory, "logs");
 
+    /// <summary>Stash の内容を保存するデータベースの絶対パス。</summary>
+    public string DatabaseFile => Path.Combine(DataDirectory, "stash.db");
+
+    /// <summary>アイコンのキャッシュを置くフォルダの絶対パス。</summary>
+    public string IconCacheDirectory => Path.Combine(DataDirectory, "icons");
+
     /// <summary>多重起動の判定に使う名前。データの置き場所ごとに異なる。</summary>
     public string InstanceName { get; }
 
