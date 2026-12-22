@@ -126,11 +126,15 @@ public class StashBoardViewModelTests
         using var board = CreateBoard(context);
         var paths = await StashAsync(context, board, "a.txt", "b.txt", "c.txt");
         ICommand undo = board.UndoByKeyCommand;
-        Execute(board.MoveSelectionCommand, 1);
-
-        Execute(board.UnstashSelectedCommand, Unit.Default);
-        undo.CanExecute(null).Should().BeFalse();
+        Execute(board.UnstashCommand, board.Tiles[2]);
         await WaitUntilAsync(() => undo.CanExecute(null));
+
+        // 戻せる項目(c)がある状態で b を外し始めたら、終わるまで受け付けない
+        Execute(board.UnstashCommand, board.Tiles[1]);
+        undo.CanExecute(null).Should().BeFalse();
+        await WaitUntilAsync(() => undo.CanExecute(null) && board.UndoText.Value == "「b.txt」を元に戻す");
+        Execute(undo, Unit.Default);
+        await WaitUntilAsync(() => TargetsOf(board).Count == 2 && board.UndoText.Value == "「c.txt」を元に戻す");
         Execute(undo, Unit.Default);
         await WaitUntilAsync(() => TargetsOf(board).Count == 3);
         Execute(board.UnstashCommand, board.Tiles[2]);
@@ -249,7 +253,7 @@ public class StashBoardViewModelTests
     {
         using var context = new StashTestContext();
         using var board = CreateBoard(context);
-        var paths = await StashAsync(context, board, "a.txt");
+        var paths = await StashAsync(context, board, "a.txt", "b.txt");
         using var gate = new ManualResetEventSlim();
         context.Launcher.BeforeLaunch = () => gate.Wait(TimeSpan.FromSeconds(10));
         var launched = 0;
