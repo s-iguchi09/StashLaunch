@@ -1,0 +1,81 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using R3;
+using StashLaunch.Features.ContextMenu;
+using StashLaunch.ShellExtension;
+using System.IO;
+using System.IO.Pipes;
+
+namespace StashLaunch.Tests.Features.ContextMenu;
+
+/// <summary>
+/// 右クリックメニューからの受信のテスト。
+/// </summary>
+public class ContextMenuPipeServiceTests
+{
+    /// <summary>名前付きパイプで送ったパスを受け取り、知らせる。</summary>
+    [Fact]
+    public async Task Received_送ったパスを知らせる()
+    {
+        var name = $"StashLaunch.Tests.{Guid.NewGuid():N}";
+        using var service = new ContextMenuPipeService(name, NullLogger<ContextMenuPipeService>.Instance);
+        var received = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var subscription = service.Received.Subscribe(paths => received.TrySetResult(paths));
+        await service.StartAsync(CancellationToken.None);
+        service.StartAccepting();
+
+        await using (var pipe = new NamedPipeClientStream(".", name, PipeDirection.Out, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous))
+        {
+            await pipe.ConnectAsync(5000);
+            await pipe.WriteAsync(RegisterProtocol.Encode([@"C:\a.txt", @"C:\b"]));
+        }
+
+        (await received.Task.WaitAsync(TimeSpan.FromSeconds(10))).Should().Equal(@"C:\a.txt", @"C:\b");
+        await service.StopAsync(CancellationToken.None);
+    }
+
+    /// <summary>受け付けを始めるまでは、接続を受け付けない(購読の前に届いたパスを捨てないため)。</summary>
+    [Fact]
+    public async Task StartAccepting_呼ぶまでは接続を受け付けない()
+    {
+        var name = $"StashLaunch.Tests.{Guid.NewGuid():N}";
+        using var service = new ContextMenuPipeService(name, NullLogger<ContextMenuPipeService>.Instance);
+        await service.StartAsync(CancellationToken.None);
+
+        await using var pipe = new NamedPipeClientStream(".", name, PipeDirection.Out, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
+        var connect = () => pipe.ConnectAsync(300);
+
+        await connect.Should().ThrowAsync<TimeoutException>();
+        await service.StopAsync(CancellationToken.None);
+    }
+
+    /// <summary>長さのとおりに届かなかったものは捨てる。</summary>
+    [Fact]
+    public async Task ReadAsync_途中で切れたものは捨てる()
+    {
+        using var service = new ContextMenuPipeService("unused", NullLogger<ContextMenuPipeService>.Instance);
+        var message = RegisterProtocol.Encode([@"C:\a.txt"]);
+        using var stream = new MemoryStream(message, 0, message.Length - 1);
+
+        (await service.ReadAsync(stream, CancellationToken.None)).Should().BeNull();
+    }
+
+    /// <summary>長さが範囲外のものは、本文を読まずに捨てる。</summary>
+    [Fact]
+    public async Task ReadAsync_長さが範囲外なら捨てる()
+    {
+        using var service = new ContextMenuPipeService("unused", NullLogger<ContextMenuPipeService>.Instance);
+        using var stream = new MemoryStream(BitConverter.GetBytes(-5));
+
+        (await service.ReadAsync(stream, CancellationToken.None)).Should().BeNull();
+    }
+
+    /// <summary>データの置き場所を変えた本体は、右クリックメニューと別の名前で待ち受ける。</summary>
+    [Fact]
+    public void GetPipeName_置き場所を変えたら別の名前にする()
+    {
+        using var directory = new TemporaryDirectory();
+
+        ContextMenuPipeService.GetPipeName(new(null)).Should().Be(RegisterProtocol.PipeName);
+        ContextMenuPipeService.GetPipeName(new(directory.Path)).Should().StartWith(RegisterProtocol.PipeName + ".").And.NotBe(RegisterProtocol.PipeName);
+    }
+}

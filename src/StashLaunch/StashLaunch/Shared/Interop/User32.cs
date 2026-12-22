@@ -52,6 +52,15 @@ internal static class User32
     /// <summary>TrackPopupMenuEx: 右ボタンでも項目を選べる。</summary>
     public const uint TPM_RIGHTBUTTON = 0x0002;
 
+    /// <summary>AppendMenuW: 選べない(灰色の)項目。</summary>
+    public const uint MF_GRAYED = 0x0001;
+
+    /// <summary>AppendMenuW: 印の付いた項目。</summary>
+    public const uint MF_CHECKED = 0x0008;
+
+    /// <summary>AppendMenuW: 区切りの線。</summary>
+    public const uint MF_SEPARATOR = 0x0800;
+
     /// <summary>GetWindowLongPtr: 拡張スタイル。</summary>
     public const int GWL_EXSTYLE = -20;
 

@@ -545,6 +545,36 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
+    /// 窓の外から受け取った変更(右クリックメニューからの登録など)を、ほかの変更の操作と同じ待ち行列で行う。UI スレッドで呼ぶ。
+    /// </summary>
+    /// <remarks>
+    /// グリッドでの操作と順番をそろえ、表示と食い違わないようにする。変わったときは、読み込み直してから完了する。
+    /// </remarks>
+    /// <typeparam name="T">結果の型。</typeparam>
+    /// <param name="change">変更の処理。</param>
+    /// <param name="isChanged">結果から、内容が変わったかを判断する処理。</param>
+    /// <returns>変更の結果。変更の処理が投げた例外は、このタスクで投げる。</returns>
+    public Task<T> EnqueueExternalChangeAsync<T>(Func<CancellationToken, ValueTask<T>> change, Func<T, bool> isChanged)
+    {
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Enqueue(async ct =>
+        {
+            try
+            {
+                var result = await change(ct);
+                if (isChanged(result))
+                    await LoadAsync(ct);
+                completion.TrySetResult(result);
+            }
+            catch (Exception ex)
+            {
+                completion.TrySetException(ex);
+            }
+        });
+        return completion.Task;
+    }
+
+    /// <summary>
     /// 変更の操作を待ち行列に入れる。ほかの変更の操作が終わってから、受け付けた順に行う。
     /// </summary>
     /// <param name="edit">変更の操作。</param>

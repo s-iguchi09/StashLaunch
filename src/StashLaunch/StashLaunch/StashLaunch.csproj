@@ -17,6 +17,31 @@
     <InternalsVisibleTo Include="StashLaunch.Tests" />
   </ItemGroup>
 
+  <!--  右クリックメニューの DLL と送受信の形式を共有する。  -->
+  <ItemGroup>
+    <Compile Include="..\StashLaunch.ShellExtension\RegisterProtocol.cs" Link="Features\ContextMenu\RegisterProtocol.cs" />
+  </ItemGroup>
+
+  <!--
+    右クリックメニューのパッケージのファイルを、出力のフォルダに置く。本体のフォルダをパッケージの置き場所として登録するため。
+    DLL は Native AOT で出力したもの(dotnet publish -c Release)があるときだけ置く。無ければ、トレイのメニューの項目は選べない。
+  -->
+  <PropertyGroup>
+    <ShellExtensionDirectory>$(MSBuildThisFileDirectory)..\StashLaunch.ShellExtension\</ShellExtensionDirectory>
+    <ShellExtensionDll>$(ShellExtensionDirectory)bin\Release\net10.0-windows\win-x64\publish\StashLaunch.ShellExtension.dll</ShellExtensionDll>
+  </PropertyGroup>
+
+  <Target Name="CopyContextMenuPackage" AfterTargets="Build">
+    <!--  マニフェストの版は、本体の版に 4 桁目の 0 を付けたものにする  -->
+    <PropertyGroup>
+      <PackageManifestText>$([System.IO.File]::ReadAllText('$(ShellExtensionDirectory)Package\AppxManifest.xml').Replace('Version="0.0.0.0"', 'Version="$(Version).0"'))</PackageManifestText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(OutDir)AppxManifest.xml" Lines="$(PackageManifestText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Copy SourceFiles="$(ShellExtensionDirectory)Package\Assets\Logo.png" DestinationFolder="$(OutDir)Assets" SkipUnchangedFiles="true" />
+    <!--  登録中は DLL が使われていて上書きできないので、変わっていなければ写さない  -->
+    <Copy SourceFiles="$(ShellExtensionDll)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ShellExtensionDll)')" />
+  </Target>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />

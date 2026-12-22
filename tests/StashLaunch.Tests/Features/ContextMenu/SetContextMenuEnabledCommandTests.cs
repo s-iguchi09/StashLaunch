@@ -1,0 +1,93 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using StashLaunch.Features.ContextMenu;
+
+namespace StashLaunch.Tests.Features.ContextMenu;
+
+/// <summary>
+/// 右クリックメニューの切り替えのテスト。
+/// </summary>
+public class SetContextMenuEnabledCommandTests
+{
+    /// <summary>Windows の処理が戻らなくても、切り替わっていればできたとする。</summary>
+    [Fact]
+    public async Task Handle_戻らなくても切り替わっていればできたとする()
+    {
+        var package = new FakePackage { HangAfterChange = true };
+
+        var result = await CreateHandler(package).HandleAsync(new SetContextMenuEnabledCommand(true), default);
+
+        result.Succeeded.Should().BeTrue();
+        package.Registered.Should().BeTrue();
+    }
+
+    /// <summary>戻らず、切り替わってもいなければ、できなかったとする。</summary>
+    [Fact]
+    public async Task Handle_戻らず切り替わってもいなければできなかったとする()
+    {
+        var package = new FakePackage { HangAfterChange = true, IgnoreChange = true };
+
+        var result = await CreateHandler(package).HandleAsync(new SetContextMenuEnabledCommand(true), default);
+
+        result.Succeeded.Should().BeFalse();
+    }
+
+    /// <summary>パッケージの環境で動いているときは、切り替えない。</summary>
+    [Fact]
+    public async Task Handle_パッケージの環境では切り替えない()
+    {
+        var package = new FakePackage { Registered = true };
+
+        var result = await CreateHandler(package, isPackaged: true).HandleAsync(new SetContextMenuEnabledCommand(false), default);
+
+        result.Succeeded.Should().BeFalse();
+        package.Registered.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// 待つ長さを短くしたハンドラーを作る。
+    /// </summary>
+    /// <param name="package">パッケージ。</param>
+    /// <param name="isPackaged">パッケージの環境で動いているとするかどうか。</param>
+    /// <returns>ハンドラー。</returns>
+    private static SetContextMenuEnabledCommandHandler CreateHandler(FakePackage package, bool isPackaged = false) =>
+        new(package, NullLogger<SetContextMenuEnabledCommandHandler>.Instance, TimeSpan.FromMilliseconds(200), () => isPackaged);
+
+    /// <summary>
+    /// Windows に触れないパッケージ。
+    /// </summary>
+    private sealed class FakePackage() : ContextMenuPackage(AppContext.BaseDirectory)
+    {
+        /// <summary>登録しているかどうか。</summary>
+        public bool Registered { get; set; }
+
+        /// <summary>切り替えた後、処理を戻さないかどうか。</summary>
+        public bool HangAfterChange { get; init; }
+
+        /// <summary>切り替えを行わないかどうか。</summary>
+        public bool IgnoreChange { get; init; }
+
+        /// <summary>要るファイルはすべてあるとする。</summary>
+        public override IReadOnlyList<string> FindMissingFiles() => [];
+
+        /// <summary>登録しているかを返す。</summary>
+        public override bool IsRegistered() => Registered;
+
+        /// <summary>登録したことにする。</summary>
+        public override Task RegisterAsync(CancellationToken cancellationToken) => Change(true);
+
+        /// <summary>外したことにする。</summary>
+        public override Task UnregisterAsync(CancellationToken cancellationToken) => Change(false);
+
+        /// <summary>
+        /// 登録の状態を変え、指定に応じて処理を戻さない。
+        /// </summary>
+        /// <param name="registered">変えた後の状態。</param>
+        /// <returns>処理の完了。戻さないときは終わらない。</returns>
+        private Task Change(bool registered)
+        {
+            if (!IgnoreChange)
+                Registered = registered;
+            return HangAfterChange ? Task.Delay(Timeout.Infinite) : Task.CompletedTask;
+        }
+    }
+}
