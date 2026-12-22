@@ -240,8 +240,9 @@ public sealed class IndexerService : IDisposable
     /// 索引の元を読み、索引の中身を置き換える。
     /// </summary>
     /// <param name="source">索引の元の名前。</param>
+    /// <param name="queued">予約した読み直しなら <see langword="true"/>。始めるときに予約の印を外す。</param>
     /// <returns>置き換え終えたら完了するタスク。</returns>
-    private async Task ScanAsync(string source)
+    private async Task ScanAsync(string source, bool queued = false)
     {
         var gate = _scanGates[source];
         try
@@ -253,9 +254,13 @@ public sealed class IndexerService : IDisposable
             return;
         }
 
-        // 読み始めるので、この後に見つけた変更は次の読み直しにする
-        lock (_lock)
-            _queuedScans.Remove(source);
+        // 読み始めるので、この後に見つけた変更は次の読み直しにする。
+        // 初回の読み込みが外すと、後ろで待っている予約の印まで消え、読み直しが重なる
+        if (queued)
+        {
+            lock (_lock)
+                _queuedScans.Remove(source);
+        }
 
         try
         {
@@ -424,7 +429,7 @@ public sealed class IndexerService : IDisposable
                 return;
         }
 
-        await ScanAsync(source);
+        await ScanAsync(source, queued: true);
     }
 
     /// <summary>
