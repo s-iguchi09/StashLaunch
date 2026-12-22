@@ -299,6 +299,41 @@ public class StashBoardViewModelTests
         board.SelectedIndex.Value.Should().Be(-1);
     }
 
+    /// <summary>窓の外からの変更は、先に受け付けた操作の後に行い、変わったら読み込み直してから結果を返す。</summary>
+    [Fact]
+    public async Task EnqueueExternalChange_先の操作の後に行い読み込み直す()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt", "b.txt");
+        var c = context.CreateFile("c.txt");
+
+        Execute(board.UnstashCommand, board.Tiles[0]);
+        var result = await board.EnqueueExternalChangeAsync(
+            ct => context.Mediator.SendAsync(new StashLaunch.Features.ContextMenu.StashFromContextMenuCommand(StashDatabase.DefaultTabId, [c, paths[1]]), ct),
+            result => result.Added.Count > 0);
+
+        result.Added.Should().Equal("c.txt");
+        result.Existing.Should().Equal("b.txt");
+        TargetsOf(board).Should().Equal(paths[1], c);
+    }
+
+    /// <summary>窓の外からの変更が失敗したら、その例外を返し、待ち行列は止めない。</summary>
+    [Fact]
+    public async Task EnqueueExternalChange_失敗は呼び出し元に返す()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        var paths = await StashAsync(context, board, "a.txt", "b.txt");
+
+        var failed = board.EnqueueExternalChangeAsync<int>(_ => throw new InvalidOperationException("失敗"), _ => true);
+        Execute(board.UnstashCommand, board.Tiles[0]);
+
+        await failed.Invoking(task => task).Should().ThrowAsync<InvalidOperationException>();
+        await WaitUntilAsync(() => TargetsOf(board).Count == 1);
+        TargetsOf(board).Should().Equal(paths[1]);
+    }
+
     /// <summary>見つからない項目は、淡色にして外し方を案内する。</summary>
     [Fact]
     public async Task Launch_見つからない項目は案内する()
@@ -373,6 +408,26 @@ public class StashBoardViewModelTests
         board.Reset();
         await WaitUntilAsync(() => TargetsOf(board).Count == 1);
 
+        board.Message.Value.Should().BeEmpty();
+    }
+
+    /// <summary>読み直せたら、前の読み込みの失敗の案内を消す。</summary>
+    [Fact]
+    public async Task Load_読み直せたら失敗の案内を消す()
+    {
+        using var context = new StashTestContext();
+        await context.Mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, [context.CreateFile("a.txt")], 0));
+        SetVersion(context, 999);
+        using var broken = new StashTestContext(context.Database.File);
+        using var board = CreateBoard(broken);
+        await Task.Yield();
+        await board.LoadAsync();
+        board.Message.Value.Should().NotBeEmpty();
+
+        SetVersion(context, StashDatabase.SchemaVersion);
+        await board.LoadAsync();
+
+        TargetsOf(board).Should().HaveCount(1);
         board.Message.Value.Should().BeEmpty();
     }
 

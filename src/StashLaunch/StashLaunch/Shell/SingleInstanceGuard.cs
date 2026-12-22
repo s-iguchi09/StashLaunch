@@ -61,23 +61,44 @@ public sealed class SingleInstanceGuard : IDisposable
     /// <returns>頼めたら <see langword="true"/>。</returns>
     public static bool RequestShow(AppPaths paths)
     {
+        var window = WaitForWindow(paths, out var processId);
+        if (window == 0)
+            return false;
+
+        // いま前面に出る権利を持つのはこのプロセスなので、1つ目に譲る
+        User32.AllowSetForegroundWindow(processId);
+        return User32.PostMessageW(window, ShowMessage, 0, 0);
+    }
+
+    /// <summary>
+    /// 1つ目の起動が通知を受け取れる状態かを調べる。1つ目が起動の途中なら、受け取れるようになるまで待つ。
+    /// </summary>
+    /// <param name="paths">データの置き場所。</param>
+    /// <returns>受け取れる状態なら <see langword="true"/>。終わりかけているときなどは <see langword="false"/>。</returns>
+    public static bool IsRunning(AppPaths paths) => WaitForWindow(paths, out _) != 0;
+
+    /// <summary>
+    /// 1つ目の起動の、通知を受け取る窓ができるのを待つ。
+    /// </summary>
+    /// <param name="paths">データの置き場所。</param>
+    /// <param name="processId">見つけた窓のプロセス ID。</param>
+    /// <returns>見つけた窓。待っても無ければ 0。</returns>
+    private static nint WaitForWindow(AppPaths paths, out uint processId)
+    {
         var title = GetMessageWindowTitle(paths);
         var started = Stopwatch.GetTimestamp();
         do
         {
-            var window = FindOwnWindow(title, out var processId);
+            var window = FindOwnWindow(title, out processId);
             if (window != 0)
-            {
-                // いま前面に出る権利を持つのはこのプロセスなので、1つ目に譲る
-                User32.AllowSetForegroundWindow(processId);
-                return User32.PostMessageW(window, ShowMessage, 0, 0);
-            }
+                return window;
 
             Thread.Sleep(50);
         }
         while (Stopwatch.GetElapsedTime(started) < NotifyTimeout);
 
-        return false;
+        processId = 0;
+        return 0;
     }
 
     /// <summary>

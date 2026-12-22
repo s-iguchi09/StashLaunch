@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using R3;
+using StashLaunch.Features.ContextMenu;
 using StashLaunch.Features.Settings;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shared.Persistence;
@@ -17,6 +18,7 @@ namespace StashLaunch.Shell;
 /// <param name="settings">設定。</param>
 /// <param name="database">Stash のデータベース。</param>
 /// <param name="viewModel">窓の ViewModel。</param>
+/// <param name="contextMenuPipe">右クリックメニューからの受信。</param>
 /// <param name="mediator">要求の送り先。</param>
 /// <param name="logger">ログの出力先。</param>
 public sealed class ShellController(
@@ -28,11 +30,15 @@ public sealed class ShellController(
     SettingsStore settings,
     StashDatabase database,
     MainWindowViewModel viewModel,
+    ContextMenuPipeService contextMenuPipe,
     IMediator mediator,
     ILogger<ShellController> logger) : IDisposable
 {
     /// <summary>購読の一覧。</summary>
     private DisposableBag _disposables;
+
+    /// <summary>右クリックメニューを出したり外したりしている途中かどうか。</summary>
+    private bool _isChangingContextMenu;
 
     /// <summary>
     /// 常駐を始める。
@@ -43,6 +49,14 @@ public sealed class ShellController(
         tray.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _disposables);
         tray.ExitRequested.Subscribe(_ => Send(new ExitApplicationCommand())).AddTo(ref _disposables);
         singleInstance.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _disposables);
+        tray.ContextMenuToggleRequested.Subscribe(unit => _ = ToggleContextMenuAsync()).AddTo(ref _disposables);
+
+        // 右クリックメニューからのパスはスレッドプールで届くので、UI スレッドに移してからグリッドの待ち行列に入れる
+        contextMenuPipe.Received
+            .ObserveOn(SynchronizationContext.Current!)
+            .Subscribe(paths => _ = StashFromContextMenuAsync(paths))
+            .AddTo(ref _disposables);
+        contextMenuPipe.StartAccepting();
 
         // 2つ目の起動からの通知は、窓の用意ができるまでメッセージとして待たされるので、先に受け取り始めてよい
         singleInstance.Listen(messageWindow);
@@ -53,6 +67,86 @@ public sealed class ShellController(
             tray.ShowWarning("設定を読み込めませんでした", "settings.json が壊れているため、既定の設定で動いています。");
         RegisterHotkey();
         _ = OpenDatabaseAsync();
+        _ = RefreshContextMenuStateAsync();
+    }
+
+    /// <summary>
+    /// 右クリックメニューで選んだ項目を登録し、結果をお知らせで知らせる。
+    /// </summary>
+    /// <param name="paths">選んだ項目のパス。</param>
+    /// <returns>知らせ終えたら完了するタスク。</returns>
+    private async Task StashFromContextMenuAsync(IReadOnlyList<string> paths)
+    {
+        try
+        {
+            var result = await viewModel.Board.EnqueueExternalChangeAsync(
+                ct => mediator.SendAsync(new StashFromContextMenuCommand(StashDatabase.DefaultTabId, paths), ct),
+                result => result.Added.Count > 0);
+            logger.LogInformation(
+                "右クリックメニューから登録しました。追加 {Added} 件、登録済み {Existing} 件、登録できない {Skipped} 件",
+                result.Added.Count,
+                result.Existing.Count,
+                result.Skipped);
+            var (title, text) = ContextMenuNotice.Describe(result);
+            tray.ShowInfo(title, text);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError("右クリックメニューから登録できませんでした。{Type} 0x{HResult:X8}", ex.GetType().Name, ex.HResult);
+            tray.ShowWarning("Stash に追加できませんでした", "データベースに書き込めませんでした。詳しくはログを確かめてください。");
+        }
+    }
+
+    /// <summary>
+    /// 右クリックメニューの状態を調べ、トレイのメニューに反映する。
+    /// </summary>
+    /// <returns>反映し終えたら完了するタスク。</returns>
+    private async Task RefreshContextMenuStateAsync()
+    {
+        try
+        {
+            tray.ContextMenuState = await mediator.QueryAsync(new GetContextMenuStateQuery());
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "右クリックメニューの状態を調べられませんでした。");
+        }
+    }
+
+    /// <summary>
+    /// 右クリックメニューの項目を出すか外し、結果をお知らせで知らせる。
+    /// </summary>
+    /// <returns>知らせ終えたら完了するタスク。</returns>
+    private async Task ToggleContextMenuAsync()
+    {
+        if (_isChangingContextMenu)
+            return;
+
+        _isChangingContextMenu = true;
+        try
+        {
+            var enable = tray.ContextMenuState != ContextMenuState.Enabled;
+            var result = await mediator.SendAsync(new SetContextMenuEnabledCommand(enable));
+            await RefreshContextMenuStateAsync();
+            if (result.Succeeded)
+            {
+                tray.ShowInfo(
+                    enable ? "右クリックメニューに表示しました" : "右クリックメニューから外しました",
+                    enable ? "エクスプローラーで右クリックすると「StashLaunch に追加」が出ます。" : "「StashLaunch に追加」は出なくなりました。");
+            }
+            else
+            {
+                tray.ShowWarning(enable ? "右クリックメニューに表示できませんでした" : "右クリックメニューから外せませんでした", result.Reason);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "右クリックメニューを切り替えられませんでした。");
+        }
+        finally
+        {
+            _isChangingContextMenu = false;
+        }
     }
 
     /// <summary>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 右クリックメニューを Windows に登録するためのパッケージの定義。まだビルドには使っていない。 -->
-<!-- Version は仮の値。パッケージを作るときに、本体の版(4桁目は0)で置き換える。 -->
+<!-- 右クリックメニューを Windows に登録するためのパッケージの定義。本体のビルドで、出力フォルダに写す。 -->
+<!-- Version は仮の値。出力フォルダに写すときに、本体の版(4桁目は0)で置き換える。 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"

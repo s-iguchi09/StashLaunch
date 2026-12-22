@@ -22,6 +22,9 @@ public sealed class TrayIconService : IDisposable
     /// <summary>「終了」の番号。</summary>
     private const int ExitMenuId = 2;
 
+    /// <summary>「右クリックメニューに表示」の番号。</summary>
+    private const int ContextMenuMenuId = 3;
+
     /// <summary>エクスプローラーが起動し直したことを知らせるメッセージの番号。</summary>
     private static readonly uint TaskbarCreatedMessage = User32.RegisterWindowMessageW("TaskbarCreated");
 
@@ -37,11 +40,14 @@ public sealed class TrayIconService : IDisposable
     /// <summary>「終了」が選ばれたことの通知元。</summary>
     private readonly Subject<Unit> _exitRequested = new();
 
+    /// <summary>「右クリックメニューに表示」が選ばれたことの通知元。</summary>
+    private readonly Subject<Unit> _contextMenuToggleRequested = new();
+
     /// <summary>アイコン。読み込む前は 0。</summary>
     private nint _icon;
 
     /// <summary>アイコンが無いために出せなかったお知らせ。アイコンを置けたときに出し直す。</summary>
-    private readonly List<(string Title, string Text)> _pendingWarnings = [];
+    private readonly List<(string Title, string Text, uint Kind)> _pendingNotices = [];
 
     /// <summary>
     /// 通知を受け取る窓を指定して初期化する。
@@ -60,6 +66,12 @@ public sealed class TrayIconService : IDisposable
 
     /// <summary>アプリの終了が選ばれた。</summary>
     public Observable<Unit> ExitRequested => _exitRequested;
+
+    /// <summary>右クリックメニューの表示の切り替えが選ばれた。</summary>
+    public Observable<Unit> ContextMenuToggleRequested => _contextMenuToggleRequested;
+
+    /// <summary>メニューに示す、右クリックメニューの状態。UI スレッドで読み書きする。</summary>
+    public Features.ContextMenu.ContextMenuState ContextMenuState { get; set; } = Features.ContextMenu.ContextMenuState.Unavailable;
 
     /// <summary>
     /// アイコンをトレイに置く。
@@ -84,10 +96,10 @@ public sealed class TrayIconService : IDisposable
         Shell32.Shell_NotifyIconW(Shell32.NIM_SETVERSION, ref data);
 
         // タスクバーの用意ができる前に出せなかったお知らせを、ここで出し直す
-        var pending = _pendingWarnings.ToArray();
-        _pendingWarnings.Clear();
-        foreach (var (title, text) in pending)
-            ShowWarning(title, text);
+        var pending = _pendingNotices.ToArray();
+        _pendingNotices.Clear();
+        foreach (var (title, text, kind) in pending)
+            Show(title, text, kind);
     }
 
     /// <summary>
@@ -95,18 +107,51 @@ public sealed class TrayIconService : IDisposable
     /// </summary>
     /// <param name="title">見出し(63文字まで)。</param>
     /// <param name="text">本文(255文字まで)。</param>
-    public void ShowWarning(string title, string text)
+    public void ShowWarning(string title, string text) => Show(title, text, Shell32.NIIF_WARNING);
+
+    /// <summary>
+    /// 操作の結果を知らせるお知らせを出す。
+    /// </summary>
+    /// <param name="title">見出し(63文字まで)。</param>
+    /// <param name="text">本文(255文字まで)。</param>
+    public void ShowInfo(string title, string text) => Show(title, text, Shell32.NIIF_INFO);
+
+    /// <summary>
+    /// お知らせを出す。
+    /// </summary>
+    /// <param name="title">見出し(63文字まで)。</param>
+    /// <param name="text">本文(255文字まで)。</param>
+    /// <param name="kind">お知らせのアイコンの種類。</param>
+    private void Show(string title, string text, uint kind)
     {
         var data = CreateData(Shell32.NIF_INFO);
-        data.InfoTitle = title;
-        data.Info = text;
-        data.InfoFlags = Shell32.NIIF_WARNING;
+        data.InfoTitle = Truncate(title, 63);
+        data.Info = Truncate(text, 255);
+        data.InfoFlags = kind;
         if (!Shell32.Shell_NotifyIconW(Shell32.NIM_MODIFY, ref data))
         {
             // アイコンがまだ無いときは、置けたときに出し直す
             _logger.LogWarning("お知らせを出せませんでした。アイコンを置けたら出し直します。見出し: {Title}", title);
-            _pendingWarnings.Add((title, text));
+            _pendingNotices.Add((title, text, kind));
         }
+    }
+
+    /// <summary>
+    /// 文字列を、お知らせに収まる長さに切り詰める。
+    /// </summary>
+    /// <param name="text">文字列。</param>
+    /// <param name="maxLength">長さの上限。</param>
+    /// <returns>切り詰めた文字列。</returns>
+    private static string Truncate(string text, int maxLength)
+    {
+        if (text.Length <= maxLength)
+            return text;
+
+        // サロゲートペアの途中で切ると、壊れた文字が表示されるので、その手前で切る
+        var length = maxLength - 1;
+        if (char.IsHighSurrogate(text[length - 1]))
+            length--;
+        return string.Concat(text.AsSpan(0, length), "…");
     }
 
     /// <summary>
@@ -188,6 +233,14 @@ public sealed class TrayIconService : IDisposable
     {
         var menu = User32.CreatePopupMenu();
         User32.AppendMenuW(menu, 0, ShowMenuId, "表示");
+        var contextMenuFlags = ContextMenuState switch
+        {
+            Features.ContextMenu.ContextMenuState.Enabled => User32.MF_CHECKED,
+            Features.ContextMenu.ContextMenuState.Unavailable => User32.MF_GRAYED,
+            _ => 0u,
+        };
+        User32.AppendMenuW(menu, contextMenuFlags, ContextMenuMenuId, "右クリックメニューに表示");
+        User32.AppendMenuW(menu, User32.MF_SEPARATOR, 0, string.Empty);
         User32.AppendMenuW(menu, 0, ExitMenuId, "終了");
 
         // 前面に出しておかないと、メニューの外をクリックしても閉じない
@@ -203,6 +256,8 @@ public sealed class TrayIconService : IDisposable
             _showRequested.OnNext(Unit.Default);
         else if (selected == ExitMenuId)
             _exitRequested.OnNext(Unit.Default);
+        else if (selected == ContextMenuMenuId)
+            _contextMenuToggleRequested.OnNext(Unit.Default);
     }
 
     /// <summary>
@@ -217,5 +272,6 @@ public sealed class TrayIconService : IDisposable
         _icon = 0;
         _showRequested.Dispose();
         _exitRequested.Dispose();
+        _contextMenuToggleRequested.Dispose();
     }
 }

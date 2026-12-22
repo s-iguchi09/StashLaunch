@@ -18,7 +18,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        _shell = ShellHost.Start(this);
+        _shell = ShellHost.Start(this, e.Args);
         if (_shell is null)
             Shutdown();
     }

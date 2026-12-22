@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using R3;
+using StashLaunch.Features.ContextMenu;
 using StashLaunch.Features.ItemExecution;
 using StashLaunch.Features.Settings;
 using StashLaunch.Features.StashBoard;
@@ -32,11 +33,26 @@ public sealed class ShellHost : IDisposable
     /// 1つ目の起動なら常駐を始める。2つ目なら1つ目の窓を出すよう頼み、何も始めない。
     /// </summary>
     /// <param name="application">アプリケーション。</param>
+    /// <param name="arguments">コマンドラインの引数。</param>
     /// <returns>始めた常駐。2つ目の起動なら <see langword="null"/>。</returns>
-    public static ShellHost? Start(Application application)
+    public static ShellHost? Start(Application application, IReadOnlyList<string> arguments)
     {
+        if (RelaunchOutsidePackage(arguments))
+            return null;
+
         var paths = AppPaths.FromEnvironment();
         var singleInstance = SingleInstanceGuard.TryAcquire(paths);
+
+        // 右クリックメニューから常駐だけを頼まれたときは、すでに常駐していれば窓を出さずに終わる。
+        // 1つ目が終わりかけていれば、登録を受ける本体が無くなるので、もう一度だけ目印を取りに行く
+        var background = arguments.Contains(ShellExtension.RegisterProtocol.BackgroundArgument, StringComparer.OrdinalIgnoreCase);
+        if (singleInstance is null && background)
+        {
+            if (!SingleInstanceGuard.IsRunning(paths))
+                singleInstance = SingleInstanceGuard.TryAcquire(paths);
+            if (singleInstance is null)
+                return null;
+        }
 
         // 1つ目に頼めなかったときは、1つ目が終わりかけていることがあるので、もう一度だけ目印を取りに行く
         if (singleInstance is null && !SingleInstanceGuard.RequestShow(paths))
@@ -57,8 +73,44 @@ public sealed class ShellHost : IDisposable
         host.Services.GetRequiredService<ILogger<ShellHost>>().LogInformation(
             "StashLaunch {Version} を起動しました。",
             Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
+
+        // 右クリックメニューから起動されたときに、パッケージの環境に入ったままだと %AppData% への書き込みが別の場所へ移されることがある
+        if (Shared.Interop.Kernel32.HasPackageIdentity())
+            host.Services.GetRequiredService<ILogger<ShellHost>>().LogWarning("パッケージの環境で動いています。データの置き場所が移されることがあります。");
         return new ShellHost(host);
     }
+
+    /// <summary>
+    /// パッケージの環境で起動されたときは、自分を起動し直して、外で動かす。
+    /// </summary>
+    /// <remarks>
+    /// 右クリックメニューの DLL はパッケージの COM の代理プロセスで動くので、そこから起動された本体もパッケージの環境に入る。
+    /// そのままでは %AppData% への書き込みが別の場所へ移され、本体から起動するアプリもパッケージの環境に入る。
+    /// 自分で起動し直しても同じ環境に入るので、デスクトップのエクスプローラーに起動を頼む。
+    /// </remarks>
+    /// <param name="arguments">コマンドラインの引数。</param>
+    /// <returns>起動し直したので、この本体は終わる場合に <see langword="true"/>。</returns>
+    private static bool RelaunchOutsidePackage(IReadOnlyList<string> arguments)
+    {
+        // 起動し直してもまだ中にいるときは、繰り返さずにそのまま動く(警告をログに出す)
+        if (!Shared.Interop.Kernel32.HasPackageIdentity() || arguments.Contains(RelaunchedArgument, StringComparer.OrdinalIgnoreCase))
+            return false;
+
+        try
+        {
+            var line = string.Join(' ', arguments.Append(RelaunchedArgument).Select(argument => $"\"{argument}\""));
+            Shared.Interop.ShellLauncher.Start(Environment.ProcessPath!, line);
+            return true;
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            // 起動し直せなければ、このまま動く
+            return false;
+        }
+    }
+
+    /// <summary>パッケージの環境から起動し直したことを示す引数。</summary>
+    private const string RelaunchedArgument = "--relaunched";
 
     /// <summary>
     /// 汎用ホストを止め、サービスを破棄する。
@@ -100,6 +152,9 @@ public sealed class ShellHost : IDisposable
         builder.Services.AddSingleton<StashDatabase>();
         builder.Services.AddSingleton<IconCache>();
         builder.Services.AddSingleton<IItemLauncher, ShellItemLauncher>();
+        builder.Services.AddSingleton<ContextMenuPackage>();
+        builder.Services.AddSingleton<ContextMenuPipeService>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<ContextMenuPipeService>());
         builder.Services.AddMediator(typeof(ShellHost).Assembly);
 
         builder.Services.AddSingleton(_ => new ShellMessageWindow(SingleInstanceGuard.GetMessageWindowTitle(paths)));
