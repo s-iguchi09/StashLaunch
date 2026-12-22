@@ -43,10 +43,16 @@ public sealed class ShellHost : IDisposable
         var paths = AppPaths.FromEnvironment();
         var singleInstance = SingleInstanceGuard.TryAcquire(paths);
 
-        // 右クリックメニューから常駐だけを頼まれたときは、すでに常駐していれば窓を出さずに終わる
+        // 右クリックメニューから常駐だけを頼まれたときは、すでに常駐していれば窓を出さずに終わる。
+        // 1つ目が終わりかけていれば、登録を受ける本体が無くなるので、もう一度だけ目印を取りに行く
         var background = arguments.Contains(ShellExtension.RegisterProtocol.BackgroundArgument, StringComparer.OrdinalIgnoreCase);
         if (singleInstance is null && background)
-            return null;
+        {
+            if (!SingleInstanceGuard.IsRunning(paths))
+                singleInstance = SingleInstanceGuard.TryAcquire(paths);
+            if (singleInstance is null)
+                return null;
+        }
 
         // 1つ目に頼めなかったときは、1つ目が終わりかけていることがあるので、もう一度だけ目印を取りに行く
         if (singleInstance is null && !SingleInstanceGuard.RequestShow(paths))

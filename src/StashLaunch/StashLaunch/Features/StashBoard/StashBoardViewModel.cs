@@ -241,6 +241,9 @@ public sealed class StashBoardViewModel : IDisposable
         if (generation != _generation)
             return;
 
+        // 前の読み込みの失敗の案内が残っていれば消す
+        if (_loadFailed)
+            Message.Value = string.Empty;
         _loadFailed = false;
 
         Rebuild(items);

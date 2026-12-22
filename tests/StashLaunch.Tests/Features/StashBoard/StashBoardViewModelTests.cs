@@ -411,6 +411,26 @@ public class StashBoardViewModelTests
         board.Message.Value.Should().BeEmpty();
     }
 
+    /// <summary>読み直せたら、前の読み込みの失敗の案内を消す。</summary>
+    [Fact]
+    public async Task Load_読み直せたら失敗の案内を消す()
+    {
+        using var context = new StashTestContext();
+        await context.Mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, [context.CreateFile("a.txt")], 0));
+        SetVersion(context, 999);
+        using var broken = new StashTestContext(context.Database.File);
+        using var board = CreateBoard(broken);
+        await Task.Yield();
+        await board.LoadAsync();
+        board.Message.Value.Should().NotBeEmpty();
+
+        SetVersion(context, StashDatabase.SchemaVersion);
+        await board.LoadAsync();
+
+        TargetsOf(board).Should().HaveCount(1);
+        board.Message.Value.Should().BeEmpty();
+    }
+
     /// <summary>検索欄に文字があるときは、キーの操作を受け付けない。</summary>
     [Fact]
     public void キーを使えないときはコマンドを実行できない()

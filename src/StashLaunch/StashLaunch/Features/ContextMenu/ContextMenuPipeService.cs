@@ -105,8 +105,9 @@ public sealed class ContextMenuPipeService : BackgroundService
                 // 同じ名前で待ち受けるほかのプロセスがあれば失敗する(同時に 1 つだけにする)
                 pipe = new NamedPipeServerStream(_pipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             }
-            catch (IOException ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                // 別のログオンのセッションなどで同じ名前のパイプがあると、アクセスの拒否で失敗する
                 _logger.LogWarning("右クリックメニューからの受信を始められませんでした。{Type} 0x{HResult:X8}", ex.GetType().Name, ex.HResult);
                 if (!await DelayAsync(RetryDelay, stoppingToken))
                     return;

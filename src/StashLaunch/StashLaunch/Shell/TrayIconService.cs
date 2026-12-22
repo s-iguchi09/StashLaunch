@@ -142,8 +142,17 @@ public sealed class TrayIconService : IDisposable
     /// <param name="text">文字列。</param>
     /// <param name="maxLength">長さの上限。</param>
     /// <returns>切り詰めた文字列。</returns>
-    private static string Truncate(string text, int maxLength) =>
-        text.Length <= maxLength ? text : string.Concat(text.AsSpan(0, maxLength - 1), "…");
+    private static string Truncate(string text, int maxLength)
+    {
+        if (text.Length <= maxLength)
+            return text;
+
+        // サロゲートペアの途中で切ると、壊れた文字が表示されるので、その手前で切る
+        var length = maxLength - 1;
+        if (char.IsHighSurrogate(text[length - 1]))
+            length--;
+        return string.Concat(text.AsSpan(0, length), "…");
+    }
 
     /// <summary>
     /// このアイコンを指す情報を作る。
