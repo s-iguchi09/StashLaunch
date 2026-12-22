@@ -190,6 +190,13 @@ public sealed class IndexerService : IDisposable
                     return;
                 }
 
+                // 確かめている間に、重なった別の確認が先に見張りを始めていたら、こちらは捨てる
+                if (folder.Watcher is not null)
+                {
+                    watcher.Dispose();
+                    continue;
+                }
+
                 folder.Watcher = watcher;
             }
 
