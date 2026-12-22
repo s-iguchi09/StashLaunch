@@ -51,6 +51,19 @@ public sealed class SettingsStoreTests : IDisposable
         _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+S");
     }
 
+    /// <summary>索引のフォルダの null と空の要素は除く。</summary>
+    [Theory]
+    [InlineData("{ \"indexFolders\": null }", new string[0])]
+    [InlineData("{ \"indexFolders\": [null, \"\", \"C:\\\\a\"] }", new[] { @"C:\a" })]
+    public void Load_索引のフォルダのnullを除く(string text, string[] expected)
+    {
+        Write(text);
+
+        _store.Load().Should().BeTrue();
+
+        _store.Current.IndexFolders.Should().Equal(expected);
+    }
+
     /// <summary>壊れたファイルでは既定値になり、ファイルはそのまま残る。</summary>
     [Theory]
     [InlineData("")]

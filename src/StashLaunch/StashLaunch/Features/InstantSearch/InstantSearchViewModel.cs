@@ -38,6 +38,9 @@ public sealed class InstantSearchViewModel : IDisposable
     /// <summary>一覧を作り直した回数。古いアイコンの取得の結果を捨てるために使う。</summary>
     private int _generation;
 
+    /// <summary>窓を隠した回数。隠す前に始めた起動や登録の結果を、次に出した窓に反映しないために使う。</summary>
+    private int _shownGeneration;
+
     /// <summary>起動や登録の途中かどうか。続けて押されても 1 回だけ行う。</summary>
     private bool _isBusy;
 
@@ -123,6 +126,7 @@ public sealed class InstantSearchViewModel : IDisposable
     /// </summary>
     public void Reset()
     {
+        _shownGeneration++;
         _context = null;
         Message.Value = string.Empty;
         Rebuild([]);
@@ -145,8 +149,16 @@ public sealed class InstantSearchViewModel : IDisposable
 
         try
         {
-            _context ??= await _mediator.QueryAsync(new GetSearchContextQuery(), cancellationToken);
-            var results = await _mediator.QueryAsync(new SearchItemsQuery(_context, text, MaxResults), cancellationToken);
+            var context = _context;
+            if (context is null)
+            {
+                // 取り消された後に届いた候補は、窓を隠した後のものかもしれないので残さない
+                context = await _mediator.QueryAsync(new GetSearchContextQuery(), cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                _context = context;
+            }
+
+            var results = await _mediator.QueryAsync(new SearchItemsQuery(context, text, MaxResults), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             Rebuild(results);
             if (results.Count == 0)
@@ -230,10 +242,16 @@ public sealed class InstantSearchViewModel : IDisposable
             return;
 
         _isBusy = true;
+        var generation = _shownGeneration;
         try
         {
             SelectedIndex.Value = result.Index;
             var launched = await _mediator.SendAsync(new LaunchItemCommand(result.Entry.ToStashItem()), cancellationToken);
+
+            // 起動を待つ間に窓を隠して出し直していたら、今の窓を隠したり案内を出したりしない
+            if (generation != _shownGeneration)
+                return;
+
             if (launched.Succeeded)
             {
                 _launched.OnNext(Unit.Default);
@@ -260,13 +278,19 @@ public sealed class InstantSearchViewModel : IDisposable
             return;
 
         _isBusy = true;
+        var generation = _shownGeneration;
         try
         {
             var stashed = await _runStashChange(ct => _mediator.SendAsync(new ToggleStashCommand(StashDatabase.DefaultTabId, result.Entry), ct));
-            result.IsStashed.Value = stashed;
 
             // 登録したかどうかと点数が変わるので、次に打ったときに候補を作り直す
             _context = null;
+            if (generation != _shownGeneration)
+                return;
+
+            // 待つ間に一覧を作り直していれば、元の行は捨てられている。今の一覧の同じ対象の行に反映する
+            foreach (var row in Results.Where(row => row.Entry.Kind == result.Entry.Kind && row.Entry.Target == result.Entry.Target))
+                row.IsStashed.Value = stashed;
             Message.Value = stashed
                 ? $"「{result.Name}」を Stash に追加しました。もう一度 Ctrl + P で外せます。"
                 : $"「{result.Name}」を Stash から外しました。";

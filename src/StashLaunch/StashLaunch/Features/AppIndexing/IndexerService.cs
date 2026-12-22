@@ -24,6 +24,9 @@ public sealed class IndexerService : IDisposable
     /// <summary>指定のフォルダの名前。</summary>
     public const string FoldersSource = "3-folders";
 
+    /// <summary>まだ無いフォルダができたかを確かめる間隔。</summary>
+    private static readonly TimeSpan MissingFolderCheckInterval = TimeSpan.FromMinutes(1);
+
     /// <summary>変更を見つけてから読み直すまで待つ長さ。</summary>
     private static readonly TimeSpan RescanDelay = TimeSpan.FromSeconds(2);
 
@@ -62,6 +65,12 @@ public sealed class IndexerService : IDisposable
     /// <summary>指定のフォルダ。</summary>
     private IReadOnlyList<string> _folders = [];
 
+    /// <summary>見張りたいが、まだ無いフォルダ。できたら見張りを始めて読み直す。</summary>
+    private readonly List<(string Folder, bool Recursive, string Source)> _missingFolders = [];
+
+    /// <summary>まだ無いフォルダを確かめるタイマー。</summary>
+    private ITimer? _missingFolderTimer;
+
     /// <summary>
     /// 索引を指定して初期化する。
     /// </summary>
@@ -76,14 +85,40 @@ public sealed class IndexerService : IDisposable
     /// <summary>
     /// 索引を作り始め、変更の見張りを始める。待たずに戻る。
     /// </summary>
+    /// <remarks>
+    /// ネットワークのフォルダは確かめるだけでも遅いことがあるので、見張りの準備も別のスレッドで行う。
+    /// </remarks>
     /// <param name="folders">設定で指定したフォルダ。</param>
     public void Start(IReadOnlyList<string> folders)
     {
         _folders = folders.Where(Path.IsPathFullyQualified).ToList();
+        _ = Task.Run(StartCore);
+    }
+
+    /// <summary>
+    /// 見張りを始めてから、索引を作り始める。見張りより先に読むと、その間にできたファイルを取りこぼすため。
+    /// </summary>
+    private void StartCore()
+    {
+        try
+        {
+            WatchAll();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "フォルダの変更の見張りを始められませんでした。");
+        }
+
         _ = ScanAsync(AppsSource);
         _ = ScanAsync(DesktopSource);
         _ = ScanAsync(FoldersSource);
+    }
 
+    /// <summary>
+    /// 索引の元のフォルダと、ストアアプリの入れ替えを見張る。
+    /// </summary>
+    private void WatchAll()
+    {
         Watch(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), true, AppsSource);
         Watch(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), true, AppsSource);
         foreach (var desktop in DesktopFolders())
@@ -102,6 +137,36 @@ public sealed class IndexerService : IDisposable
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "ストアアプリの変更を見張れません。");
+        }
+
+        lock (_lock)
+        {
+            if (_missingFolders.Count > 0 && !_stopping.IsCancellationRequested)
+                _missingFolderTimer = TimeProvider.System.CreateTimer(_ => CheckMissingFolders(), null, MissingFolderCheckInterval, MissingFolderCheckInterval);
+        }
+    }
+
+    /// <summary>
+    /// まだ無かったフォルダができていれば、見張りを始めて読み直す。
+    /// </summary>
+    private void CheckMissingFolders()
+    {
+        List<(string Folder, bool Recursive, string Source)> appeared;
+        lock (_lock)
+        {
+            if (_stopping.IsCancellationRequested)
+                return;
+            appeared = _missingFolders.Where(missing => Directory.Exists(missing.Folder)).ToList();
+            foreach (var folder in appeared)
+                _missingFolders.Remove(folder);
+            if (_missingFolders.Count == 0)
+                _missingFolderTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        }
+
+        foreach (var (folder, recursive, source) in appeared)
+        {
+            Watch(folder, recursive, source);
+            ScheduleRescan(source);
         }
     }
 
@@ -189,23 +254,42 @@ public sealed class IndexerService : IDisposable
     /// <param name="source">変わったときに読み直す、索引の元の名前。</param>
     private void Watch(string folder, bool recursive, string source)
     {
-        if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
+        if (string.IsNullOrEmpty(folder))
             return;
+
+        if (!Directory.Exists(folder))
+        {
+            // あとから作られることがあるので、できたら見張りを始める
+            lock (_lock)
+                _missingFolders.Add((folder, recursive, source));
+            return;
+        }
 
         try
         {
             var watcher = new FileSystemWatcher(folder)
             {
                 IncludeSubdirectories = recursive,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Attributes,
             };
             FileSystemEventHandler changed = (_, _) => ScheduleRescan(source);
             watcher.Created += changed;
             watcher.Deleted += changed;
+            watcher.Changed += changed; // 隠し属性を付けたり外したりしたとき
             watcher.Renamed += (_, _) => ScheduleRescan(source);
             watcher.Error += (_, _) => ScheduleRescan(source); // 変更が多すぎて取りこぼしたときは、まとめて読み直す
             watcher.EnableRaisingEvents = true;
-            _watchers.Add(watcher);
+            lock (_lock)
+            {
+                // 止めた後に準備ができたら、すぐに捨てる
+                if (_stopping.IsCancellationRequested)
+                {
+                    watcher.Dispose();
+                    return;
+                }
+
+                _watchers.Add(watcher);
+            }
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
         {
@@ -219,7 +303,7 @@ public sealed class IndexerService : IDisposable
     /// <param name="source">索引の元の名前。</param>
     private void ScheduleRescan(string source)
     {
-        CancellationTokenSource delay;
+        CancellationToken token;
         lock (_lock)
         {
             if (_stopping.IsCancellationRequested)
@@ -231,11 +315,13 @@ public sealed class IndexerService : IDisposable
                 previous.Dispose();
             }
 
-            delay = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
+            // 別の通知が同時に来て、この待ちを取り消して捨てることがあるので、Token はロックの中で取る
+            var delay = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
             _pendingRescans[source] = delay;
+            token = delay.Token;
         }
 
-        _ = RescanLaterAsync(source, delay.Token);
+        _ = RescanLaterAsync(source, token);
     }
 
     /// <summary>
@@ -263,10 +349,16 @@ public sealed class IndexerService : IDisposable
     /// </summary>
     public void Dispose()
     {
+        List<FileSystemWatcher> watchers;
         lock (_lock)
+        {
             _stopping.Cancel();
+            watchers = [.. _watchers];
+            _watchers.Clear();
+            _missingFolderTimer?.Dispose();
+        }
 
-        foreach (var watcher in _watchers)
+        foreach (var watcher in watchers)
             watcher.Dispose();
         _sta.Dispose();
     }

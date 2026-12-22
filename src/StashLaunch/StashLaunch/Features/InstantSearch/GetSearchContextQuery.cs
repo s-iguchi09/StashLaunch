@@ -33,7 +33,9 @@ public sealed class GetSearchContextQueryHandler(AppIndex index, StashDatabase d
     private SearchContext Build(CancellationToken cancellationToken)
     {
         var stashed = new List<StashItem>();
-        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        // URL は大文字と小文字を区別し、ファイルとアプリは区別せずに合算する(StashTarget.IsSame と同じ扱い)
+        var exactCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var foldedCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         try
         {
             using var connection = database.Open();
@@ -42,15 +44,22 @@ public sealed class GetSearchContextQueryHandler(AppIndex index, StashDatabase d
             command.CommandText = "SELECT target, COUNT(*) FROM launch_log WHERE succeeded = 1 GROUP BY target;";
             using var reader = command.ExecuteReader();
             while (reader.Read())
-                counts[reader.GetString(0)] = reader.GetInt32(1);
+            {
+                var target = reader.GetString(0);
+                var count = reader.GetInt32(1);
+                exactCounts[target] = count;
+                foldedCounts[target] = foldedCounts.GetValueOrDefault(target) + count;
+            }
         }
-        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException or IOException)
+        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             // データベースを開けなくても、アプリやファイルは検索できるようにする
         }
 
         var candidates = new List<SearchCandidate>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        int CountOf(StashItemKind kind, string target) =>
+            kind == StashItemKind.Url ? exactCounts.GetValueOrDefault(target) : foldedCounts.GetValueOrDefault(target);
 
         // Stash の項目を先に入れ、索引の同じ対象は「登録している」印だけにする
         foreach (var item in stashed)
@@ -62,17 +71,26 @@ public sealed class GetSearchContextQueryHandler(AppIndex index, StashDatabase d
                 _ => Path.GetDirectoryName(item.Target) ?? string.Empty,
             };
             var entry = new IndexEntry(item.Kind, item.Target, item.DisplayName, detail);
-            seen.Add(item.Target);
-            candidates.Add(new(entry, SearchScorer.Normalize(item.DisplayName), true, counts.GetValueOrDefault(item.Target)));
+            seen.Add(SameTargetKey(item.Kind, item.Target));
+            candidates.Add(new(entry, SearchScorer.Normalize(item.DisplayName), true, CountOf(item.Kind, item.Target)));
         }
 
         foreach (var entry in index.Entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (seen.Add(entry.Target))
-                candidates.Add(new(entry, SearchScorer.Normalize(entry.Name), false, counts.GetValueOrDefault(entry.Target)));
+            if (seen.Add(SameTargetKey(entry.Kind, entry.Target)))
+                candidates.Add(new(entry, SearchScorer.Normalize(entry.Name), false, CountOf(entry.Kind, entry.Target)));
         }
 
         return new(candidates);
     }
+
+    /// <summary>
+    /// 同じ対象かを見分ける鍵。URL は大文字と小文字を区別し、ほかは区別しない。
+    /// </summary>
+    /// <param name="kind">項目の種類。</param>
+    /// <param name="target">対象。</param>
+    /// <returns>鍵。</returns>
+    private static string SameTargetKey(StashItemKind kind, string target) =>
+        kind == StashItemKind.Url ? "url:" + target : "path:" + target.ToUpperInvariant();
 }

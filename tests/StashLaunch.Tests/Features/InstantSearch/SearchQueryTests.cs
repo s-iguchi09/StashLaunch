@@ -53,6 +53,22 @@ public class SearchQueryTests
         search.Candidates.Should().ContainSingle().Which.IsStashed.Should().BeTrue();
     }
 
+    /// <summary>URL の起動の回数は、大文字と小文字を区別して数える。</summary>
+    [Fact]
+    public async Task Context_URLの回数は大文字と小文字を区別する()
+    {
+        using var context = new StashTestContext();
+        await context.Mediator.SendAsync(new StashItemsCommand(Tab, ["https://example.com/Docs", "https://example.com/docs"], 0));
+        var items = await context.Mediator.QueryAsync(new GetTabItemsQuery(Tab));
+        await context.Mediator.SendAsync(new LaunchItemCommand(items[0]));
+        await context.Mediator.SendAsync(new LaunchItemCommand(items[0]));
+
+        var search = await context.Mediator.QueryAsync(new GetSearchContextQuery());
+
+        search.Candidates.Select(candidate => (candidate.Entry.Target, candidate.LaunchCount))
+            .Should().BeEquivalentTo([("https://example.com/Docs", 2), ("https://example.com/docs", 0)]);
+    }
+
     /// <summary>件数の上限を超えて返さない。</summary>
     [Fact]
     public async Task Search_上限の件数まで返す()
