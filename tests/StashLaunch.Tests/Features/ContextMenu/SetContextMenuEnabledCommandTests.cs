@@ -84,13 +84,17 @@ public class SetContextMenuEnabledCommandTests
     }
 
     /// <summary>
-    /// 待つ長さを短くしたハンドラーを作る。
+    /// ハンドラーを作る。処理を戻さないパッケージでは、時間切れを早く確かめるため待つ長さを短くする。
     /// </summary>
     /// <param name="package">パッケージ。</param>
     /// <param name="isPackaged">パッケージの環境で動いているとするかどうか。</param>
     /// <returns>ハンドラー。</returns>
     private static SetContextMenuEnabledCommandHandler CreateHandler(FakePackage package, bool isPackaged = false) =>
-        new(package, NullLogger<SetContextMenuEnabledCommandHandler>.Instance, TimeSpan.FromMilliseconds(200), () => isPackaged);
+        new(
+            package,
+            NullLogger<SetContextMenuEnabledCommandHandler>.Instance,
+            package.HangAfterChange ? TimeSpan.FromMilliseconds(200) : TimeSpan.FromSeconds(10),
+            () => isPackaged);
 
     /// <summary>
     /// Windows に触れないパッケージ。

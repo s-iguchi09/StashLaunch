@@ -1,3 +1,4 @@
+using System.IO;
 using System.Buffers.Binary;
 using System.Text;
 
@@ -24,16 +25,16 @@ internal static class RegisterProtocol
     /// <summary>本体を起動するときに渡す引数。窓を出さずに常駐だけを始める(すでに常駐していれば何もしない)。</summary>
     public const string BackgroundArgument = "--background";
 
-    /// <summary>右クリックメニューの設定を置くレジストリのキー(HKEY_CURRENT_USER の下)。</summary>
-    public const string SettingsKeyPath = @"Software\StashLaunch";
-
     /// <summary>
-    /// 右クリックメニューの項目を隠すかどうかの値の名前(REG_DWORD)。0 以外なら隠す。無ければ出す。
+    /// 右クリックメニューの項目を隠す印のファイル(中身は空)の場所を返す。このファイルがあれば隠し、無ければ出す。
     /// </summary>
     /// <remarks>
-    /// パッケージの登録と削除には数秒かかるので、出す/外すの切り替えはこの値で行い、登録は残しておく。
+    /// パッケージの登録と削除には数秒かかるので、出す/外すの切り替えはこのファイルで行い、登録は残しておく。
+    /// 右クリックメニューは置き場所を変えていない本体へ送るので、印も既定のデータの置き場所(%AppData%\StashLaunch)に置く。
     /// </remarks>
-    public const string HiddenValueName = "ContextMenuHidden";
+    /// <returns>印のファイルのパス。</returns>
+    public static string GetHiddenMarkerPath() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StashLaunch", "contextmenu-hidden");
 
     /// <summary>
     /// パスの一覧を、送る形にする。

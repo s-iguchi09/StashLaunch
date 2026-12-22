@@ -68,7 +68,7 @@ internal partial class StashCommand : IExplorerCommand
     /// 項目の状態を返す。本体の設定で隠すことにしていれば隠し、それ以外は有効にする。
     /// </summary>
     /// <remarks>
-    /// エクスプローラーはメニューを出すたびに呼ぶので、レジストリの値を 1 つ読むだけにする。
+    /// エクスプローラーはメニューを出すたびに呼ぶので、印のファイルがあるかを見るだけにする。
     /// </remarks>
     public int GetState(nint items, int isSlowAllowed, out int state)
     {
@@ -77,17 +77,20 @@ internal partial class StashCommand : IExplorerCommand
     }
 
     /// <summary>
-    /// 本体の設定で、項目を隠すことにしているかを返す。値が読めなければ出す。
+    /// 本体の設定で、項目を隠すことにしているかを返す。確かめられなければ出す。
     /// </summary>
     /// <returns>隠すなら <see langword="true"/>。</returns>
-    private static unsafe bool IsHidden()
+    private static bool IsHidden()
     {
-        uint value = 0;
-        var size = (uint)sizeof(uint);
-        var result = NativeMethods.RegGetValueW(
-            NativeMethods.HKEY_CURRENT_USER, RegisterProtocol.SettingsKeyPath, RegisterProtocol.HiddenValueName,
-            NativeMethods.RRF_RT_REG_DWORD, 0, &value, ref size);
-        return result == 0 && value != 0;
+        try
+        {
+            return File.Exists(RegisterProtocol.GetHiddenMarkerPath());
+        }
+        catch (Exception)
+        {
+            // エクスプローラーのプロセスを落とさないよう、例外は外へ出さない
+            return false;
+        }
     }
 
     /// <summary>EXPCMDSTATE: 有効。</summary>

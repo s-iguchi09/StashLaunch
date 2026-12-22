@@ -34,18 +34,6 @@ internal static unsafe partial class NativeMethods
     /// </remarks>
     public const uint PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_ENABLE_PROCESS_TREE = 0x01;
 
-    /// <summary>レジストリの HKEY_CURRENT_USER。</summary>
-    public static readonly nint HKEY_CURRENT_USER = unchecked((nint)(int)0x80000001);
-
-    /// <summary>RegGetValueW: REG_DWORD の値だけを読む。</summary>
-    public const uint RRF_RT_REG_DWORD = 0x00000010;
-
-    /// <summary>
-    /// レジストリの値を読む。
-    /// </summary>
-    [LibraryImport("advapi32.dll", StringMarshalling = StringMarshalling.Utf16)]
-    public static partial int RegGetValueW(nint key, string subKey, string valueName, uint flags, nint type, void* data, ref uint size);
-
     /// <summary>
     /// アドレスを含むモジュールのハンドルを返す。
     /// </summary>

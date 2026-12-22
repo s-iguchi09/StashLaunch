@@ -1,4 +1,3 @@
-using Microsoft.Win32;
 using StashLaunch.ShellExtension;
 using System.IO;
 using Windows.Management.Deployment;
@@ -56,20 +55,24 @@ public class ContextMenuPackage
     /// 右クリックメニューの項目を隠すことにしているかを返す。
     /// </summary>
     /// <returns>隠すなら <see langword="true"/>。</returns>
-    public virtual bool IsHidden()
-    {
-        using var key = Registry.CurrentUser.OpenSubKey(RegisterProtocol.SettingsKeyPath);
-        return key?.GetValue(RegisterProtocol.HiddenValueName) is int value && value != 0;
-    }
+    public virtual bool IsHidden() => File.Exists(RegisterProtocol.GetHiddenMarkerPath());
 
     /// <summary>
-    /// 右クリックメニューの項目を隠すかどうかを決める。DLL がメニューを出すたびに読むので、すぐに反映される。
+    /// 右クリックメニューの項目を隠すかどうかを決める。隠すときは空の印のファイルを作り、出すときは消す。
+    /// DLL がメニューを出すたびにファイルがあるかを見るので、すぐに反映される。
     /// </summary>
     /// <param name="hidden">隠すなら <see langword="true"/>。</param>
     public virtual void SetHidden(bool hidden)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(RegisterProtocol.SettingsKeyPath);
-        key.SetValue(RegisterProtocol.HiddenValueName, hidden ? 1 : 0, RegistryValueKind.DWord);
+        var marker = RegisterProtocol.GetHiddenMarkerPath();
+        if (!hidden)
+        {
+            File.Delete(marker);
+            return;
+        }
+
+        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+        File.WriteAllBytes(marker, []);
     }
 
     /// <summary>
