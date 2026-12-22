@@ -68,6 +68,9 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>窓を隠した回数。起動を受け付けた後に窓を隠していたら、その結果を窓に反映しないために使う。</summary>
     private int _shownGeneration;
 
+    /// <summary>読み込みに失敗したときの案内。</summary>
+    private const string LoadFailedMessage = "Stash の内容を読み込めませんでした。ログを確かめてください。";
+
     /// <summary>最後の読み込みに失敗したかどうか。失敗していたら、次に窓を隠すときに読み直す。</summary>
     private bool _loadFailed;
 
@@ -234,15 +237,15 @@ public sealed class StashBoardViewModel : IDisposable
             // 古いマスを残すと、外したはずの項目を起動できてしまうので、空にする
             _loadFailed = true;
             Rebuild([]);
-            Message.Value = "Stash の内容を読み込めませんでした。ログを確かめてください。";
+            Message.Value = LoadFailedMessage;
             return;
         }
 
         if (generation != _generation)
             return;
 
-        // 前の読み込みの失敗の案内が残っていれば消す
-        if (_loadFailed)
+        // 前の読み込みの失敗の案内が残っていれば消す。登録の失敗などのほかの案内は残す
+        if (_loadFailed && Message.Value == LoadFailedMessage)
             Message.Value = string.Empty;
         _loadFailed = false;
 
@@ -566,7 +569,16 @@ public sealed class StashBoardViewModel : IDisposable
             {
                 var result = await change(ct);
                 if (isChanged(result))
-                    await LoadAsync(ct);
+                {
+                    try
+                    {
+                        await LoadAsync(ct);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        // 変更は保存済みなので、終了の途中で読み直せなくても、失敗にはしない
+                    }
+                }
                 completion.TrySetResult(result);
             }
             catch (Exception ex)
