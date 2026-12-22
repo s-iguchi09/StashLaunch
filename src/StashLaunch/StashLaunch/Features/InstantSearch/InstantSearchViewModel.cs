@@ -298,6 +298,10 @@ public sealed class InstantSearchViewModel : IDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError("Stash を変えられませんでした。{Type} 0x{HResult:X8}", ex.GetType().Name, ex.HResult);
+
+            // 待つ間に窓を隠して出し直していたら、今の窓の案内を変えない
+            if (generation != _shownGeneration)
+                return;
             Message.Value = "Stash を変えられませんでした。ログを確かめてください。";
         }
         finally

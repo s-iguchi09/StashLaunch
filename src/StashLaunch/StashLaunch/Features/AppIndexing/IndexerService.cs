@@ -24,7 +24,7 @@ public sealed class IndexerService : IDisposable
     /// <summary>指定のフォルダの名前。</summary>
     public const string FoldersSource = "3-folders";
 
-    /// <summary>まだ無いフォルダができたかを確かめる間隔。</summary>
+    /// <summary>見張れていないフォルダ(まだ無い、消された)ができたかを確かめる間隔。</summary>
     private static readonly TimeSpan MissingFolderCheckInterval = TimeSpan.FromMinutes(1);
 
     /// <summary>変更を見つけてから読み直すまで待つ長さ。</summary>
@@ -42,8 +42,8 @@ public sealed class IndexerService : IDisposable
     /// <summary>止める通知。</summary>
     private readonly CancellationTokenSource _stopping = new();
 
-    /// <summary>ファイルの変更の見張り。</summary>
-    private readonly List<FileSystemWatcher> _watchers = [];
+    /// <summary>見張るフォルダの一覧。</summary>
+    private readonly List<WatchedFolder> _watchedFolders = [];
 
     /// <summary>読み直しを待っている元ごとの、待ちの取り消し。</summary>
     private readonly Dictionary<string, CancellationTokenSource> _pendingRescans = [];
@@ -65,10 +65,7 @@ public sealed class IndexerService : IDisposable
     /// <summary>指定のフォルダ。</summary>
     private IReadOnlyList<string> _folders = [];
 
-    /// <summary>見張りたいが、まだ無いフォルダ。できたら見張りを始めて読み直す。</summary>
-    private readonly List<(string Folder, bool Recursive, string Source)> _missingFolders = [];
-
-    /// <summary>まだ無いフォルダを確かめるタイマー。</summary>
+    /// <summary>見張れていないフォルダを確かめるタイマー。</summary>
     private ITimer? _missingFolderTimer;
 
     /// <summary>
@@ -119,12 +116,13 @@ public sealed class IndexerService : IDisposable
     /// </summary>
     private void WatchAll()
     {
-        Watch(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), true, AppsSource);
-        Watch(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), true, AppsSource);
+        AddWatchedFolder(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), true, AppsSource);
+        AddWatchedFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), true, AppsSource);
         foreach (var desktop in DesktopFolders())
-            Watch(desktop, false, DesktopSource);
+            AddWatchedFolder(desktop, false, DesktopSource);
         foreach (var folder in _folders)
-            Watch(folder, true, FoldersSource);
+            AddWatchedFolder(folder, true, FoldersSource);
+        EnsureWatchers(rescan: false);
 
         try
         {
@@ -141,33 +139,85 @@ public sealed class IndexerService : IDisposable
 
         lock (_lock)
         {
-            if (_missingFolders.Count > 0 && !_stopping.IsCancellationRequested)
-                _missingFolderTimer = TimeProvider.System.CreateTimer(_ => CheckMissingFolders(), null, MissingFolderCheckInterval, MissingFolderCheckInterval);
+            // まだ無いフォルダや、見張りの途中で消されたフォルダを、あとから見張れるように確かめ続ける
+            if (!_stopping.IsCancellationRequested)
+                _missingFolderTimer = TimeProvider.System.CreateTimer(_ => EnsureWatchers(rescan: true), null, MissingFolderCheckInterval, MissingFolderCheckInterval);
         }
     }
 
     /// <summary>
-    /// まだ無かったフォルダができていれば、見張りを始めて読み直す。
+    /// 見張るフォルダを一覧に足す。見張りは <see cref="EnsureWatchers"/> で始める。
     /// </summary>
-    private void CheckMissingFolders()
+    /// <param name="folder">見張るフォルダ。</param>
+    /// <param name="recursive">下の階層も見張るかどうか。</param>
+    /// <param name="source">変わったときに読み直す、索引の元の名前。</param>
+    private void AddWatchedFolder(string folder, bool recursive, string source)
     {
-        List<(string Folder, bool Recursive, string Source)> appeared;
+        if (string.IsNullOrEmpty(folder))
+            return;
+        lock (_lock)
+            _watchedFolders.Add(new(folder, recursive, source));
+    }
+
+    /// <summary>
+    /// 見張れていないフォルダのうち、あるものの見張りを始める。
+    /// </summary>
+    /// <remarks>
+    /// ネットワークのフォルダは、あるかを確かめるだけでも遅いことがある。ロックの外で確かめ、ほかの処理を待たせない。
+    /// </remarks>
+    /// <param name="rescan">見張りを始めたら、その元を読み直すかどうか。初めの 1 回は、このあと全部を読むので読み直さない。</param>
+    private void EnsureWatchers(bool rescan)
+    {
+        List<WatchedFolder> unwatched;
         lock (_lock)
         {
             if (_stopping.IsCancellationRequested)
                 return;
-            appeared = _missingFolders.Where(missing => Directory.Exists(missing.Folder)).ToList();
-            foreach (var folder in appeared)
-                _missingFolders.Remove(folder);
-            if (_missingFolders.Count == 0)
-                _missingFolderTimer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            unwatched = _watchedFolders.Where(folder => folder.Watcher is null).ToList();
         }
 
-        foreach (var (folder, recursive, source) in appeared)
+        foreach (var folder in unwatched)
         {
-            Watch(folder, recursive, source);
-            ScheduleRescan(source);
+            if (!Directory.Exists(folder.Folder) || CreateWatcher(folder) is not { } watcher)
+                continue;
+
+            lock (_lock)
+            {
+                // 止めた後に準備ができたら、すぐに捨てる
+                if (_stopping.IsCancellationRequested)
+                {
+                    watcher.Dispose();
+                    return;
+                }
+
+                folder.Watcher = watcher;
+            }
+
+            if (rescan)
+                ScheduleRescan(folder.Source);
         }
+    }
+
+    /// <summary>
+    /// 見張りが止まったときに、フォルダが消されていれば見張りを捨てる。作り直されたら <see cref="EnsureWatchers"/> が見張り直す。
+    /// </summary>
+    /// <param name="folder">見張るフォルダ。</param>
+    /// <param name="watcher">止まった見張り。</param>
+    private void OnWatcherError(WatchedFolder folder, FileSystemWatcher watcher)
+    {
+        // 変更が多すぎて取りこぼしたときも、フォルダが消されたときも、まとめて読み直す
+        ScheduleRescan(folder.Source);
+        if (Directory.Exists(folder.Folder))
+            return;
+
+        lock (_lock)
+        {
+            if (!ReferenceEquals(folder.Watcher, watcher))
+                return;
+            folder.Watcher = null;
+        }
+
+        watcher.Dispose();
     }
 
     /// <summary>
@@ -247,53 +297,36 @@ public sealed class IndexerService : IDisposable
         }.Where(path => path.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// フォルダの変更を見張る。
+    /// フォルダの変更の見張りを作る。
     /// </summary>
     /// <param name="folder">見張るフォルダ。</param>
-    /// <param name="recursive">下の階層も見張るかどうか。</param>
-    /// <param name="source">変わったときに読み直す、索引の元の名前。</param>
-    private void Watch(string folder, bool recursive, string source)
+    /// <returns>見張り。作れなければ <see langword="null"/>。</returns>
+    private FileSystemWatcher? CreateWatcher(WatchedFolder folder)
     {
-        if (string.IsNullOrEmpty(folder))
-            return;
-
-        if (!Directory.Exists(folder))
-        {
-            // あとから作られることがあるので、できたら見張りを始める
-            lock (_lock)
-                _missingFolders.Add((folder, recursive, source));
-            return;
-        }
-
+        FileSystemWatcher? watcher = null;
         try
         {
-            var watcher = new FileSystemWatcher(folder)
+            watcher = new FileSystemWatcher(folder.Folder)
             {
-                IncludeSubdirectories = recursive,
+                IncludeSubdirectories = folder.Recursive,
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Attributes,
             };
+            var source = folder.Source;
             FileSystemEventHandler changed = (_, _) => ScheduleRescan(source);
             watcher.Created += changed;
             watcher.Deleted += changed;
             watcher.Changed += changed; // 隠し属性を付けたり外したりしたとき
             watcher.Renamed += (_, _) => ScheduleRescan(source);
-            watcher.Error += (_, _) => ScheduleRescan(source); // 変更が多すぎて取りこぼしたときは、まとめて読み直す
+            var created = watcher;
+            watcher.Error += (_, _) => OnWatcherError(folder, created);
             watcher.EnableRaisingEvents = true;
-            lock (_lock)
-            {
-                // 止めた後に準備ができたら、すぐに捨てる
-                if (_stopping.IsCancellationRequested)
-                {
-                    watcher.Dispose();
-                    return;
-                }
-
-                _watchers.Add(watcher);
-            }
+            return watcher;
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
         {
-            _logger.LogWarning("フォルダの変更を見張れません。{Source} {Type}", source, ex.GetType().Name);
+            watcher?.Dispose();
+            _logger.LogWarning("フォルダの変更を見張れません。{Source} {Type}", folder.Source, ex.GetType().Name);
+            return null;
         }
     }
 
@@ -353,13 +386,35 @@ public sealed class IndexerService : IDisposable
         lock (_lock)
         {
             _stopping.Cancel();
-            watchers = [.. _watchers];
-            _watchers.Clear();
+            watchers = _watchedFolders.Select(folder => folder.Watcher).OfType<FileSystemWatcher>().ToList();
+            foreach (var folder in _watchedFolders)
+                folder.Watcher = null;
             _missingFolderTimer?.Dispose();
         }
 
         foreach (var watcher in watchers)
             watcher.Dispose();
         _sta.Dispose();
+    }
+
+    /// <summary>
+    /// 見張るフォルダ 1 つ。
+    /// </summary>
+    /// <param name="folder">フォルダ。</param>
+    /// <param name="recursive">下の階層も見張るかどうか。</param>
+    /// <param name="source">変わったときに読み直す、索引の元の名前。</param>
+    private sealed class WatchedFolder(string folder, bool recursive, string source)
+    {
+        /// <summary>フォルダ。</summary>
+        public string Folder { get; } = folder;
+
+        /// <summary>下の階層も見張るかどうか。</summary>
+        public bool Recursive { get; } = recursive;
+
+        /// <summary>変わったときに読み直す、索引の元の名前。</summary>
+        public string Source { get; } = source;
+
+        /// <summary>見張り。見張れていなければ <see langword="null"/>。ロックの中で読み書きする。</summary>
+        public FileSystemWatcher? Watcher { get; set; }
     }
 }
