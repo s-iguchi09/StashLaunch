@@ -33,6 +33,7 @@ public sealed class GetSearchContextQueryHandler(AppIndex index, StashDatabase d
     private SearchContext Build(CancellationToken cancellationToken)
     {
         var stashed = new List<StashItem>();
+        var isComplete = true;
         // URL は大文字と小文字を区別し、ファイルとアプリは区別せずに合算する(StashTarget.IsSame と同じ扱い)
         var exactCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         var foldedCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -54,6 +55,7 @@ public sealed class GetSearchContextQueryHandler(AppIndex index, StashDatabase d
         catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             // データベースを開けなくても、アプリやファイルは検索できるようにする
+            isComplete = false;
         }
 
         var candidates = new List<SearchCandidate>();
@@ -82,7 +84,7 @@ public sealed class GetSearchContextQueryHandler(AppIndex index, StashDatabase d
                 candidates.Add(new(entry, SearchScorer.Normalize(entry.Name), false, CountOf(entry.Kind, entry.Target)));
         }
 
-        return new(candidates);
+        return new(candidates, isComplete);
     }
 
     /// <summary>

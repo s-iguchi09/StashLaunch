@@ -15,7 +15,8 @@ public sealed record SearchCandidate(IndexEntry Entry, string NormalizedName, bo
 /// 検索の候補の一覧。窓を出して最初に文字を打ったときに作り、窓を隠すまで使う。
 /// </summary>
 /// <param name="Candidates">候補の一覧。</param>
-public sealed record SearchContext(IReadOnlyList<SearchCandidate> Candidates);
+/// <param name="IsComplete">データベースも読めたかどうか。読めなかった候補は、その検索にだけ使い、残さない。</param>
+public sealed record SearchContext(IReadOnlyList<SearchCandidate> Candidates, bool IsComplete = true);
 
 /// <summary>
 /// 検索の結果 1 件。

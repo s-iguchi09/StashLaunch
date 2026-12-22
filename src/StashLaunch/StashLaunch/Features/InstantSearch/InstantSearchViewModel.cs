@@ -38,6 +38,12 @@ public sealed class InstantSearchViewModel : IDisposable
     /// <summary>候補を捨てた回数。取得の途中で捨てられた候補を、残したり表示したりしないために使う。</summary>
     private int _contextVersion;
 
+    /// <summary>最後に受け取った検索欄の文字列。</summary>
+    private string _latestText = string.Empty;
+
+    /// <summary>今の一覧を作ったときの検索欄の文字列。打った直後で一覧が古いうちは、選んでいる行を操作させない。</summary>
+    private string _resultsText = string.Empty;
+
     /// <summary>一覧を作り直した回数。古いアイコンの取得の結果を捨てるために使う。</summary>
     private int _generation;
 
@@ -120,9 +126,9 @@ public sealed class InstantSearchViewModel : IDisposable
     /// <summary>選んでいる行を Stash に登録する(登録していれば外す)コマンド。</summary>
     public ReactiveCommand<Unit> ToggleStashSelectedCommand { get; }
 
-    /// <summary>選んでいる行。選んでいなければ <see langword="null"/>。</summary>
+    /// <summary>選んでいる行。選んでいないときと、打った直後で一覧がまだ古いときは <see langword="null"/>。</summary>
     private SearchResultViewModel? SelectedResult =>
-        SelectedIndex.Value >= 0 && SelectedIndex.Value < Results.Count ? Results[SelectedIndex.Value] : null;
+        _resultsText == _latestText && SelectedIndex.Value >= 0 && SelectedIndex.Value < Results.Count ? Results[SelectedIndex.Value] : null;
 
     /// <summary>
     /// 窓を隠すときに、一覧と候補を捨てる。次に打ったときに、新しい索引と起動の回数で候補を作り直す。
@@ -132,7 +138,7 @@ public sealed class InstantSearchViewModel : IDisposable
         _shownGeneration++;
         InvalidateContext();
         Message.Value = string.Empty;
-        Rebuild([]);
+        Rebuild([], _latestText);
     }
 
     /// <summary>
@@ -153,11 +159,12 @@ public sealed class InstantSearchViewModel : IDisposable
     private async ValueTask UpdateAsync(string text, CancellationToken cancellationToken)
     {
         Message.Value = string.Empty;
+        _latestText = text;
         if (text.Length == 0)
         {
             // 一覧を空にしている間に、グリッドで Stash や起動の回数が変わることがあるので、候補を捨てる
             InvalidateContext();
-            Rebuild([]);
+            Rebuild([], text);
             return;
         }
 
@@ -175,7 +182,10 @@ public sealed class InstantSearchViewModel : IDisposable
                     cancellationToken.ThrowIfCancellationRequested();
                     if (version != _contextVersion)
                         continue; // 取得の途中で Stash が変わった。今の内容で取り直す
-                    _context = context;
+
+                    // データベースを読めなかった候補は、この検索にだけ使い、次の入力で取り直す
+                    if (context.IsComplete)
+                        _context = context;
                 }
 
                 results = await _mediator.QueryAsync(new SearchItemsQuery(context, text, MaxResults), cancellationToken);
@@ -184,7 +194,7 @@ public sealed class InstantSearchViewModel : IDisposable
                     break;
             }
 
-            Rebuild(results);
+            Rebuild(results, text);
             if (results.Count == 0)
                 Message.Value = "見つかりませんでした。";
         }
@@ -199,6 +209,9 @@ public sealed class InstantSearchViewModel : IDisposable
             // 入力が変わって取り消された古い検索の失敗は、今の案内に出さない
             if (cancellationToken.IsCancellationRequested)
                 return;
+
+            // 前の入力の一覧を残すと、Enter で別の対象を開いてしまう
+            Rebuild([], text);
             Message.Value = "検索できませんでした。ログを確かめてください。";
         }
     }
@@ -207,8 +220,10 @@ public sealed class InstantSearchViewModel : IDisposable
     /// 一覧を作り直し、最上位を選ぶ。アイコンは待たずにあとから反映する。
     /// </summary>
     /// <param name="results">検索の結果。</param>
-    private void Rebuild(IReadOnlyList<SearchResult> results)
+    /// <param name="text">一覧を作った検索欄の文字列。</param>
+    private void Rebuild(IReadOnlyList<SearchResult> results, string text)
     {
+        _resultsText = text;
         var generation = ++_generation;
         foreach (var old in Results)
             old.Dispose();

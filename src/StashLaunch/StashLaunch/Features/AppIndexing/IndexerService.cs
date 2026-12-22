@@ -54,6 +54,9 @@ public sealed class IndexerService : IDisposable
     /// <summary>読み直しを待っている元ごとの、最初に変更を見つけた時刻(Environment.TickCount64)。</summary>
     private readonly Dictionary<string, long> _pendingSince = [];
 
+    /// <summary>読み直しを待ち終え、前の読み込みが終わるのを待っている元。同じ元の読み直しを重ねて積まないために使う。</summary>
+    private readonly HashSet<string> _queuedScans = [];
+
     /// <summary>読み直しの予定を書き換えるときのロック。</summary>
     private readonly Lock _lock = new();
 
@@ -250,6 +253,10 @@ public sealed class IndexerService : IDisposable
             return;
         }
 
+        // 読み始めるので、この後に見つけた変更は次の読み直しにする
+        lock (_lock)
+            _queuedScans.Remove(source);
+
         try
         {
             var watch = Stopwatch.StartNew();
@@ -405,13 +412,16 @@ public sealed class IndexerService : IDisposable
 
         lock (_lock)
         {
-            // 待ち終えたので、次の変更は新しい待ちにする
-            if (_pendingRescans.TryGetValue(source, out var pending) && pending.Token == cancellationToken)
-            {
-                _pendingRescans.Remove(source);
-                _pendingSince.Remove(source);
-                pending.Dispose();
-            }
+            // 待ち終えたので、次の変更は新しい待ちにする。置き換えられていれば、新しい待ちに読み直しを任せる
+            if (!_pendingRescans.TryGetValue(source, out var pending) || pending.Token != cancellationToken)
+                return;
+            _pendingRescans.Remove(source);
+            _pendingSince.Remove(source);
+            pending.Dispose();
+
+            // 同じ元の読み直しがまだ始まらずに待っていれば、それが今の内容を読むので重ねない
+            if (!_queuedScans.Add(source))
+                return;
         }
 
         await ScanAsync(source);
