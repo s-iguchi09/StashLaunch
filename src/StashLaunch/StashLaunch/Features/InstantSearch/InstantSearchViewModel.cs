@@ -155,6 +155,8 @@ public sealed class InstantSearchViewModel : IDisposable
         Message.Value = string.Empty;
         if (text.Length == 0)
         {
+            // 一覧を空にしている間に、グリッドで Stash や起動の回数が変わることがあるので、候補を捨てる
+            InvalidateContext();
             Rebuild([]);
             return;
         }

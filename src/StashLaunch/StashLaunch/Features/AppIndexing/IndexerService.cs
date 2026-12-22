@@ -350,6 +350,7 @@ public sealed class IndexerService : IDisposable
     private void ScheduleRescan(string source)
     {
         CancellationToken token;
+        var wait = RescanDelay;
         lock (_lock)
         {
             if (_stopping.IsCancellationRequested)
@@ -359,8 +360,12 @@ public sealed class IndexerService : IDisposable
             if (_pendingRescans.TryGetValue(source, out var previous))
             {
                 // 変更が止まらないフォルダがあっても、同じ元のほかの変更をいつまでも待たせない
-                if (now - _pendingSince[source] >= MaxRescanWaitMilliseconds)
+                var remaining = MaxRescanWaitMilliseconds - (now - _pendingSince[source]);
+                if (remaining <= 0)
                     return;
+
+                // 待ち直しても、最初の変更から上限の長さを超えないようにする
+                wait = TimeSpan.FromMilliseconds(Math.Min(RescanDelay.TotalMilliseconds, remaining));
 
                 _pendingRescans.Remove(source);
                 previous.Cancel();
@@ -377,20 +382,21 @@ public sealed class IndexerService : IDisposable
             token = delay.Token;
         }
 
-        _ = RescanLaterAsync(source, token);
+        _ = RescanLaterAsync(source, wait, token);
     }
 
     /// <summary>
     /// 待ってから読み直す。
     /// </summary>
     /// <param name="source">索引の元の名前。</param>
+    /// <param name="wait">待つ長さ。</param>
     /// <param name="cancellationToken">待ちの取り消し。</param>
     /// <returns>読み直し終えたら完了するタスク。</returns>
-    private async Task RescanLaterAsync(string source, CancellationToken cancellationToken)
+    private async Task RescanLaterAsync(string source, TimeSpan wait, CancellationToken cancellationToken)
     {
         try
         {
-            await Task.Delay(RescanDelay, cancellationToken);
+            await Task.Delay(wait, cancellationToken);
         }
         catch (OperationCanceledException)
         {
