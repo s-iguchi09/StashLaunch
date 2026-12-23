@@ -426,6 +426,32 @@ public class StashBoardTabTests
         expansion.Entries.Should().ContainSingle();
     }
 
+    /// <summary>マウスを乗せて別のマスを展開しても、キーは選んでいるマスに向けたままにする。そのマスを選ぶと、展開した一覧がキーを受け取る。</summary>
+    [Fact]
+    public async Task Hover_選んでいないマスの展開はキーを取らない()
+    {
+        using var context = new StashTestContext();
+        var first = context.CreateFolder("First");
+        var second = context.CreateFolder("Second");
+        File.WriteAllText(Path.Combine(second, "a.txt"), string.Empty);
+        using var board = await CreateLoadedBoardAsync(context);
+        Execute(board.DropCommand, new StashDrop(0, [first], null));
+        Execute(board.DropCommand, new StashDrop(1, [second], null));
+        await WaitUntilAsync(() => TargetsOf(board).Count == 2);
+        board.SelectedIndex.Value = 0;
+
+        Execute(board.HoverCommand, board.Tiles[1]);
+        var expansion = board.Tiles[1].Expansion.Value!;
+        await WaitUntilAsync(() => expansion.Entries.Count == 1);
+
+        ((ICommand)board.ExpansionLaunchCommand).CanExecute(Unit.Default).Should().BeFalse();
+        ((ICommand)board.LaunchSelectedCommand).CanExecute(Unit.Default).Should().BeTrue();
+
+        Execute(board.MoveSelectionCommand, 1);
+        ((ICommand)board.ExpansionLaunchCommand).CanExecute(Unit.Default).Should().BeTrue();
+        ((ICommand)board.LaunchSelectedCommand).CanExecute(Unit.Default).Should().BeFalse();
+    }
+
     /// <summary>展開した一覧のファイルを開くと、起動して閉じる。</summary>
     [Fact]
     public async Task Expand_ファイルを開くと閉じる()

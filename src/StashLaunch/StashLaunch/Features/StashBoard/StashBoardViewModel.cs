@@ -62,7 +62,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>待ち行列に、終わっていない操作が無いかどうか。</summary>
     private readonly ReactiveProperty<bool> _isIdle = new(true);
 
-    /// <summary>フォルダの中身を展開しているかどうか。</summary>
+    /// <summary>展開した一覧でキーを受け取るかどうか。<see cref="UpdateExpansionKeys"/> で決める。</summary>
     private readonly ReactiveProperty<bool> _isExpanded = new(false);
 
     /// <summary>起動できたことの通知。</summary>
@@ -325,6 +325,7 @@ public sealed class StashBoardViewModel : IDisposable
         {
             foreach (var tile in Tiles)
                 tile.IsSelected.Value = tile.Index == index;
+            UpdateExpansionKeys();
         }).AddTo(ref _disposables);
         DropIndex.Subscribe(index =>
         {
@@ -1444,7 +1445,15 @@ public sealed class StashBoardViewModel : IDisposable
         tile.Expansion.Value = expansion;
         tile.IsExpanded.Value = true;
         _expandedTile = tile;
+        UpdateExpansionKeys();
     }
+
+    /// <summary>
+    /// 展開した一覧でキーを受け取るかを決める。選んでいるマスを展開しているか、どのマスも選んでいないときだけ受け取る。
+    /// マウスを乗せて別のマスを展開しても、キー(Enter など)は選んでいるマスに向けたままにするため。
+    /// </summary>
+    private void UpdateExpansionKeys() =>
+        _isExpanded.Value = _expandedTile is { } tile && (SelectedIndex.Value < 0 || tile.Index == SelectedIndex.Value);
 
     /// <summary>
     /// フォルダの中身を展開する。
@@ -1460,7 +1469,7 @@ public sealed class StashBoardViewModel : IDisposable
         tile.Expansion.Value = expansion;
         tile.IsExpanded.Value = true;
         _expandedTile = tile;
-        _isExpanded.Value = true;
+        UpdateExpansionKeys();
         _ = expansion.OpenAsync(item.Target);
     }
 
