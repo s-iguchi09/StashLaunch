@@ -46,11 +46,14 @@ public sealed class StashDatabase
         CREATE INDEX launch_log_target ON launch_log(target);
         INSERT INTO tabs (id, name, position) VALUES (1, 'Stash', 0);
         """,
-        // 版 2: 「よく使う」「履歴」タブで、登録していない対象も種類と名前で出せるよう、起動ログに記録する。古い記録は空のまま
+        // 版 2: 「よく使う」「履歴」タブで、登録していない対象も種類と名前で出せるよう、起動ログに記録する。古い記録は空のまま。
+        // タブの ID は、消したタブの ID を使い回さないよう、振った最大の ID を覚えておく(元に戻すときに別のタブへ戻さないため)
         """
         ALTER TABLE launch_log ADD COLUMN kind INTEGER;
         ALTER TABLE launch_log ADD COLUMN display_name TEXT;
         CREATE INDEX launch_log_launched_at ON launch_log(launched_at);
+        CREATE TABLE tab_id_sequence (last INTEGER NOT NULL);
+        INSERT INTO tab_id_sequence (last) SELECT COALESCE(MAX(id), 0) FROM tabs;
         """,
     ];
 

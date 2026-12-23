@@ -65,6 +65,8 @@ public class StashDatabaseTests
         {
             // 版 2 で足したものを外し、版 1 のファイルを作る
             Execute(connection, "DROP INDEX launch_log_launched_at;");
+            Execute(connection, "DROP TABLE tab_id_sequence;");
+            Execute(connection, "INSERT INTO tabs (id, name, position) VALUES (5, 'b', 1);");
             Execute(connection, "ALTER TABLE launch_log DROP COLUMN kind;");
             Execute(connection, "ALTER TABLE launch_log DROP COLUMN display_name;");
             Execute(connection, "INSERT INTO launch_log (target, launched_at, succeeded) VALUES ('a', '2026-01-01T00:00:00.0000000+00:00', 1);");
@@ -77,6 +79,7 @@ public class StashDatabaseTests
         using var reopened = restarted.Open();
         Scalar(reopened, "PRAGMA user_version;").Should().Be((long)StashDatabase.SchemaVersion);
         Scalar(reopened, "SELECT target FROM launch_log WHERE kind IS NULL AND display_name IS NULL;").Should().Be("a");
+        Scalar(reopened, "SELECT last FROM tab_id_sequence;").Should().Be(5L, "振った最大のタブの ID から数え始める");
     }
 
     /// <summary>このアプリより新しい版のファイルは、壊さないよう開かない。</summary>

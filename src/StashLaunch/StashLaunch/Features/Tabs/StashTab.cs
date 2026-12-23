@@ -39,6 +39,9 @@ internal static class TabRows
     /// <summary>
     /// タブを足す。並び順はあとで <see cref="WriteOrder"/> で整える。
     /// </summary>
+    /// <remarks>
+    /// ID は、これまでに振った最大の ID の次にする。消したタブの ID を使い回すと、そのタブを戻す操作が新しいタブに及ぶため。
+    /// </remarks>
     /// <param name="connection">接続。</param>
     /// <param name="transaction">トランザクション。</param>
     /// <param name="name">名前。</param>
@@ -48,7 +51,11 @@ internal static class TabRows
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "INSERT INTO tabs (name, position) VALUES ($name, $position) RETURNING id;";
+        command.CommandText =
+            """
+            UPDATE tab_id_sequence SET last = MAX(last, (SELECT COALESCE(MAX(id), 0) FROM tabs)) + 1;
+            INSERT INTO tabs (id, name, position) VALUES ((SELECT last FROM tab_id_sequence), $name, $position) RETURNING id;
+            """;
         command.Parameters.AddWithValue("$name", name);
         command.Parameters.AddWithValue("$position", position);
         return (long)command.ExecuteScalar()!;
@@ -76,13 +83,17 @@ internal static class TabRows
     }
 
     /// <summary>
-    /// 名前の前後の空白を除き、長すぎれば切り詰める。
+    /// 名前の前後の空白を除き、長すぎれば切り詰める。絵文字などの 2 つで 1 文字の途中では切らない。
     /// </summary>
     /// <param name="name">名前。</param>
     /// <returns>整えた名前。空白だけなら空。</returns>
     public static string Normalize(string name)
     {
         var trimmed = name.Trim();
-        return trimmed.Length <= MaxNameLength ? trimmed : trimmed[..MaxNameLength];
+        if (trimmed.Length <= MaxNameLength)
+            return trimmed;
+
+        var length = char.IsHighSurrogate(trimmed[MaxNameLength - 1]) ? MaxNameLength - 1 : MaxNameLength;
+        return trimmed[..length];
     }
 }

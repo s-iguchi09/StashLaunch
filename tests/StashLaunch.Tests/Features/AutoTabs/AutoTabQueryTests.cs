@@ -71,6 +71,22 @@ public class AutoTabQueryTests
             (StashItemKind.Url, "example.com"));
     }
 
+    /// <summary>記録した順と起動した日時の順が違っても、起動した日時の順で数える。</summary>
+    [Fact]
+    public async Task 記録の順ではなく起動した日時の順で読む()
+    {
+        using var context = new StashTestContext();
+        var now = DateTimeOffset.UtcNow;
+        Log(context, @"C:\Work\new.txt", now.AddMinutes(-1), StashItemKind.File, "new.txt");
+        Log(context, @"C:\Work\old.txt", now.AddMinutes(-2), StashItemKind.File, "old.txt");
+
+        var recent = await context.Mediator.QueryAsync(new GetRecentItemsQuery(10));
+        var frequent = await context.Mediator.QueryAsync(new GetFrequentItemsQuery(2));
+
+        recent.Select(item => item.Name).Should().Equal("new.txt", "old.txt");
+        frequent.Select(item => item.Name).Should().Equal("new.txt", "old.txt");
+    }
+
     /// <summary>登録した項目と索引を合わせ、種類ごとに名前の順で並べる。同じ対象は 1 つにする。</summary>
     [Fact]
     public async Task Category_種類ごとに名前の順で並べる()

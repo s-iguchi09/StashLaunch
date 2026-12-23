@@ -30,7 +30,7 @@ internal static class LaunchLogRows
     {
         using var command = connection.CreateCommand();
         command.CommandText =
-            "SELECT target, kind, display_name, launched_at FROM launch_log WHERE succeeded = 1 AND launched_at >= $since ORDER BY id;";
+            "SELECT target, kind, display_name, launched_at FROM launch_log WHERE succeeded = 1 AND launched_at >= $since ORDER BY launched_at, id;";
         command.Parameters.AddWithValue("$since", since.ToString("O"));
         using var reader = command.ExecuteReader();
         var rows = new List<LaunchLogRow>();

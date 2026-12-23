@@ -99,6 +99,37 @@ public class TabCommandTests
         (await context.TargetsAsync()).Should().Equal(files[0], files[1], files[2], added);
     }
 
+    /// <summary>名前を切るときは、絵文字などの 2 つで 1 文字の途中では切らない。</summary>
+    [Fact]
+    public void Normalize_文字の途中では切らない()
+    {
+        var exact = new string('a', TabRows.MaxNameLength);
+        var emoji = new string('a', TabRows.MaxNameLength - 1) + "😀";
+
+        TabRows.Normalize(exact + "b").Should().Be(exact);
+        TabRows.Normalize(emoji).Should().Be(new string('a', TabRows.MaxNameLength - 1));
+    }
+
+    /// <summary>最後のタブを消してから足しても、消したタブの ID は使い回さない。消したタブを戻す操作が、新しいタブに及ばない。</summary>
+    [Fact]
+    public async Task AddTab_消したタブの_ID_は使い回さない()
+    {
+        using var context = new StashTestContext();
+        var old = await context.Mediator.SendAsync(new AddTabCommand("a"));
+        await context.Mediator.SendAsync(new StashItemsCommand(old.Id, [context.CreateFile("a.txt")], 0));
+        var removed = await context.Mediator.SendAsync(new ClearTabCommand(old.Id));
+        var deleted = await context.Mediator.SendAsync(new DeleteTabCommand(old.Id));
+
+        var added = await context.Mediator.SendAsync(new AddTabCommand("b"));
+        var restoredItems = await context.Mediator.SendAsync(new RestoreItemsCommand(old.Id, removed));
+        var restoredTab = await context.Mediator.SendAsync(new RestoreTabCommand(deleted!));
+
+        added.Id.Should().BeGreaterThan(old.Id);
+        restoredItems.Should().BeFalse();
+        restoredTab.Should().BeGreaterThan(added.Id);
+        (await TargetsAsync(context, added.Id)).Should().BeEmpty();
+    }
+
     /// <summary>消えたタブへは戻さない。</summary>
     [Fact]
     public async Task RestoreItems_タブが無ければ戻さない()
