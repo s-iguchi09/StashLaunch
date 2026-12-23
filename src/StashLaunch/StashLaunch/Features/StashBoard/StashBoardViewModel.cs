@@ -315,6 +315,9 @@ public sealed class StashBoardViewModel : IDisposable
                 CollapseExpansion();
         }).AddTo(ref _disposables);
 
+        CollapseExpansionCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
+        CollapseExpansionCommand.Subscribe(_ => CollapseExpansion()).AddTo(ref _disposables);
+
         ExpansionLaunchCommand = expansionKeys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
         ExpansionLaunchCommand.Subscribe(_ => _expandedTile?.Expansion.Value?.LaunchSelectedAsync()).AddTo(ref _disposables);
 
@@ -455,6 +458,9 @@ public sealed class StashBoardViewModel : IDisposable
 
     /// <summary>展開した中身の、選んでいる項目を起動するコマンド(<c>Enter</c>)。</summary>
     public ReactiveCommand<Unit> ExpansionLaunchCommand { get; }
+
+    /// <summary>展開した中身を閉じるコマンド。グリッドをスクロールしたときに使う(一覧はマスに付いて動かないため)。</summary>
+    public ReactiveCommand<Unit> CollapseExpansionCommand { get; }
 
     /// <summary>選んでいるマス。選んでいなければ <see langword="null"/>。</summary>
     private StashTileViewModel? SelectedTile =>
@@ -990,14 +996,22 @@ public sealed class StashBoardViewModel : IDisposable
 
         _launchPending = true;
         var shown = _shownGeneration;
+        // 受け付けたときに展開していたマスと中身を覚えておき、順番が来たときと終わったときに、まだ同じかを確かめる
+        var parent = _expandedTile?.Item;
+        var expansion = _expandedTile?.Expansion.Value;
         Enqueue(async ct =>
         {
             try
             {
+                // 先に外したマスから展開した中身なら、起動しない(元のマスからの起動と同じく、外した後は開かない)
+                if (parent is null || !Tiles.Any(tile => tile.Item is { } i && i.Id == parent.Id && i.Target == parent.Target))
+                    return;
+
                 var result = await _mediator.SendAsync(new LaunchItemCommand(item), ct);
                 if (result.Succeeded)
                     RefreshAutoTab();
-                if (shown != _shownGeneration)
+                // 終わるまでに閉じたり別の中身を開いたりしていたら、後から開いた中身や画面に結果を出さない
+                if (shown != _shownGeneration || !ReferenceEquals(expansion, _expandedTile?.Expansion.Value))
                     return;
 
                 if (result.Succeeded)

@@ -27,6 +27,10 @@ public static class TileInteractionBehavior
     public static readonly DependencyProperty HoverCommandProperty = DependencyProperty.RegisterAttached(
         "HoverCommand", typeof(ICommand), typeof(TileInteractionBehavior), new PropertyMetadata(null, OnHoverCommandChanged));
 
+    /// <summary>ScrollViewer 自身がスクロールしたときに実行するコマンド。中の別の ScrollViewer のスクロールでは実行しない。</summary>
+    public static readonly DependencyProperty ScrollCommandProperty = DependencyProperty.RegisterAttached(
+        "ScrollCommand", typeof(ICommand), typeof(TileInteractionBehavior), new PropertyMetadata(null, OnScrollCommandChanged));
+
     /// <summary>マウスを置いてから、置いたとみなすまでの時間。</summary>
     private static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(450);
 
@@ -140,6 +144,9 @@ public static class TileInteractionBehavior
         var timer = new DispatcherTimer(HoverDelay, DispatcherPriority.Input, (_, _) =>
         {
             StopHoverTimer(element);
+            // 入った後にボタンを押して、動かさずに押したままのこともあるので、測り終えたときにも確かめる
+            if (Mouse.LeftButton == MouseButtonState.Pressed || Mouse.RightButton == MouseButtonState.Pressed)
+                return;
             if (element.IsMouseOver && element is FrameworkElement { DataContext: StashTileViewModel tile })
                 Execute(GetHoverCommand(element), tile);
         }, element.Dispatcher);
@@ -301,6 +308,50 @@ public static class TileInteractionBehavior
     /// <returns>項目のあるマス。空きのマスなら <see langword="null"/>。</returns>
     private static StashTileViewModel? GetTile(UIElement element) =>
         element is FrameworkElement { DataContext: StashTileViewModel { IsEmpty: false } tile } ? tile : null;
+
+    /// <summary>
+    /// スクロールしたときのコマンドを取得する。
+    /// </summary>
+    /// <param name="element">対象の ScrollViewer。</param>
+    /// <returns>コマンド。</returns>
+    public static ICommand? GetScrollCommand(DependencyObject element) => (ICommand?)element.GetValue(ScrollCommandProperty);
+
+    /// <summary>
+    /// スクロールしたときのコマンドを設定する。
+    /// </summary>
+    /// <param name="element">対象の ScrollViewer。</param>
+    /// <param name="value">コマンド。</param>
+    public static void SetScrollCommand(DependencyObject element, ICommand? value) => element.SetValue(ScrollCommandProperty, value);
+
+    /// <summary>
+    /// スクロールしたときのコマンドが設定されたら、スクロールを受け取り始める。
+    /// </summary>
+    /// <param name="d">対象の ScrollViewer。</param>
+    /// <param name="e">変更の内容。</param>
+    private static void OnScrollCommandChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not System.Windows.Controls.ScrollViewer viewer)
+            return;
+
+        viewer.ScrollChanged -= OnScrollChanged;
+        if (e.NewValue is not null)
+            viewer.ScrollChanged += OnScrollChanged;
+    }
+
+    /// <summary>
+    /// ScrollViewer 自身が動いたときだけ、コマンドを実行する。展開した一覧の中のスクロールは、ここまで伝わってきても無視する。
+    /// </summary>
+    /// <param name="sender">対象の ScrollViewer。</param>
+    /// <param name="e">スクロールの内容。</param>
+    private static void OnScrollChanged(object sender, System.Windows.Controls.ScrollChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, sender) || (e.VerticalChange == 0 && e.HorizontalChange == 0))
+            return;
+
+        var command = GetScrollCommand((DependencyObject)sender);
+        if (command?.CanExecute(null) == true)
+            command.Execute(null);
+    }
 
     /// <summary>
     /// 実行できるときだけコマンドを実行する。

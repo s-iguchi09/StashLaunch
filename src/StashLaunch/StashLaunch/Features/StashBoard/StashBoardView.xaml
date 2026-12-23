@@ -319,6 +319,7 @@
 
         <ScrollViewer
             Grid.Row="1"
+            board:TileInteractionBehavior.ScrollCommand="{Binding CollapseExpansionCommand}"
             HorizontalScrollBarVisibility="Disabled"
             Focusable="False"
             VerticalScrollBarVisibility="Auto">

@@ -42,36 +42,54 @@ public sealed class ExpandFolderQueryHandler : IQueryHandler<ExpandFolderQuery, 
 
     /// <summary>
     /// フォルダの中身を読む。隠しファイルとシステムのファイルは除く。
+    /// 上限を超えるときも子のフォルダを先に取るよう、フォルダを読んでからファイルを読む。
     /// </summary>
     /// <param name="folder">フォルダの絶対パス。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>中身。</returns>
     private static FolderContents Read(string folder, CancellationToken cancellationToken)
     {
+        // 開いたフォルダ自体に入れないときは、空のフォルダと見分けられるよう例外にする(下の catch でお知らせに変える)
         var options = new EnumerationOptions
         {
             AttributesToSkip = FileAttributes.Hidden | FileAttributes.System,
-            IgnoreInaccessible = true,
+            IgnoreInaccessible = false,
             RecurseSubdirectories = false,
         };
 
-        var entries = new List<FolderEntry>();
+        var folders = new List<FolderEntry>();
+        var files = new List<FolderEntry>();
         var truncated = false;
         try
         {
-            foreach (var info in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", options))
+            var directory = new DirectoryInfo(folder);
+            foreach (var info in directory.EnumerateDirectories("*", options))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (entries.Count >= MaxEntries)
+                if (folders.Count >= MaxEntries)
                 {
                     truncated = true;
                     break;
                 }
 
-                if (info is DirectoryInfo)
-                    entries.Add(new(StashItemKind.Folder, info.FullName, info.Name));
-                else
-                    entries.Add(new(StashItemKind.File, info.FullName, StashTarget.FileDisplayName(info.FullName)));
+                folders.Add(new(StashItemKind.Folder, info.FullName, info.Name));
+            }
+
+            if (!truncated)
+            {
+                foreach (var info in directory.EnumerateFiles("*", options))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (folders.Count + files.Count >= MaxEntries)
+                    {
+                        truncated = true;
+                        break;
+                    }
+
+                    // 名前が「.lnk」だけのファイルなどは拡張子を隠すと空になるので、そのときは元の名前を出す
+                    var name = StashTarget.FileDisplayName(info.FullName);
+                    files.Add(new(StashItemKind.File, info.FullName, name.Length > 0 ? name : info.Name));
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
@@ -80,9 +98,8 @@ public sealed class ExpandFolderQueryHandler : IQueryHandler<ExpandFolderQuery, 
         }
 
         var comparer = StringComparer.Create(System.Globalization.CultureInfo.CurrentCulture, ignoreCase: true);
-        var sorted = entries
-            .OrderBy(entry => entry.Kind == StashItemKind.Folder ? 0 : 1)
-            .ThenBy(entry => entry.Name, comparer)
+        var sorted = folders.OrderBy(entry => entry.Name, comparer)
+            .Concat(files.OrderBy(entry => entry.Name, comparer))
             .ToList();
         return new(sorted, truncated, string.Empty);
     }

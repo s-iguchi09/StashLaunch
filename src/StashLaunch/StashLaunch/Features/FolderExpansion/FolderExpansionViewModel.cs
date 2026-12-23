@@ -45,6 +45,9 @@ public sealed class FolderExpansionViewModel : IDisposable
     /// <summary>読み込みの世代。古い読み込みの結果を捨てるために使う。</summary>
     private int _generation;
 
+    /// <summary>今の読み込みを取り消すためのもの。別のフォルダへ移ったときや閉じたときに取り消す。</summary>
+    private CancellationTokenSource? _loading;
+
     /// <summary>
     /// 要求の送り先を指定して初期化する。
     /// </summary>
@@ -150,6 +153,9 @@ public sealed class FolderExpansionViewModel : IDisposable
     public void Dispose()
     {
         _generation++;
+        _loading?.Cancel();
+        _loading?.Dispose();
+        _loading = null;
         foreach (var entry in Entries)
             entry.IsSelected.Dispose();
         _disposables.Dispose();
@@ -200,7 +206,20 @@ public sealed class FolderExpansionViewModel : IDisposable
         Message.Value = "読み込んでいます…";
         Replace([]);
 
-        var contents = await _mediator.QueryAsync(new ExpandFolderQuery(folder));
+        // 遅いネットワークの場所を読んでいる途中で移ったら、不要になった読み込みを止める
+        _loading?.Cancel();
+        _loading?.Dispose();
+        var loading = _loading = new CancellationTokenSource();
+        FolderContents contents;
+        try
+        {
+            contents = await _mediator.QueryAsync(new ExpandFolderQuery(folder), loading.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
         if (generation != _generation)
             return;
 
