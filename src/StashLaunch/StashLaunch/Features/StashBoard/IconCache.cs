@@ -101,8 +101,9 @@ public sealed class IconCache : IDisposable
             if (File.Exists(file) && TryReadPng(file, out var cached))
                 return cached;
 
+            // アプリ(shell:AppsFolder\ に続く名前)はファイルではないので、有無はシェルに任せる
             var source = browser ?? item.Target;
-            if (!(File.Exists(source) || Directory.Exists(source)))
+            if (item.Kind != StashItemKind.App && !(File.Exists(source) || Directory.Exists(source)))
                 return null;
 
             var image = Extract(source);
