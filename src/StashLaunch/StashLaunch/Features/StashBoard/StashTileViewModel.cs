@@ -16,10 +16,14 @@ public sealed class StashTileViewModel : IDisposable
     /// </summary>
     /// <param name="index">マスの位置(0 から)。</param>
     /// <param name="item">置いている項目。空きのマスなら <see langword="null"/>。</param>
-    public StashTileViewModel(int index, StashItem? item)
+    /// <param name="isPinned">自動のタブで、利用者のタブに登録している項目かどうか(📌 の印を出す)。</param>
+    /// <param name="isDropSlot">利用者のタブの空きのマスかどうか(落とす先として枠を出す)。</param>
+    public StashTileViewModel(int index, StashItem? item, bool isPinned = false, bool isDropSlot = true)
     {
         Index = index;
         Item = item;
+        IsPinned = isPinned;
+        IsDropSlot = item is null && isDropSlot;
         Icon = new BindableReactiveProperty<ImageSource?>().AddTo(ref _disposables);
         IsMissing = new BindableReactiveProperty<bool>().AddTo(ref _disposables);
         IsSelected = new BindableReactiveProperty<bool>().AddTo(ref _disposables);
@@ -38,6 +42,12 @@ public sealed class StashTileViewModel : IDisposable
 
     /// <summary>空きのマスかどうか。</summary>
     public bool IsEmpty => Item is null;
+
+    /// <summary>自動のタブで、利用者のタブに登録している項目かどうか(📌 の印を出す)。</summary>
+    public bool IsPinned { get; }
+
+    /// <summary>利用者のタブの空きのマスかどうか(落とす先として枠を出す)。</summary>
+    public bool IsDropSlot { get; }
 
     /// <summary>表示する名前。</summary>
     public string Name => Item?.DisplayName ?? string.Empty;

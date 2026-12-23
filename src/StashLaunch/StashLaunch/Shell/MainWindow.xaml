@@ -10,7 +10,7 @@
     xmlns:shell="clr-namespace:StashLaunch.Shell"
     Title="StashLaunch"
     Width="560"
-    Height="452"
+    Height="492"
     d:DataContext="{d:DesignInstance Type=shell:MainWindowViewModel}"
     Background="Transparent"
     FocusManager.FocusedElement="{Binding ElementName=SearchBox}"
@@ -35,6 +35,16 @@
         <sys:Int32 x:Key="PlusOne">1</sys:Int32>
         <sys:Int32 x:Key="MinusRow">-6</sys:Int32>
         <sys:Int32 x:Key="PlusRow">6</sys:Int32>
+        <!--  Ctrl + 数字で開くタブの位置(0 から)。  -->
+        <sys:Int32 x:Key="Tab0">0</sys:Int32>
+        <sys:Int32 x:Key="Tab1">1</sys:Int32>
+        <sys:Int32 x:Key="Tab2">2</sys:Int32>
+        <sys:Int32 x:Key="Tab3">3</sys:Int32>
+        <sys:Int32 x:Key="Tab4">4</sys:Int32>
+        <sys:Int32 x:Key="Tab5">5</sys:Int32>
+        <sys:Int32 x:Key="Tab6">6</sys:Int32>
+        <sys:Int32 x:Key="Tab7">7</sys:Int32>
+        <sys:Int32 x:Key="Tab8">8</sys:Int32>
     </Window.Resources>
 
     <Window.InputBindings>
@@ -61,6 +71,29 @@
             FontSize="18"
             Text="{Binding SearchText.Value, UpdateSourceTrigger=PropertyChanged}">
             <shell:GuardedKeyBindings.Bindings>
+                <!--  タブの切り替えと操作  -->
+                <KeyBinding Key="Tab" Command="{Binding Board.CycleTabCommand}" CommandParameter="{StaticResource PlusOne}" Modifiers="Control" />
+                <KeyBinding Key="Tab" Command="{Binding Board.CycleTabCommand}" CommandParameter="{StaticResource MinusOne}" Modifiers="Control+Shift" />
+                <KeyBinding Key="D1" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab0}" Modifiers="Control" />
+                <KeyBinding Key="NumPad1" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab0}" Modifiers="Control" />
+                <KeyBinding Key="D2" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab1}" Modifiers="Control" />
+                <KeyBinding Key="NumPad2" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab1}" Modifiers="Control" />
+                <KeyBinding Key="D3" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab2}" Modifiers="Control" />
+                <KeyBinding Key="NumPad3" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab2}" Modifiers="Control" />
+                <KeyBinding Key="D4" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab3}" Modifiers="Control" />
+                <KeyBinding Key="NumPad4" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab3}" Modifiers="Control" />
+                <KeyBinding Key="D5" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab4}" Modifiers="Control" />
+                <KeyBinding Key="NumPad5" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab4}" Modifiers="Control" />
+                <KeyBinding Key="D6" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab5}" Modifiers="Control" />
+                <KeyBinding Key="NumPad6" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab5}" Modifiers="Control" />
+                <KeyBinding Key="D7" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab6}" Modifiers="Control" />
+                <KeyBinding Key="NumPad7" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab6}" Modifiers="Control" />
+                <KeyBinding Key="D8" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab7}" Modifiers="Control" />
+                <KeyBinding Key="NumPad8" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab7}" Modifiers="Control" />
+                <KeyBinding Key="D9" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab8}" Modifiers="Control" />
+                <KeyBinding Key="NumPad9" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab8}" Modifiers="Control" />
+                <KeyBinding Key="T" Command="{Binding Board.AddTabByKeyCommand}" Modifiers="Control" />
+                <KeyBinding Key="F2" Command="{Binding Board.RenameCurrentTabCommand}" />
                 <KeyBinding Key="Left" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource MinusOne}" />
                 <KeyBinding Key="Right" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource PlusOne}" />
                 <KeyBinding Key="Up" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource MinusRow}" />
