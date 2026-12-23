@@ -57,6 +57,11 @@ public sealed class ShellController(
     private (HotkeyGesture Gesture, string Text)? _activeHotkey;
 
     /// <summary>
+    /// 前のキーへ戻した設定を保存している途中かどうか。保存の知らせで、ホットキーを登録し直さないために使う。
+    /// </summary>
+    private bool _restoringHotkey;
+
+    /// <summary>
     /// 常駐を始める。
     /// </summary>
     public void Start()
@@ -70,7 +75,7 @@ public sealed class ShellController(
 
         // 設定の窓でホットキーを変えたら、登録し直す
         settings.Changed
-            .Where(current => current.ShowHotkey != _registeredHotkey)
+            .Where(current => !_restoringHotkey && current.ShowHotkey != _registeredHotkey)
             .Subscribe(_ => ChangeHotkey())
             .AddTo(ref _disposables);
 
@@ -277,7 +282,9 @@ public sealed class ShellController(
         logger.LogInformation("前のホットキーを登録し直しました。{Hotkey}", fallback.Text);
         try
         {
-            // 戻す間に、利用者がほかのキーを保存していたら、そちらを残す
+            // 戻す間に、利用者がほかのキーを保存していたら、そちらをファイルに残す。
+            // そのキーは今は登録せず、次に起動したときに使う。登録されているのは前のキーのままにする
+            _restoringHotkey = true;
             settings.Update(current => current.ShowHotkey == failed ? current with { ShowHotkey = fallback.Text } : current);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -291,8 +298,17 @@ public sealed class ShellController(
                 $"ほかのアプリが使っているようです。ホットキーは {fallback.Text} のままにしましたが、設定を保存できませんでした。次に起動したときは {failed} の登録を試みます。");
             return;
         }
+        finally
+        {
+            _restoringHotkey = false;
+        }
 
-        tray.ShowWarning($"{failed} を使えません", $"ほかのアプリが使っているようです。ホットキーは {fallback.Text} のままにしました。");
+        var saved = settings.Current.ShowHotkey;
+        tray.ShowWarning(
+            $"{failed} を使えません",
+            saved == fallback.Text
+                ? $"ほかのアプリが使っているようです。ホットキーは {fallback.Text} のままにしました。"
+                : $"ほかのアプリが使っているようです。ホットキーは {fallback.Text} のままにしました。設定ファイルの {saved} は、次に起動したときに使います。");
     }
 
     /// <summary>
