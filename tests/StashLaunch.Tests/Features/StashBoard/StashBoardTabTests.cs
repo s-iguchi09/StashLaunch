@@ -319,6 +319,26 @@ public class StashBoardTabTests
         board.Tiles[12].Item!.DisplayName.Should().Be("a.txt");
     }
 
+    /// <summary>自動のタブを読み直して選んでいた位置に別の項目が入っても、選んでいた項目を選び続ける。</summary>
+    [Fact]
+    public async Task RefreshAutoTab_選んでいた項目を選び続ける()
+    {
+        using var context = new StashTestContext();
+        context.Index.Replace(IndexerService.AppsSource, [new(StashItemKind.App, @"shell:AppsFolder\B", "B", string.Empty)]);
+        using var board = await CreateLoadedBoardAsync(context);
+        Execute(board.SelectTabCommand, board.Tabs.Single(t => t.Kind == TabKind.Category));
+        await WaitUntilAsync(() => TargetsOf(board).Count == 1);
+        Execute(board.MoveSelectionCommand, 1);
+        board.SelectedIndex.Value.Should().Be(0);
+
+        context.Index.Replace(IndexerService.AppsSource,
+            [new(StashItemKind.App, @"shell:AppsFolder\A", "A", string.Empty), new(StashItemKind.App, @"shell:AppsFolder\B", "B", string.Empty)]);
+        board.RefreshAutoTab();
+        await WaitUntilAsync(() => TargetsOf(board).Count == 2);
+
+        board.Tiles[board.SelectedIndex.Value].Item!.Target.Should().Be(@"shell:AppsFolder\B");
+    }
+
     /// <summary>Ctrl + Tab は端で反対側へ回り、Ctrl + 数字はその位置のタブを開く。</summary>
     [Fact]
     public async Task CycleTab_端で回る()

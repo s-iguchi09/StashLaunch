@@ -664,6 +664,8 @@ public sealed class StashBoardViewModel : IDisposable
     /// <param name="tab">項目を読んだタブ。</param>
     private void Rebuild(IReadOnlyList<(StashItem Item, bool IsPinned, string Group)> rows, TabViewModel tab)
     {
+        // 自動のタブは索引の変化で読み直し、同じ位置に別の項目が入ることがあるので、選んでいた項目を ID で追う
+        var selectedId = tab.IsManual ? null : SelectedTile?.Item?.Id;
         foreach (var tile in Tiles)
             tile.Dispose();
         Tiles.Clear();
@@ -694,6 +696,9 @@ public sealed class StashBoardViewModel : IDisposable
                 Groups.Add(new(group.Key, tiles));
             }
         }
+
+        if (selectedId is { } id)
+            SelectedIndex.Value = Tiles.FirstOrDefault(tile => tile.Item?.Id == id)?.Index ?? -1;
 
         foreach (var tile in Tiles)
             tile.IsSelected.Value = tile.Index == SelectedIndex.Value;
