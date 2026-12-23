@@ -82,6 +82,23 @@ public sealed class SettingsStoreTests : IDisposable
         File.ReadAllText(_paths.SettingsFile).Should().Be(text);
     }
 
+    /// <summary>読み込めなかったファイルは、初めて上書きする前に別の名前で残す。2 回目の保存では残さない。</summary>
+    [Fact]
+    public void Save_読み込めなかったファイルを上書きする前に残す()
+    {
+        const string text = "{ \"showHotkey\": ";
+        Write(text);
+        _store.Load().Should().BeFalse();
+
+        _store.Save(new AppSettings { ShowHotkey = "Ctrl+Alt+K" });
+        _store.Save(new AppSettings { ShowHotkey = "Ctrl+Alt+L" });
+
+        var backups = Directory.GetFiles(_paths.DataDirectory, "settings.json.broken-*");
+        backups.Should().ContainSingle();
+        File.ReadAllText(backups[0]).Should().Be(text);
+        File.ReadAllText(_paths.SettingsFile).Should().Contain("Ctrl+Alt+L");
+    }
+
     /// <summary>null と書かれた項目は既定値になる。</summary>
     [Fact]
     public void Load_nullの項目は既定値にする()

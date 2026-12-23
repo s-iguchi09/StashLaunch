@@ -27,6 +27,11 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <summary>保存して設定が変わったことを知らせる流れ。</summary>
     private readonly Subject<AppSettings> _changed = new();
 
+    /// <summary>
+    /// 最後の読み込みで、ファイルがあるのに読めなかったかどうか。保存で上書きする前に、原本を控えるのに使う。
+    /// </summary>
+    private bool _loadFailed;
+
     /// <summary>現在の設定。<see cref="Load"/> を呼ぶまでは既定値。</summary>
     public AppSettings Current { get; private set; } = new();
 
@@ -41,6 +46,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     public bool Load()
     {
         Current = new();
+        _loadFailed = false;
         try
         {
             if (!File.Exists(paths.SettingsFile))
@@ -59,12 +65,14 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "設定を読み込めないため、既定値で起動します。ファイル: {Path}", paths.SettingsFile);
+            _loadFailed = true;
             return false;
         }
     }
 
     /// <summary>
     /// 設定を保存し、変わったことを知らせる。書きかけのファイルが残らないよう、別のファイルに書いてから置き換える。
+    /// 起動時に読み込めなかったファイルは、初めて上書きする前に別の名前で残す。
     /// </summary>
     /// <param name="settings">新しい設定。</param>
     /// <exception cref="IOException">書き込めなかったとき。</exception>
@@ -72,6 +80,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     public void Save(AppSettings settings)
     {
         Directory.CreateDirectory(paths.DataDirectory);
+        BackUpUnreadableFile();
         var temporary = paths.SettingsFile + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(settings, JsonOptions));
         File.Move(temporary, paths.SettingsFile, overwrite: true);
@@ -86,6 +95,20 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// 知らせる流れを閉じる。
     /// </summary>
     public void Dispose() => _changed.Dispose();
+
+    /// <summary>
+    /// 読み込めなかったファイルを、初めて上書きする前に別の名前で残す。利用者が後から中身を直して戻せるようにする。
+    /// </summary>
+    private void BackUpUnreadableFile()
+    {
+        if (!_loadFailed || !File.Exists(paths.SettingsFile))
+            return;
+
+        var backup = $"{paths.SettingsFile}.broken-{DateTime.Now:yyyyMMdd-HHmmss}";
+        File.Copy(paths.SettingsFile, backup, overwrite: true);
+        _loadFailed = false;
+        logger.LogWarning("読み込めなかった設定のファイルを、上書きする前に残しました。ファイル: {Path}", backup);
+    }
 
     /// <summary>
     /// 既定値の設定ファイルを作る。作れなくても既定値で動くため、ログに残すだけにする。
