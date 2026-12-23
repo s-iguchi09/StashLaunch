@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using R3;
 using StashLaunch.Features.AutoTabs;
+using StashLaunch.Features.FolderExpansion;
 using StashLaunch.Features.ItemExecution;
 using StashLaunch.Features.Tabs;
 using StashLaunch.Shared.Mediator;
@@ -27,7 +28,7 @@ public sealed record StashDrop(int Index, IReadOnlyList<string> Targets, long? I
 public sealed record TabDrop(TabViewModel Tab, IReadOnlyList<string> Targets, long? ItemId, long? TabId);
 
 /// <summary>
-/// Stash のグリッドとタブの ViewModel。登録、起動、解除、元に戻す、並べ替え、タブの操作を受け付ける。
+/// Stash のグリッドとタブの ViewModel。登録、起動、解除、元に戻す、並べ替え、タブの操作、フォルダの展開を受け付ける。
 /// </summary>
 public sealed class StashBoardViewModel : IDisposable
 {
@@ -60,6 +61,9 @@ public sealed class StashBoardViewModel : IDisposable
 
     /// <summary>待ち行列に、終わっていない操作が無いかどうか。</summary>
     private readonly ReactiveProperty<bool> _isIdle = new(true);
+
+    /// <summary>展開した一覧でキーを受け取るかどうか。<see cref="UpdateExpansionKeys"/> で決める。</summary>
+    private readonly ReactiveProperty<bool> _isExpanded = new(false);
 
     /// <summary>起動できたことの通知。</summary>
     private readonly Subject<Unit> _launched = new();
@@ -106,6 +110,9 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>次の読み込みで、名前を変え始めるタブの ID(足したタブ)。無ければ <see langword="null"/>。</summary>
     private long? _renameTabAfterLoad;
 
+    /// <summary>中身を展開しているマス。展開していなければ <see langword="null"/>。</summary>
+    private StashTileViewModel? _expandedTile;
+
     /// <summary>
     /// 要求の送り先を指定して初期化する。
     /// </summary>
@@ -118,6 +125,7 @@ public sealed class StashBoardViewModel : IDisposable
         _logger = logger;
         _launched.AddTo(ref _disposables);
         _isIdle.AddTo(ref _disposables);
+        _isExpanded.AddTo(ref _disposables);
         _edits.AddTo(ref _disposables);
         _edits.SubscribeAwait(RunEditAsync, AwaitOperation.Sequential).AddTo(ref _disposables);
         SelectedIndex = new BindableReactiveProperty<int>(-1).AddTo(ref _disposables);
@@ -145,15 +153,21 @@ public sealed class StashBoardViewModel : IDisposable
 
         var keys = canUseKeys.Replay(1).RefCount();
         var isManual = CurrentTab.Select(tab => tab.IsManual);
-        var manualKeys = keys.CombineLatest<bool, bool, bool>(isManual, (a, b) => a && b);
+        var gridKeys = keys.CombineLatest<bool, bool, bool>(_isExpanded, (a, b) => a && !b);
+        var manualKeys = gridKeys.CombineLatest<bool, bool, bool>(isManual, (a, b) => a && b);
+        var expansionKeys = keys.CombineLatest<bool, bool, bool>(_isExpanded, (a, b) => a && b);
 
         LaunchCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
-        LaunchCommand.Subscribe(tile => EnqueueLaunch(tile?.Item)).AddTo(ref _disposables);
+        LaunchCommand.Subscribe(tile =>
+        {
+            CollapseExpansion();
+            EnqueueLaunch(tile?.Item);
+        }).AddTo(ref _disposables);
 
-        LaunchSelectedCommand = keys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
+        LaunchSelectedCommand = gridKeys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
         LaunchSelectedCommand.Subscribe(_ => EnqueueLaunch(SelectedTile?.Item)).AddTo(ref _disposables);
 
-        MoveSelectionCommand = keys.ToReactiveCommand<int>().AddTo(ref _disposables);
+        MoveSelectionCommand = gridKeys.ToReactiveCommand<int>().AddTo(ref _disposables);
         MoveSelectionCommand.Subscribe(MoveSelection).AddTo(ref _disposables);
 
         MoveSelectedItemCommand = manualKeys.ToReactiveCommand<int>().AddTo(ref _disposables);
@@ -181,6 +195,7 @@ public sealed class StashBoardViewModel : IDisposable
             {
                 // マウスで操作したら、キーボードの選択は消す
                 SelectedIndex.Value = -1;
+                CollapseExpansion();
                 var item = tile.Item;
                 Enqueue(ct => UnstashAsync(item, ct));
             })
@@ -276,10 +291,41 @@ public sealed class StashBoardViewModel : IDisposable
             Enqueue(ct => TabDropAsync(drop, ct));
         }).AddTo(ref _disposables);
 
+        HoverCommand = new ReactiveCommand<StashTileViewModel?>().AddTo(ref _disposables);
+        HoverCommand.Subscribe(OnHover).AddTo(ref _disposables);
+
+        ExpandSelectedCommand = gridKeys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
+        ExpandSelectedCommand.Subscribe(_ =>
+        {
+            if (SelectedTile is { CanExpand: true } tile)
+                Expand(tile);
+        }).AddTo(ref _disposables);
+
+        ExpansionMoveCommand = expansionKeys.ToReactiveCommand<int>().AddTo(ref _disposables);
+        ExpansionMoveCommand.Subscribe(offset => _expandedTile?.Expansion.Value?.MoveSelection(offset)).AddTo(ref _disposables);
+
+        ExpansionEnterCommand = expansionKeys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
+        ExpansionEnterCommand.Subscribe(_ => _expandedTile?.Expansion.Value?.EnterSelected()).AddTo(ref _disposables);
+
+        ExpansionBackCommand = expansionKeys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
+        ExpansionBackCommand.Subscribe(_ =>
+        {
+            // 最初のフォルダで戻ったら閉じる
+            if (_expandedTile?.Expansion.Value?.GoBack() != true)
+                CollapseExpansion();
+        }).AddTo(ref _disposables);
+
+        CollapseExpansionCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
+        CollapseExpansionCommand.Subscribe(_ => CollapseExpansion()).AddTo(ref _disposables);
+
+        ExpansionLaunchCommand = expansionKeys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
+        ExpansionLaunchCommand.Subscribe(_ => _expandedTile?.Expansion.Value?.LaunchSelectedAsync()).AddTo(ref _disposables);
+
         SelectedIndex.Subscribe(index =>
         {
             foreach (var tile in Tiles)
                 tile.IsSelected.Value = tile.Index == index;
+            UpdateExpansionKeys();
         }).AddTo(ref _disposables);
         DropIndex.Subscribe(index =>
         {
@@ -396,6 +442,27 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>タブの見出しへドラッグを落としたことを受け取るコマンド。</summary>
     public ReactiveCommand<TabDrop> TabDropCommand { get; }
 
+    /// <summary>マウスをマスの上にしばらく置いたことを受け取るコマンド。フォルダなら中身を展開する。</summary>
+    public ReactiveCommand<StashTileViewModel?> HoverCommand { get; }
+
+    /// <summary>選んでいるフォルダの中身を展開するコマンド(<c>Shift + →</c>)。</summary>
+    public ReactiveCommand<Unit> ExpandSelectedCommand { get; }
+
+    /// <summary>展開した中身の、選ぶ項目を動かすコマンド(<c>↑</c>、<c>↓</c>)。</summary>
+    public ReactiveCommand<int> ExpansionMoveCommand { get; }
+
+    /// <summary>展開した中身の、選んでいるフォルダへ入るコマンド(<c>→</c>)。</summary>
+    public ReactiveCommand<Unit> ExpansionEnterCommand { get; }
+
+    /// <summary>展開した中身の、上のフォルダへ戻るコマンド(<c>←</c>)。最初のフォルダなら閉じる。</summary>
+    public ReactiveCommand<Unit> ExpansionBackCommand { get; }
+
+    /// <summary>展開した中身の、選んでいる項目を起動するコマンド(<c>Enter</c>)。</summary>
+    public ReactiveCommand<Unit> ExpansionLaunchCommand { get; }
+
+    /// <summary>展開した中身を閉じるコマンド。グリッドをスクロールしたときに使う(一覧はマスに付いて動かないため)。</summary>
+    public ReactiveCommand<Unit> CollapseExpansionCommand { get; }
+
     /// <summary>選んでいるマス。選んでいなければ <see langword="null"/>。</summary>
     private StashTileViewModel? SelectedTile =>
         SelectedIndex.Value >= 0 && SelectedIndex.Value < Tiles.Count && !Tiles[SelectedIndex.Value].IsEmpty ? Tiles[SelectedIndex.Value] : null;
@@ -452,7 +519,7 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 窓を隠すときに、選択と案内を消す。リンク切れの状態は、次に開くときのために調べ直す。前の読み込みに失敗していたら読み直す。
+    /// 窓を隠すときに、選択と案内を消し、展開した中身を閉じる。リンク切れの状態は、次に開くときのために調べ直す。前の読み込みに失敗していたら読み直す。
     /// </summary>
     /// <remarks>
     /// マスは作り直さない。作り直すと UI スレッドがしばらく塞がり、すぐ次に押したホットキーの受信が遅れる。
@@ -460,6 +527,7 @@ public sealed class StashBoardViewModel : IDisposable
     public void Reset()
     {
         _shownGeneration++;
+        CollapseExpansion();
         SelectedIndex.Value = -1;
         DropIndex.Value = -1;
         Message.Value = string.Empty;
@@ -482,6 +550,24 @@ public sealed class StashBoardViewModel : IDisposable
     {
         if (!CurrentTab.Value.IsManual)
             Enqueue(ct => new ValueTask(LoadAsync(ct)));
+    }
+
+    /// <summary>
+    /// 展開しているフォルダの中身を閉じる。
+    /// </summary>
+    /// <returns>閉じたら <see langword="true"/>。展開していなければ <see langword="false"/>。</returns>
+    public bool CollapseExpansion()
+    {
+        if (_expandedTile is not { } tile)
+            return false;
+
+        _expandedTile = null;
+        var expansion = tile.Expansion.Value;
+        tile.IsExpanded.Value = false;
+        tile.Expansion.Value = null;
+        expansion?.Dispose();
+        _isExpanded.Value = false;
+        return true;
     }
 
     /// <summary>
@@ -528,6 +614,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// </summary>
     public void Dispose()
     {
+        CollapseExpansion();
         foreach (var tile in Tiles)
             tile.Dispose();
         foreach (var tab in Tabs)
@@ -666,6 +753,9 @@ public sealed class StashBoardViewModel : IDisposable
     {
         // 自動のタブは索引の変化で読み直し、同じ位置に別の項目が入ることがあるので、選んでいた項目を ID で追う
         var selectedId = tab.IsManual ? null : SelectedTile?.Item?.Id;
+
+        // 展開していた中身は、作り直した後も同じ項目(ID と対象が同じ)のマスがあれば、そのマスへ引き継ぐ。無ければ閉じる
+        var expanded = DetachExpansion();
         foreach (var tile in Tiles)
             tile.Dispose();
         Tiles.Clear();
@@ -699,6 +789,9 @@ public sealed class StashBoardViewModel : IDisposable
 
         if (selectedId is { } id)
             SelectedIndex.Value = Tiles.FirstOrDefault(tile => tile.Item?.Id == id)?.Index ?? -1;
+
+        if (expanded is var (parent, expansion))
+            AttachExpansion(parent, expansion);
 
         foreach (var tile in Tiles)
             tile.IsSelected.Value = tile.Index == SelectedIndex.Value;
@@ -898,6 +991,54 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
+    /// 展開した中身から選んだ項目を起動する。起動できたら中身を閉じて通知する。
+    /// </summary>
+    /// <param name="item">起動する項目。</param>
+    /// <returns>受け付けたら完了する。起動は待ち行列で行う。</returns>
+    private ValueTask LaunchFromExpansion(StashItem item)
+    {
+        if (_launchPending)
+            return ValueTask.CompletedTask;
+
+        _launchPending = true;
+        var shown = _shownGeneration;
+        // 受け付けたときに展開していたマスと中身を覚えておき、順番が来たときと終わったときに、まだ同じかを確かめる
+        var parent = _expandedTile?.Item;
+        var expansion = _expandedTile?.Expansion.Value;
+        Enqueue(async ct =>
+        {
+            try
+            {
+                // 先に外したマスから展開した中身なら、起動しない(元のマスからの起動と同じく、外した後は開かない)
+                if (parent is null || !Tiles.Any(tile => tile.Item is { } i && i.Id == parent.Id && i.Target == parent.Target))
+                    return;
+
+                var result = await _mediator.SendAsync(new LaunchItemCommand(item), ct);
+                if (result.Succeeded)
+                    RefreshAutoTab();
+                // 終わるまでに閉じたり別の中身を開いたりしていたら、後から開いた中身や画面に結果を出さない
+                if (shown != _shownGeneration || !ReferenceEquals(expansion, _expandedTile?.Expansion.Value))
+                    return;
+
+                if (result.Succeeded)
+                {
+                    CollapseExpansion();
+                    Message.Value = string.Empty;
+                    _launched.OnNext(Unit.Default);
+                    return;
+                }
+
+                Message.Value = $"「{item.DisplayName}」を開けません。{result.Reason}";
+            }
+            finally
+            {
+                _launchPending = false;
+            }
+        });
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
     /// 項目を外し、元に戻せるように覚えておく。
     /// </summary>
     /// <param name="item">外す項目。受け付けたときに選んでいたもの。無ければ <see langword="null"/>。</param>
@@ -1039,6 +1180,7 @@ public sealed class StashBoardViewModel : IDisposable
         if (ReferenceEquals(tab, CurrentTab.Value) || !Tabs.Contains(tab))
             return;
 
+        CollapseExpansion();
         SelectedIndex.Value = -1;
         Message.Value = string.Empty;
         CurrentTab.Value = tab;
@@ -1228,6 +1370,7 @@ public sealed class StashBoardViewModel : IDisposable
         if (item is null)
             return;
 
+        CollapseExpansion();
         Message.Value = string.Empty;
         if (item.Id > 0)
         {
@@ -1249,6 +1392,85 @@ public sealed class StashBoardViewModel : IDisposable
         }
 
         await LoadAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// マウスをマスの上にしばらく置いたときに、フォルダなら中身を展開し、ほかのマスなら展開した中身を閉じる。
+    /// </summary>
+    /// <param name="tile">マス。グリッドの外なら <see langword="null"/>。</param>
+    private void OnHover(StashTileViewModel? tile)
+    {
+        if (tile is null || ReferenceEquals(tile, _expandedTile))
+            return;
+
+        if (tile.CanExpand)
+            Expand(tile);
+        else
+            CollapseExpansion();
+    }
+
+    /// <summary>
+    /// 展開した中身を、破棄せずに今のマスから外す。マスを作り直す前に呼ぶ。
+    /// </summary>
+    /// <returns>展開していた項目と中身。展開していなければ <see langword="null"/>。</returns>
+    private (StashItem Parent, FolderExpansionViewModel Expansion)? DetachExpansion()
+    {
+        if (_expandedTile is not { Item: { } parent } tile || tile.Expansion.Value is not { } expansion)
+        {
+            CollapseExpansion();
+            return null;
+        }
+
+        _expandedTile = null;
+        tile.IsExpanded.Value = false;
+        tile.Expansion.Value = null;
+        return (parent, expansion);
+    }
+
+    /// <summary>
+    /// 外しておいた中身を、同じ項目(ID と対象が同じ)の新しいマスに付け直す。そのマスが無ければ中身を閉じる。
+    /// </summary>
+    /// <param name="parent">展開していた項目。</param>
+    /// <param name="expansion">展開していた中身。</param>
+    private void AttachExpansion(StashItem parent, FolderExpansionViewModel expansion)
+    {
+        var tile = Tiles.FirstOrDefault(tile => tile.Item is { } item && item.Id == parent.Id && item.Target == parent.Target);
+        if (tile is null)
+        {
+            expansion.Dispose();
+            _isExpanded.Value = false;
+            return;
+        }
+
+        tile.Expansion.Value = expansion;
+        tile.IsExpanded.Value = true;
+        _expandedTile = tile;
+        UpdateExpansionKeys();
+    }
+
+    /// <summary>
+    /// 展開した一覧でキーを受け取るかを決める。選んでいるマスを展開しているか、どのマスも選んでいないときだけ受け取る。
+    /// マウスを乗せて別のマスを展開しても、キー(Enter など)は選んでいるマスに向けたままにするため。
+    /// </summary>
+    private void UpdateExpansionKeys() =>
+        _isExpanded.Value = _expandedTile is { } tile && (SelectedIndex.Value < 0 || tile.Index == SelectedIndex.Value);
+
+    /// <summary>
+    /// フォルダの中身を展開する。
+    /// </summary>
+    /// <param name="tile">フォルダのマス。</param>
+    private void Expand(StashTileViewModel tile)
+    {
+        if (tile.Item is not { Kind: StashItemKind.Folder } item || !Tiles.Contains(tile))
+            return;
+
+        CollapseExpansion();
+        var expansion = new FolderExpansionViewModel(_mediator, LaunchFromExpansion);
+        tile.Expansion.Value = expansion;
+        tile.IsExpanded.Value = true;
+        _expandedTile = tile;
+        UpdateExpansionKeys();
+        _ = expansion.OpenAsync(item.Target);
     }
 
     /// <summary>
