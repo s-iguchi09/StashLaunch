@@ -167,6 +167,11 @@
                 </MenuItem.ItemContainerStyle>
             </MenuItem>
             <MenuItem
+                Command="{Binding BeginMemoCommand}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="メモを編集"
+                Visibility="{Binding Layout.Value.IsList, Converter={StaticResource BoolToVisibility}}" />
+            <MenuItem
                 Command="{Binding UnstashCommand}"
                 CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                 Header="外す"
@@ -417,6 +422,77 @@
                                                         TextTrimming="CharacterEllipsis"
                                                         TextWrapping="Wrap" />
                                                 </StackPanel>
+                                                <!--  縦型のリストでは、アイコンの右に名前と、メモ(無ければ対象のパスか URL)を出す  -->
+                                                <DockPanel x:Name="ListContent" Margin="10,0,28,0" Visibility="Collapsed">
+                                                    <Grid
+                                                        Width="{Binding DataContext.Layout.Value.ListIconSize, ElementName=Root}"
+                                                        Height="{Binding DataContext.Layout.Value.ListIconSize, ElementName=Root}"
+                                                        VerticalAlignment="Center"
+                                                        DockPanel.Dock="Left">
+                                                        <TextBlock
+                                                            HorizontalAlignment="Center"
+                                                            VerticalAlignment="Center"
+                                                            FontFamily="Segoe Fluent Icons"
+                                                            FontSize="{Binding DataContext.Layout.Value.GlyphSize, ElementName=Root}"
+                                                            Text="{Binding FallbackGlyph}">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding Icon.Value}" Value="{x:Null}">
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                        <Image Source="{Binding Icon.Value}" Stretch="Uniform" />
+                                                    </Grid>
+                                                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                                                        <TextBlock
+                                                            FontSize="{Binding DataContext.Layout.Value.ListNameFontSize, ElementName=Root}"
+                                                            Text="{Binding Name}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock
+                                                            x:Name="Detail"
+                                                            Margin="0,2,0,0"
+                                                            FontSize="{Binding DataContext.Layout.Value.ListDetailFontSize, ElementName=Root}"
+                                                            Opacity="0.6"
+                                                            Text="{Binding Detail}"
+                                                            TextTrimming="CharacterEllipsis" />
+                                                        <!--  メモの入力欄。名前の下の文字と同じ場所に、同じ見た目で入力できるよう、枠の無い見た目にする  -->
+                                                        <TextBox
+                                                            x:Name="MemoEditor"
+                                                            Margin="0,2,0,0"
+                                                            Padding="0"
+                                                            AutomationProperties.AutomationId="MemoEditor"
+                                                            AutomationProperties.Name="メモ"
+                                                            Background="#14808080"
+                                                            CaretBrush="{DynamicResource TextFillColorPrimaryBrush}"
+                                                            FontSize="{Binding DataContext.Layout.Value.ListDetailFontSize, ElementName=Root}"
+                                                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                                            MaxLength="200"
+                                                            SelectionBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                                                            Text="{Binding EditingMemo.Value, UpdateSourceTrigger=PropertyChanged}"
+                                                            Visibility="Collapsed"
+                                                            tabs:TabRenameBehavior.CancelCommand="{Binding DataContext.CancelMemoCommand, ElementName=Root}"
+                                                            tabs:TabRenameBehavior.CommitCommand="{Binding DataContext.CommitMemoCommand, ElementName=Root}"
+                                                            tabs:TabRenameBehavior.IsEditing="{Binding IsEditingMemo.Value}">
+                                                            <TextBox.Template>
+                                                                <ControlTemplate TargetType="TextBox">
+                                                                    <Border Background="{TemplateBinding Background}" CornerRadius="3">
+                                                                        <ScrollViewer
+                                                                            x:Name="PART_ContentHost"
+                                                                            Margin="4,1"
+                                                                            Focusable="False"
+                                                                            HorizontalScrollBarVisibility="Hidden"
+                                                                            VerticalScrollBarVisibility="Hidden" />
+                                                                    </Border>
+                                                                </ControlTemplate>
+                                                            </TextBox.Template>
+                                                        </TextBox>
+                                                    </StackPanel>
+                                                </DockPanel>
                                                 <!--  自動のタブで、利用者のタブに登録している項目の印  -->
                                                 <Border
                                                     Width="18"
@@ -463,6 +539,19 @@
                                                 <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
                                                 <Setter TargetName="Content" Property="Margin" Value="0" />
                                                 <Setter TargetName="Content" Property="VerticalAlignment" Value="Center" />
+                                            </DataTrigger>
+                                            <!--  縦型のリスト  -->
+                                            <DataTrigger Binding="{Binding DataContext.Layout.Value.IsList, ElementName=Root}" Value="True">
+                                                <Setter TargetName="Content" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="ListContent" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsEmpty}" Value="True">
+                                                <Setter TargetName="ListContent" Property="Visibility" Value="Hidden" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsEditingMemo.Value}" Value="True">
+                                                <Setter TargetName="Detail" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="MemoEditor" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="Tile" Property="ToolTip" Value="{x:Null}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsDropSlot}" Value="True">
                                                 <Setter TargetName="Tile" Property="BorderBrush" Value="#18808080" />

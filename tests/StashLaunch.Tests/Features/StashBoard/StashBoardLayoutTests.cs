@@ -35,6 +35,37 @@ public class StashBoardLayoutTests
         board.SelectedIndex.Value.Should().Be(4);
     }
 
+    /// <summary>メモを書いて確定すると保存し、名前の下に出す。Esc でやめたときは保存しない。</summary>
+    [Fact]
+    public async Task CommitMemo_メモを保存して名前の下に出す()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        await Task.Yield();
+        await board.LoadAsync();
+        var path = context.CreateFile("a.txt");
+        Execute(board.DropCommand, new StashDrop(0, [path], null));
+        await WaitUntilAsync(() => board.Tiles.Any(t => !t.IsEmpty));
+        var tile = board.Tiles.First(t => !t.IsEmpty);
+        tile.Detail.Should().Be(path);
+
+        Execute(board.BeginMemoCommand, tile);
+        tile.IsEditingMemo.Value.Should().BeTrue();
+        tile.EditingMemo.Value = "  毎朝開く\r\n資料  ";
+        Execute(board.CommitMemoCommand, tile);
+        await WaitUntilAsync(() => board.Tiles.FirstOrDefault(t => !t.IsEmpty)?.Item?.Memo == "毎朝開く 資料");
+
+        var saved = board.Tiles.First(t => !t.IsEmpty);
+        saved.Detail.Should().Be("毎朝開く 資料");
+        Execute(board.BeginMemoCommand, saved);
+        saved.EditingMemo.Value = "消える";
+        Execute(board.CancelMemoCommand, saved);
+        Execute(board.CommitMemoCommand, saved);
+        await Task.Delay(100);
+        saved.IsEditingMemo.Value.Should().BeFalse();
+        board.Tiles.First(t => !t.IsEmpty).Item!.Memo.Should().Be("毎朝開く 資料");
+    }
+
     /// <summary>大きさだけが変わったときは、マスを作り直さない。</summary>
     [Fact]
     public async Task ApplyLayout_大きさだけなら作り直さない()

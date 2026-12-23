@@ -29,7 +29,8 @@ public enum StashItemKind
 /// <param name="Target">起動する対象(パスか URL)。</param>
 /// <param name="DisplayName">表示する名前。</param>
 /// <param name="Position">タブの中での並び順(0 から)。</param>
-public sealed record StashItem(long Id, long TabId, StashItemKind Kind, string Target, string DisplayName, int Position)
+/// <param name="Memo">縦型のリストで、名前の下に出すメモ。書いていなければ空。</param>
+public sealed record StashItem(long Id, long TabId, StashItemKind Kind, string Target, string DisplayName, int Position, string Memo = "")
 {
     /// <summary>
     /// 対象がネットワークの場所にあるかどうか。応答が遅いことがあるので、この PC の中の項目とは分けて調べる。

@@ -162,6 +162,10 @@ public sealed class StashBoardViewModel : IDisposable
         LaunchCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
         LaunchCommand.Subscribe(tile =>
         {
+            // メモを書いている途中の入力欄のクリックでは開かない
+            if (tile?.IsEditingMemo.Value == true)
+                return;
+
             CollapseExpansion();
             EnqueueLaunch(tile?.Item);
         }).AddTo(ref _disposables);
@@ -270,6 +274,14 @@ public sealed class StashBoardViewModel : IDisposable
 
         CancelRenameCommand = new ReactiveCommand<TabViewModel>().AddTo(ref _disposables);
         CancelRenameCommand.Subscribe(tab => tab.IsEditing.Value = false).AddTo(ref _disposables);
+
+        // メモは縦型のリストで名前の下に出す。利用者のタブの項目だけに書ける
+        BeginMemoCommand = isManual.ToReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
+        BeginMemoCommand.Subscribe(BeginMemo).AddTo(ref _disposables);
+        CommitMemoCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
+        CommitMemoCommand.Subscribe(CommitMemo).AddTo(ref _disposables);
+        CancelMemoCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
+        CancelMemoCommand.Subscribe(tile => tile.IsEditingMemo.Value = false).AddTo(ref _disposables);
 
         MoveTabLeftCommand = new ReactiveCommand<TabViewModel>().AddTo(ref _disposables);
         MoveTabLeftCommand.Subscribe(tab => MoveTab(tab, -1)).AddTo(ref _disposables);
@@ -460,6 +472,15 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>タブの名前の変更をやめるコマンド(<c>Esc</c>)。</summary>
     public ReactiveCommand<TabViewModel> CancelRenameCommand { get; }
 
+    /// <summary>項目のメモを書き始めるコマンド(右クリックのメニュー)。</summary>
+    public ReactiveCommand<StashTileViewModel> BeginMemoCommand { get; }
+
+    /// <summary>書いたメモを確定するコマンド(Enter、入力欄からフォーカスが外れたとき)。</summary>
+    public ReactiveCommand<StashTileViewModel> CommitMemoCommand { get; }
+
+    /// <summary>メモを書くのをやめるコマンド(Esc)。</summary>
+    public ReactiveCommand<StashTileViewModel> CancelMemoCommand { get; }
+
     /// <summary>タブを左へ動かすコマンド。</summary>
     public ReactiveCommand<TabViewModel> MoveTabLeftCommand { get; }
 
@@ -603,7 +624,7 @@ public sealed class StashBoardViewModel : IDisposable
             return;
 
         Layout.Value = metrics;
-        if (previous.Columns != metrics.Columns || previous.Rows != metrics.Rows)
+        if (previous.Columns != metrics.Columns || previous.Rows != metrics.Rows || previous.ItemCapacity != metrics.ItemCapacity)
         {
             CollapseExpansion();
             SelectedIndex.Value = -1;
@@ -804,8 +825,8 @@ public sealed class StashBoardViewModel : IDisposable
 
         IReadOnlyList<AutoTabItem> auto = tab.Kind switch
         {
-            TabKind.Frequent => await _mediator.QueryAsync(new GetFrequentItemsQuery(Columns * VisibleRows), cancellationToken),
-            TabKind.Recent => await _mediator.QueryAsync(new GetRecentItemsQuery(Columns * VisibleRows * 2), cancellationToken),
+            TabKind.Frequent => await _mediator.QueryAsync(new GetFrequentItemsQuery(Layout.Value.ItemCapacity), cancellationToken),
+            TabKind.Recent => await _mediator.QueryAsync(new GetRecentItemsQuery(Layout.Value.ItemCapacity * 2), cancellationToken),
             _ => await _mediator.QueryAsync(new GetCategoryItemsQuery(), cancellationToken),
         };
         return auto.Select((item, i) => (new StashItem(AutoIdOf(item.Kind, item.Target), 0, item.Kind, item.Target, item.Name, i), item.IsStashed, item.Group)).ToList();
@@ -1307,6 +1328,44 @@ public sealed class StashBoardViewModel : IDisposable
             other.IsEditing.Value = false;
         tab.EditingName.Value = tab.Name.Value;
         tab.IsEditing.Value = true;
+    }
+
+    /// <summary>
+    /// 項目のメモを書き始める。ほかの項目で書いている途中のメモは確定しない。
+    /// </summary>
+    /// <param name="tile">マス。</param>
+    private void BeginMemo(StashTileViewModel tile)
+    {
+        if (tile.Item is not { } item)
+            return;
+
+        SelectedIndex.Value = -1;
+        CollapseExpansion();
+        foreach (var other in Tiles.Where(other => !ReferenceEquals(other, tile)))
+            other.IsEditingMemo.Value = false;
+        tile.EditingMemo.Value = item.Memo;
+        tile.IsEditingMemo.Value = true;
+    }
+
+    /// <summary>
+    /// 書いたメモを保存し、タブを読み直す。変わっていなければ保存しない。
+    /// </summary>
+    /// <param name="tile">マス。</param>
+    private void CommitMemo(StashTileViewModel tile)
+    {
+        if (!tile.IsEditingMemo.Value || tile.Item is not { } item)
+            return;
+
+        tile.IsEditingMemo.Value = false;
+        var memo = SetItemMemoCommandHandler.Normalize(tile.EditingMemo.Value);
+        if (memo == item.Memo)
+            return;
+
+        Enqueue(async ct =>
+        {
+            await TryRunAsync(() => _mediator.SendAsync(new SetItemMemoCommand(item.Id, memo), ct), "メモの保存");
+            await LoadAsync(ct);
+        });
     }
 
     /// <summary>

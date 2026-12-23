@@ -8,7 +8,7 @@ namespace StashLaunch.Features.StashBoard;
 internal static class StashItemRows
 {
     /// <summary>項目を読むときの列。<see cref="Read"/> の順と合わせる。</summary>
-    private const string Columns = "id, tab_id, kind, target, display_name, position";
+    private const string Columns = "id, tab_id, kind, target, display_name, position, memo";
 
     /// <summary>
     /// タブの項目を並び順に読む。
@@ -61,8 +61,8 @@ internal static class StashItemRows
         command.Transaction = transaction;
         command.CommandText =
             """
-            INSERT INTO items (id, tab_id, kind, target, display_name, position, created_at)
-            VALUES ($id, $tab, $kind, $target, $name, $position, $created)
+            INSERT INTO items (id, tab_id, kind, target, display_name, position, memo, created_at)
+            VALUES ($id, $tab, $kind, $target, $name, $position, $memo, $created)
             RETURNING id;
             """;
         command.Parameters.AddWithValue("$id", item.Id == 0 ? DBNull.Value : item.Id);
@@ -71,6 +71,7 @@ internal static class StashItemRows
         command.Parameters.AddWithValue("$target", item.Target);
         command.Parameters.AddWithValue("$name", item.DisplayName);
         command.Parameters.AddWithValue("$position", item.Position);
+        command.Parameters.AddWithValue("$memo", item.Memo);
         command.Parameters.AddWithValue("$created", createdAt.ToString("O"));
         return (long)command.ExecuteScalar()!;
     }
@@ -107,5 +108,6 @@ internal static class StashItemRows
         (StashItemKind)reader.GetInt32(2),
         reader.GetString(3),
         reader.GetString(4),
-        reader.GetInt32(5));
+        reader.GetInt32(5),
+        reader.GetString(6));
 }
