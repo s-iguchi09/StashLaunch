@@ -82,6 +82,13 @@
                 <SolidColorBrush x:Key="ControlFillColorInputActiveBrush" Color="#1E808080" />
             </TextBox.Resources>
             <shell:GuardedKeyBindings.Bindings>
+                <!--  フォルダの中身を展開している間は、展開した一覧を操作する  -->
+                <KeyBinding Key="Up" Command="{Binding Board.ExpansionMoveCommand}" CommandParameter="{StaticResource MinusOne}" />
+                <KeyBinding Key="Down" Command="{Binding Board.ExpansionMoveCommand}" CommandParameter="{StaticResource PlusOne}" />
+                <KeyBinding Key="Right" Command="{Binding Board.ExpansionEnterCommand}" />
+                <KeyBinding Key="Left" Command="{Binding Board.ExpansionBackCommand}" />
+                <KeyBinding Key="Enter" Command="{Binding Board.ExpansionLaunchCommand}" />
+                <KeyBinding Key="Right" Command="{Binding Board.ExpandSelectedCommand}" Modifiers="Shift" />
                 <!--  タブの切り替えと操作  -->
                 <KeyBinding Key="Tab" Command="{Binding Board.CycleTabCommand}" CommandParameter="{StaticResource PlusOne}" Modifiers="Control" />
                 <KeyBinding Key="Tab" Command="{Binding Board.CycleTabCommand}" CommandParameter="{StaticResource MinusOne}" Modifiers="Control+Shift" />

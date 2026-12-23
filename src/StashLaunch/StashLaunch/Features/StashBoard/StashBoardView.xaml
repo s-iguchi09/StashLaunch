@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:board="clr-namespace:StashLaunch.Features.StashBoard"
+    xmlns:expansion="clr-namespace:StashLaunch.Features.FolderExpansion"
     xmlns:tabs="clr-namespace:StashLaunch.Features.Tabs"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -11,6 +12,131 @@
     mc:Ignorable="d">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <!--  展開したフォルダの中身。展開したマスにだけ作る。色は Fluent のテーマの資源を使う(SystemColors は暗いテーマに合わない)。  -->
+        <DataTemplate x:Key="ExpansionTemplate">
+            <Popup
+                AllowsTransparency="True"
+                IsOpen="True"
+                Placement="Bottom"
+                PopupAnimation="None"
+                StaysOpen="True">
+                <Border
+                    Width="260"
+                    MaxHeight="300"
+                    Padding="4"
+                    AutomationProperties.AutomationId="FolderExpansion"
+                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                    BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}"
+                    TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    DataContext="{Binding Expansion.Value}">
+                    <DockPanel>
+                        <DockPanel Margin="2,0,2,4" DockPanel.Dock="Top">
+                            <Button
+                                Width="24"
+                                Height="24"
+                                Padding="0"
+                                AutomationProperties.Name="上のフォルダへ戻る"
+                                Command="{Binding BackCommand}"
+                                Content="&#xE72B;"
+                                DockPanel.Dock="Left"
+                                Focusable="False"
+                                FontFamily="Segoe Fluent Icons"
+                                FontSize="12"
+                                Visibility="{Binding CanGoBack.Value, Converter={StaticResource BoolToVisibility}}" />
+                            <TextBlock
+                                Margin="6,0,0,0"
+                                VerticalAlignment="Center"
+                                FontWeight="SemiBold"
+                                Text="{Binding Title.Value}"
+                                TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <TextBlock
+                            Margin="6,0,6,4"
+                            DockPanel.Dock="Bottom"
+                            FontSize="11"
+                            Opacity="0.7"
+                            Text="{Binding Message.Value}"
+                            TextWrapping="Wrap">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Message.Value}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ScrollViewer
+                            Focusable="False"
+                            HorizontalScrollBarVisibility="Disabled"
+                            VerticalScrollBarVisibility="Auto">
+                            <ItemsControl Focusable="False" ItemsSource="{Binding Entries}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type expansion:FolderEntryViewModel}">
+                                        <Button
+                                            x:Name="Entry"
+                                            AutomationProperties.Name="{Binding Name}"
+                                            Background="Transparent"
+                                            Command="{Binding DataContext.OpenEntryCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding}"
+                                            Focusable="False"
+                                            ToolTip="{Binding Entry.Path}"
+                                            board:TileInteractionBehavior.BringIntoViewWhen="{Binding IsSelected.Value}">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border
+                                                        x:Name="Row"
+                                                        Padding="6,4"
+                                                        Background="{TemplateBinding Background}"
+                                                        CornerRadius="4">
+                                                        <ContentPresenter />
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Row" Property="Background" Value="#18808080" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                            <StackPanel x:Name="RowContent" Orientation="Horizontal">
+                                                <TextBlock
+                                                    Width="20"
+                                                    VerticalAlignment="Center"
+                                                    FontFamily="Segoe Fluent Icons"
+                                                    FontSize="14"
+                                                    Text="{Binding Glyph}" />
+                                                <TextBlock
+                                                    MaxWidth="200"
+                                                    VerticalAlignment="Center"
+                                                    Text="{Binding Name}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                                <TextBlock
+                                                    Margin="4,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    FontFamily="Segoe Fluent Icons"
+                                                    FontSize="10"
+                                                    Opacity="0.6"
+                                                    Text="&#xE76C;"
+                                                    Visibility="{Binding IsFolder, Converter={StaticResource BoolToVisibility}}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsSelected.Value}" Value="True">
+                                                <Setter TargetName="Entry" Property="Background" Value="#30808080" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+            </Popup>
+        </DataTemplate>
 
         <!--  マスの右クリックのメニュー。DataContext はグリッドの ViewModel、PlacementTarget の DataContext はマス。  -->
         <ContextMenu x:Key="TileMenu" x:Shared="False" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
@@ -210,6 +336,7 @@
 
         <ScrollViewer
             Grid.Row="1"
+            board:TileInteractionBehavior.ScrollCommand="{Binding CollapseExpansionCommand}"
             HorizontalScrollBarVisibility="Disabled"
             Focusable="False"
             VerticalScrollBarVisibility="Auto">
@@ -253,7 +380,8 @@
                                             ToolTip="{Binding ToolTip.Value}"
                                             board:TileInteractionBehavior.BringIntoViewWhen="{Binding IsSelected.Value}"
                                             board:TileInteractionBehavior.ClickCommand="{Binding DataContext.LaunchCommand, ElementName=Root}"
-                                            board:TileInteractionBehavior.DragOutCommand="{Binding DataContext.UnstashCommand, ElementName=Root}">
+                                            board:TileInteractionBehavior.DragOutCommand="{Binding DataContext.UnstashCommand, ElementName=Root}"
+                                            board:TileInteractionBehavior.HoverCommand="{Binding DataContext.HoverCommand, ElementName=Root}">
                                             <Grid>
                                                 <StackPanel x:Name="Content" Margin="4,8,4,4">
                                                     <Grid Width="40" Height="40">
@@ -308,6 +436,18 @@
                                                         Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
                                                         Text="&#xE840;" />
                                                 </Border>
+                                                <!--  フォルダの中を展開できる印  -->
+                                                <TextBlock
+                                                    x:Name="ExpandMark"
+                                                    Margin="0,0,6,4"
+                                                    HorizontalAlignment="Right"
+                                                    VerticalAlignment="Bottom"
+                                                    FontFamily="Segoe Fluent Icons"
+                                                    FontSize="9"
+                                                    Opacity="0"
+                                                    Text="&#xE76C;"
+                                                    Visibility="{Binding CanExpand, Converter={StaticResource BoolToVisibility}}" />
+                                                <ContentControl x:Name="ExpansionHost" Focusable="False" />
                                             </Grid>
                                         </Border>
                                         <DataTemplate.Triggers>
@@ -325,14 +465,23 @@
                                             </DataTrigger>
                                             <Trigger SourceName="Tile" Property="IsMouseOver" Value="True">
                                                 <Setter TargetName="Tile" Property="Background" Value="#18808080" />
+                                                <Setter TargetName="ExpandMark" Property="Opacity" Value="0.6" />
                                             </Trigger>
                                             <DataTrigger Binding="{Binding IsSelected.Value}" Value="True">
                                                 <Setter TargetName="Tile" Property="Background" Value="#30808080" />
                                                 <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                                                <Setter TargetName="ExpandMark" Property="Opacity" Value="0.6" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsDropTarget.Value}" Value="True">
                                                 <Setter TargetName="Tile" Property="BorderThickness" Value="2" />
                                                 <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsExpanded.Value}" Value="True">
+                                                <Setter TargetName="Tile" Property="Background" Value="#30808080" />
+                                                <!--  展開した一覧にマスの説明が重ならないようにする  -->
+                                                <Setter TargetName="Tile" Property="ToolTip" Value="{x:Null}" />
+                                                <Setter TargetName="ExpansionHost" Property="ContentTemplate" Value="{StaticResource ExpansionTemplate}" />
+                                                <Setter TargetName="ExpansionHost" Property="Content" Value="{Binding}" />
                                             </DataTrigger>
                                         </DataTemplate.Triggers>
                                     </DataTemplate>

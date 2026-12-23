@@ -41,11 +41,13 @@ public sealed class MainWindowViewModel : IDisposable
             SearchText.Select(string.IsNullOrEmpty),
             boardLogger ?? NullLogger<StashBoardViewModel>.Instance).AddTo(ref _disposables);
 
-        // Esc は、検索欄に文字があれば消してグリッドに戻り、無ければ窓を隠す
+        // Esc は、フォルダの中身を展開していれば閉じ、検索欄に文字があれば消してグリッドに戻り、どちらも無ければ窓を隠す
         EscapeCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
         EscapeCommand
             .SubscribeAwait(async (_, cancellationToken) =>
             {
+                if (Board.CollapseExpansion())
+                    return;
                 if (SearchText.Value.Length > 0)
                     SearchText.Value = string.Empty;
                 else
@@ -69,7 +71,7 @@ public sealed class MainWindowViewModel : IDisposable
             .AddTo(ref _disposables);
     }
 
-    /// <summary>Esc のコマンド。検索欄に文字があれば消し、無ければ窓を隠す。</summary>
+    /// <summary>Esc のコマンド。展開した中身があれば閉じ、検索欄に文字があれば消し、無ければ窓を隠す。</summary>
     public ReactiveCommand<Unit> EscapeCommand { get; }
 
     /// <summary>検索の結果の一覧。</summary>
