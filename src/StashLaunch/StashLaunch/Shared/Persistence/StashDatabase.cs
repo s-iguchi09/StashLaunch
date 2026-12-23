@@ -9,7 +9,7 @@ namespace StashLaunch.Shared.Persistence;
 public sealed class StashDatabase
 {
     /// <summary>このアプリが扱えるスキーマの版。<c>PRAGMA user_version</c> に記録する。</summary>
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
 
     /// <summary>最初から用意しておく「Stash」タブの ID。</summary>
     public const long DefaultTabId = 1;
@@ -45,6 +45,12 @@ public sealed class StashDatabase
         );
         CREATE INDEX launch_log_target ON launch_log(target);
         INSERT INTO tabs (id, name, position) VALUES (1, 'Stash', 0);
+        """,
+        // 版 2: 「よく使う」「履歴」タブで、登録していない対象も種類と名前で出せるよう、起動ログに記録する。古い記録は空のまま
+        """
+        ALTER TABLE launch_log ADD COLUMN kind INTEGER;
+        ALTER TABLE launch_log ADD COLUMN display_name TEXT;
+        CREATE INDEX launch_log_launched_at ON launch_log(launched_at);
         """,
     ];
 

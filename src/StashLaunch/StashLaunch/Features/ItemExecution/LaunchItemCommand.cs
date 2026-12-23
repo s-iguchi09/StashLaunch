@@ -97,11 +97,14 @@ public sealed class LaunchItemCommandHandler(IItemLauncher launcher, StashDataba
             using var connection = database.Open();
             using var command = connection.CreateCommand();
             command.CommandText =
-                "INSERT INTO launch_log (item_id, target, launched_at, succeeded) VALUES ($item, $target, $at, $succeeded);";
-            command.Parameters.AddWithValue("$item", item.Id);
+                "INSERT INTO launch_log (item_id, target, launched_at, succeeded, kind, display_name) VALUES ($item, $target, $at, $succeeded, $kind, $name);";
+            // 登録していない項目(自動のタブやフォルダの展開から開いたもの)は ID を持たないので、空にする
+            command.Parameters.AddWithValue("$item", item.Id > 0 ? item.Id : DBNull.Value);
             command.Parameters.AddWithValue("$target", item.Target);
             command.Parameters.AddWithValue("$at", time.GetUtcNow().ToString("O"));
             command.Parameters.AddWithValue("$succeeded", succeeded ? 1 : 0);
+            command.Parameters.AddWithValue("$kind", (int)item.Kind);
+            command.Parameters.AddWithValue("$name", item.DisplayName);
             command.ExecuteNonQuery();
         }
         catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException or System.IO.IOException or UnauthorizedAccessException)
