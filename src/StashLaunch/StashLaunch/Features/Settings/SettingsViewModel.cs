@@ -59,13 +59,13 @@ public sealed class SettingsViewModel : IDisposable
             .AddTo(ref _disposables);
 
         var current = mediator.QueryAsync(new GetSettingsQuery()).GetAwaiter().GetResult();
-        _handledHotkey = current.ShowHotkey;
 
         ShowHotkey = new BindableReactiveProperty<string>(current.ShowHotkey).AddTo(ref _disposables);
         HotkeyError = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
         Message = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
         ShowHotkey
             .Skip(1)
+            .Do(_ => _inputVersion++)
             .Debounce(TypingDelay)
             .ObserveOnCurrentSynchronizationContext()
             .Subscribe(OnHotkeyTyped)
@@ -202,9 +202,15 @@ public sealed class SettingsViewModel : IDisposable
         return property;
     }
 
-    /// 最後に保存を試みたホットキー。登録できずに前のキーへ戻されたキーを、窓を閉じるときに保存し直さないために使う。
+    /// <summary>
+    /// ホットキーの入力欄を書き換えた回数。同じ文字に打ち直したときも、新しい入力として数える。
     /// </summary>
-    private string _handledHotkey;
+    private int _inputVersion;
+
+    /// <summary>
+    /// 最後に保存を試みたときの <see cref="_inputVersion"/>。登録できずに前のキーへ戻されたキーを、窓を閉じるときに保存し直さないために使う。
+    /// </summary>
+    private int _handledVersion;
 
     /// <summary>最後の保存に失敗したかどうか。窓を閉じるときに、保存できなかったことを知らせるのに使う。</summary>
     private bool _lastSaveFailed;
@@ -215,7 +221,7 @@ public sealed class SettingsViewModel : IDisposable
     /// <returns>最後の保存ができたか、保存するものが無ければ <see langword="true"/>。保存できなかったら <see langword="false"/>。</returns>
     public async Task<bool> FlushAsync()
     {
-        if (ShowHotkey.Value.Trim() != _handledHotkey)
+        if (_handledVersion != _inputVersion)
             OnHotkeyTyped(ShowHotkey.Value);
 
         var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -242,7 +248,7 @@ public sealed class SettingsViewModel : IDisposable
     private void OnHotkeyTyped(string text)
     {
         var hotkey = text.Trim();
-        _handledHotkey = hotkey;
+        _handledVersion = _inputVersion;
         if (!HotkeyGesture.TryParse(text, out _))
         {
             HotkeyError.Value = "「Ctrl+Alt+S」のように、修飾キーとキーを + でつないで書いてください。";
