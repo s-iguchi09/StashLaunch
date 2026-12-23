@@ -34,6 +34,9 @@ public static class TileInteractionBehavior
     /// <summary>マウスを置いてから、置いたとみなすまでの時間。</summary>
     private static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(450);
 
+    /// <summary>選んだマスを見せるためにスクロールしている途中かどうか。UI スレッドで読み書きする。</summary>
+    private static bool _bringingIntoView;
+
     /// <summary>マウスを置いたとみなすまでのタイマー。要素ごとに持つ。</summary>
     private static readonly DependencyProperty HoverTimerProperty = DependencyProperty.RegisterAttached(
         "HoverTimer", typeof(DispatcherTimer), typeof(TileInteractionBehavior), new PropertyMetadata(null));
@@ -105,8 +108,14 @@ public static class TileInteractionBehavior
     /// <param name="e">変更の内容。</param>
     private static void OnBringIntoViewWhenChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue is true && sender is FrameworkElement element)
-            element.BringIntoView();
+        if (e.NewValue is not true || sender is not FrameworkElement element)
+            return;
+
+        // 選んだマスを見せるためのスクロールは、利用者のスクロールではないので、展開した一覧を閉じない。
+        // スクロールの通知はレイアウトの中で届くので、レイアウトが終わるまでの間を除く
+        _bringingIntoView = true;
+        element.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => _bringingIntoView = false);
+        element.BringIntoView();
     }
 
     /// <summary>
@@ -341,11 +350,16 @@ public static class TileInteractionBehavior
     /// <summary>
     /// ScrollViewer 自身が動いたときだけ、コマンドを実行する。展開した一覧の中のスクロールは、ここまで伝わってきても無視する。
     /// </summary>
+    /// <remarks>
+    /// マスを作り直して中身の大きさが変わったときや、選んだマスを見せるために動いたときは、利用者のスクロールではないので無視する。
+    /// </remarks>
     /// <param name="sender">対象の ScrollViewer。</param>
     /// <param name="e">スクロールの内容。</param>
     private static void OnScrollChanged(object sender, System.Windows.Controls.ScrollChangedEventArgs e)
     {
-        if (!ReferenceEquals(e.OriginalSource, sender) || (e.VerticalChange == 0 && e.HorizontalChange == 0))
+        if (_bringingIntoView || !ReferenceEquals(e.OriginalSource, sender) || (e.VerticalChange == 0 && e.HorizontalChange == 0))
+            return;
+        if (e.ExtentHeightChange != 0 || e.ExtentWidthChange != 0 || e.ViewportHeightChange != 0 || e.ViewportWidthChange != 0)
             return;
 
         var command = GetScrollCommand((DependencyObject)sender);
