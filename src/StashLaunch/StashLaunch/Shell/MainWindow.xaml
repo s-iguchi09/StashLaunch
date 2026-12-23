@@ -72,6 +72,15 @@
             FontSize="18"
             Padding="10,0,40,0"
             Text="{Binding SearchText.Value, UpdateSourceTrigger=PropertyChanged}">
+            <TextBox.Resources>
+                <!--
+                    テーマの入力欄の背景は、入力中ほぼ不透明になり、窓の Acrylic が透けない。
+                    明るいテーマでも暗いテーマでも馴染むよう、灰色を薄く重ねるだけにする。
+                -->
+                <SolidColorBrush x:Key="ControlFillColorDefaultBrush" Color="#14808080" />
+                <SolidColorBrush x:Key="ControlFillColorSecondaryBrush" Color="#1E808080" />
+                <SolidColorBrush x:Key="ControlFillColorInputActiveBrush" Color="#1E808080" />
+            </TextBox.Resources>
             <shell:GuardedKeyBindings.Bindings>
                 <!--  タブの切り替えと操作  -->
                 <KeyBinding Key="Tab" Command="{Binding Board.CycleTabCommand}" CommandParameter="{StaticResource PlusOne}" Modifiers="Control" />
