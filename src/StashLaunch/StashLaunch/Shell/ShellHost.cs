@@ -149,6 +149,9 @@ public sealed class ShellHost : IDisposable
         builder.Services.AddSingleton(_ => singleInstance); // 終了時にホストが破棄するよう、ファクトリーで登録する
         builder.Services.AddSingleton<UnhandledExceptionRecorder>();
         builder.Services.AddSingleton<SettingsStore>();
+        builder.Services.AddSingleton<SettingsWindowService>();
+        builder.Services.AddSingleton<ISettingsWindow>(services => services.GetRequiredService<SettingsWindowService>());
+        builder.Services.AddTransient<SettingsViewModel>();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<StashDatabase>();
         builder.Services.AddSingleton<IconCache>();

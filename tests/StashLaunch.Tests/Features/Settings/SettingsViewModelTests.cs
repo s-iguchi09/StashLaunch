@@ -1,0 +1,130 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using R3;
+using StashLaunch.Features.Settings;
+using StashLaunch.Shared;
+using StashLaunch.Shared.Mediator;
+using System.IO;
+
+namespace StashLaunch.Tests.Features.Settings;
+
+/// <summary>
+/// <see cref="SettingsViewModel"/> と、設定の窓を開く要求のテスト。
+/// </summary>
+public sealed class SettingsViewModelTests : IDisposable
+{
+    /// <summary>設定を置くフォルダ。</summary>
+    private readonly TemporaryDirectory _directory = new();
+
+    /// <summary>設定の保存先。</summary>
+    private readonly SettingsStore _store;
+
+    /// <summary>窓を開いた回数を数える偽物。</summary>
+    private readonly FakeSettingsWindow _window = new();
+
+    /// <summary>サービス。</summary>
+    private readonly ServiceProvider _services;
+
+    /// <summary>
+    /// 空のフォルダに設定を作り、ハンドラーを登録する。
+    /// </summary>
+    public SettingsViewModelTests()
+    {
+        var paths = new AppPaths(Path.Combine(_directory.Path, "data"));
+        _store = new SettingsStore(paths, NullLogger<SettingsStore>.Instance);
+        _store.Load();
+
+        var services = new ServiceCollection();
+        services.AddSingleton(paths);
+        services.AddSingleton(_store);
+        services.AddSingleton<ISettingsWindow>(_window);
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        services.AddMediator(typeof(SettingsStore).Assembly);
+        _services = services.BuildServiceProvider();
+    }
+
+    /// <summary>要求の送り先。</summary>
+    private IMediator Mediator => _services.GetRequiredService<IMediator>();
+
+    /// <summary>正しいホットキーを書いたら、少し待ってから保存し、変わったことを知らせる。</summary>
+    [Fact]
+    public async Task ShowHotkey_正しいホットキーを保存する()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        using var viewModel = new SettingsViewModel(Mediator);
+        var changed = new List<AppSettings>();
+        using var subscription = _store.Changed.Subscribe(s => changed.Add(s));
+
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+";
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
+        await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+K");
+
+        viewModel.HotkeyError.Value.Should().BeEmpty();
+        changed.Select(s => s.ShowHotkey).Should().Equal("Ctrl+Alt+K");
+    }
+
+    /// <summary>正しくないホットキーは保存せず、お知らせを出す。</summary>
+    [Fact]
+    public async Task ShowHotkey_正しくないホットキーは保存しない()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        using var viewModel = new SettingsViewModel(Mediator);
+
+        viewModel.ShowHotkey.Value = "K";
+        await WaitUntilAsync(() => viewModel.HotkeyError.Value.Length > 0);
+
+        _store.Current.ShowHotkey.Should().Be(AppSettings.DefaultShowHotkey);
+    }
+
+    /// <summary>設定の窓を開く要求で、窓を開く。</summary>
+    [Fact]
+    public async Task OpenSettings_窓を開く()
+    {
+        await Mediator.SendAsync(new OpenSettingsCommand());
+
+        _window.ShowCount.Should().Be(1);
+    }
+
+    /// <summary>
+    /// サービスとフォルダを片付ける。
+    /// </summary>
+    public void Dispose()
+    {
+        _services.Dispose();
+        _store.Dispose();
+        _directory.Dispose();
+    }
+
+    /// <summary>
+    /// 条件が満たされるまで待つ。5 秒で打ち切る。
+    /// </summary>
+    /// <param name="condition">条件。</param>
+    /// <returns>待ち終わり。</returns>
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException("条件が満たされませんでした。");
+            await Task.Delay(10);
+        }
+    }
+
+    /// <summary>
+    /// 窓を開いた回数を数える偽物。
+    /// </summary>
+    private sealed class FakeSettingsWindow : ISettingsWindow
+    {
+        /// <summary>窓を開いた回数。</summary>
+        public int ShowCount { get; private set; }
+
+        /// <summary>
+        /// 開いた回数を数える。
+        /// </summary>
+        public void Show() => ShowCount++;
+    }
+}

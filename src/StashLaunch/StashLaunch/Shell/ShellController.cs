@@ -46,6 +46,9 @@ public sealed class ShellController(
     /// <summary>右クリックメニューを出したり外したりしている途中かどうか。</summary>
     private bool _isChangingContextMenu;
 
+    /// <summary>最後に登録しようとしたホットキーの設定値。設定が変わったときに、登録し直すかを決めるのに使う。</summary>
+    private string? _registeredHotkey;
+
     /// <summary>
     /// 常駐を始める。
     /// </summary>
@@ -56,6 +59,13 @@ public sealed class ShellController(
         tray.ExitRequested.Subscribe(_ => Send(new ExitApplicationCommand())).AddTo(ref _disposables);
         singleInstance.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _disposables);
         tray.ContextMenuToggleRequested.Subscribe(unit => _ = ToggleContextMenuAsync()).AddTo(ref _disposables);
+        tray.SettingsRequested.Subscribe(_ => Send(new OpenSettingsCommand())).AddTo(ref _disposables);
+
+        // 設定の窓でホットキーを変えたら、登録し直す
+        settings.Changed
+            .Where(current => current.ShowHotkey != _registeredHotkey)
+            .Subscribe(_ => RegisterHotkey())
+            .AddTo(ref _disposables);
 
         // 右クリックメニューからのパスはスレッドプールで届くので、UI スレッドに移してからグリッドの待ち行列に入れる
         contextMenuPipe.Received
@@ -216,12 +226,13 @@ public sealed class ShellController(
     private void RegisterHotkey()
     {
         var text = settings.Current.ShowHotkey;
+        _registeredHotkey = text;
         if (!HotkeyGesture.TryParse(text, out var gesture))
         {
             logger.LogWarning("ホットキーの書き方が正しくありません。設定値: {Hotkey}", text);
             tray.ShowWarning(
                 "ホットキーの設定が正しくありません",
-                $"settings.json の showHotkey を読み取れないため、既定の {AppSettings.DefaultShowHotkey} を使います。");
+                $"設定のホットキーを読み取れないため、既定の {AppSettings.DefaultShowHotkey} を使います。");
             text = AppSettings.DefaultShowHotkey;
             HotkeyGesture.TryParse(text, out gesture);
         }
@@ -235,7 +246,7 @@ public sealed class ShellController(
         logger.LogWarning("ホットキーを登録できませんでした。{Hotkey}", text);
         tray.ShowWarning(
             $"{text} を使えません",
-            "ほかのアプリが使っているようです。settings.json の showHotkey を変えて起動し直してください。窓はトレイのアイコンからも出せます。");
+            "ほかのアプリが使っているようです。トレイのメニューの「設定」で、ホットキーを変えてください。窓はトレイのアイコンからも出せます。");
     }
 
     /// <summary>
