@@ -752,7 +752,9 @@ public sealed class StashBoardViewModel : IDisposable
     {
         // 自動のタブは索引の変化で読み直し、同じ位置に別の項目が入ることがあるので、選んでいた項目を ID で追う
         var selectedId = tab.IsManual ? null : SelectedTile?.Item?.Id;
-        CollapseExpansion();
+
+        // 展開していた中身は、作り直した後も同じ項目(ID と対象が同じ)のマスがあれば、そのマスへ引き継ぐ。無ければ閉じる
+        var expanded = DetachExpansion();
         foreach (var tile in Tiles)
             tile.Dispose();
         Tiles.Clear();
@@ -786,6 +788,9 @@ public sealed class StashBoardViewModel : IDisposable
 
         if (selectedId is { } id)
             SelectedIndex.Value = Tiles.FirstOrDefault(tile => tile.Item?.Id == id)?.Index ?? -1;
+
+        if (expanded is var (parent, expansion))
+            AttachExpansion(parent, expansion);
 
         foreach (var tile in Tiles)
             tile.IsSelected.Value = tile.Index == SelectedIndex.Value;
@@ -1401,6 +1406,44 @@ public sealed class StashBoardViewModel : IDisposable
             Expand(tile);
         else
             CollapseExpansion();
+    }
+
+    /// <summary>
+    /// 展開した中身を、破棄せずに今のマスから外す。マスを作り直す前に呼ぶ。
+    /// </summary>
+    /// <returns>展開していた項目と中身。展開していなければ <see langword="null"/>。</returns>
+    private (StashItem Parent, FolderExpansionViewModel Expansion)? DetachExpansion()
+    {
+        if (_expandedTile is not { Item: { } parent } tile || tile.Expansion.Value is not { } expansion)
+        {
+            CollapseExpansion();
+            return null;
+        }
+
+        _expandedTile = null;
+        tile.IsExpanded.Value = false;
+        tile.Expansion.Value = null;
+        return (parent, expansion);
+    }
+
+    /// <summary>
+    /// 外しておいた中身を、同じ項目(ID と対象が同じ)の新しいマスに付け直す。そのマスが無ければ中身を閉じる。
+    /// </summary>
+    /// <param name="parent">展開していた項目。</param>
+    /// <param name="expansion">展開していた中身。</param>
+    private void AttachExpansion(StashItem parent, FolderExpansionViewModel expansion)
+    {
+        var tile = Tiles.FirstOrDefault(tile => tile.Item is { } item && item.Id == parent.Id && item.Target == parent.Target);
+        if (tile is null)
+        {
+            expansion.Dispose();
+            _isExpanded.Value = false;
+            return;
+        }
+
+        tile.Expansion.Value = expansion;
+        tile.IsExpanded.Value = true;
+        _expandedTile = tile;
     }
 
     /// <summary>

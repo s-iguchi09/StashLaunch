@@ -399,6 +399,33 @@ public class StashBoardTabTests
         ((ICommand)board.MoveSelectionCommand).CanExecute(1).Should().BeTrue();
     }
 
+    /// <summary>自動のタブを読み直しても、展開した中身を同じ項目の新しいマスへ引き継ぐ。</summary>
+    [Fact]
+    public async Task RefreshAutoTab_展開した中身を引き継ぐ()
+    {
+        using var context = new StashTestContext();
+        var folder = context.CreateFolder("Docs");
+        File.WriteAllText(Path.Combine(folder, "a.txt"), string.Empty);
+        context.Index.Replace(IndexerService.DesktopSource, [new(StashItemKind.Folder, folder, "Docs", string.Empty)]);
+        using var board = await CreateLoadedBoardAsync(context);
+        Execute(board.SelectTabCommand, board.Tabs.Single(t => t.Kind == TabKind.Category));
+        await WaitUntilAsync(() => TargetsOf(board).Count == 1);
+        var tile = board.Tiles.Single(t => t.Item?.Target == folder);
+        Execute(board.HoverCommand, tile);
+        var expansion = tile.Expansion.Value!;
+        await WaitUntilAsync(() => expansion.Entries.Count == 1);
+
+        context.Index.Replace(IndexerService.AppsSource, [new(StashItemKind.App, @"shell:AppsFolder\A", "A", string.Empty)]);
+        board.RefreshAutoTab();
+        await WaitUntilAsync(() => TargetsOf(board).Count == 2);
+
+        var rebuilt = board.Tiles.Single(t => t.Item?.Target == folder);
+        rebuilt.Should().NotBeSameAs(tile);
+        rebuilt.Expansion.Value.Should().BeSameAs(expansion);
+        rebuilt.IsExpanded.Value.Should().BeTrue();
+        expansion.Entries.Should().ContainSingle();
+    }
+
     /// <summary>展開した一覧のファイルを開くと、起動して閉じる。</summary>
     [Fact]
     public async Task Expand_ファイルを開くと閉じる()
