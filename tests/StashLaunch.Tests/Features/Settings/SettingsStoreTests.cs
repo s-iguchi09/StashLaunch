@@ -34,10 +34,10 @@ public sealed class SettingsStoreTests : IDisposable
     {
         _store.Load().Should().BeTrue();
 
-        _store.Current.Should().Be(new AppSettings());
+        _store.Current.Should().BeEquivalentTo(new AppSettings());
         File.ReadAllText(_paths.SettingsFile).Should().Contain("\"showHotkey\": \"Alt+Shift+Space\"");
         _store.Load().Should().BeTrue();
-        _store.Current.Should().Be(new AppSettings());
+        _store.Current.Should().BeEquivalentTo(new AppSettings());
     }
 
     /// <summary>書かれた値を読み込む。コメント、末尾のカンマ、知らない項目があってもよい。</summary>
@@ -49,6 +49,19 @@ public sealed class SettingsStoreTests : IDisposable
         _store.Load().Should().BeTrue();
 
         _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+S");
+    }
+
+    /// <summary>索引のフォルダの null と空の要素は除く。</summary>
+    [Theory]
+    [InlineData("{ \"indexFolders\": null }", new string[0])]
+    [InlineData("{ \"indexFolders\": [null, \"\", \"C:\\\\a\"] }", new[] { @"C:\a" })]
+    public void Load_索引のフォルダのnullを除く(string text, string[] expected)
+    {
+        Write(text);
+
+        _store.Load().Should().BeTrue();
+
+        _store.Current.IndexFolders.Should().Equal(expected);
     }
 
     /// <summary>壊れたファイルでは既定値になり、ファイルはそのまま残る。</summary>
@@ -64,7 +77,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         _store.Load().Should().BeFalse();
 
-        _store.Current.Should().Be(new AppSettings());
+        _store.Current.Should().BeEquivalentTo(new AppSettings());
         File.ReadAllText(_paths.SettingsFile).Should().Be(text);
     }
 

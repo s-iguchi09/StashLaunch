@@ -37,6 +37,7 @@ internal sealed class StashTestContext : IDisposable
         var services = new ServiceCollection();
         services.AddSingleton(Database);
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(Index);
         services.AddSingleton<IItemLauncher>(Launcher);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddMediator(typeof(StashDatabase).Assembly);
@@ -49,6 +50,9 @@ internal sealed class StashTestContext : IDisposable
 
     /// <summary>データベース。</summary>
     public StashDatabase Database { get; }
+
+    /// <summary>検索の索引。</summary>
+    public StashLaunch.Features.AppIndexing.AppIndex Index { get; } = new();
 
     /// <summary>起動を記録する偽物。</summary>
     public FakeLauncher Launcher { get; } = new();
@@ -94,6 +98,7 @@ internal sealed class StashTestContext : IDisposable
     public void Dispose()
     {
         _services.Dispose();
+        Index.Dispose();
         _directory.Dispose();
     }
 

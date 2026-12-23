@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using R3;
+using StashLaunch.Features.AppIndexing;
 using StashLaunch.Features.ContextMenu;
 using StashLaunch.Features.ItemExecution;
 using StashLaunch.Features.Settings;
@@ -152,6 +153,8 @@ public sealed class ShellHost : IDisposable
         builder.Services.AddSingleton<StashDatabase>();
         builder.Services.AddSingleton<IconCache>();
         builder.Services.AddSingleton<IItemLauncher, ShellItemLauncher>();
+        builder.Services.AddSingleton<AppIndex>();
+        builder.Services.AddSingleton<IndexerService>();
         builder.Services.AddSingleton<ContextMenuPackage>();
         builder.Services.AddSingleton<ContextMenuPipeService>();
         builder.Services.AddHostedService(services => services.GetRequiredService<ContextMenuPipeService>());

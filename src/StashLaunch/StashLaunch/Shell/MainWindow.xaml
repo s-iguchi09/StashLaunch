@@ -6,6 +6,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:board="clr-namespace:StashLaunch.Features.StashBoard"
+    xmlns:search="clr-namespace:StashLaunch.Features.InstantSearch"
     xmlns:shell="clr-namespace:StashLaunch.Shell"
     Title="StashLaunch"
     Width="560"
@@ -37,7 +38,7 @@
     </Window.Resources>
 
     <Window.InputBindings>
-        <KeyBinding Key="Escape" Command="{Binding HideCommand}" />
+        <KeyBinding Key="Escape" Command="{Binding EscapeCommand}" />
     </Window.InputBindings>
 
     <Grid Margin="16">
@@ -71,12 +72,43 @@
                 <KeyBinding Key="Enter" Command="{Binding Board.LaunchSelectedCommand}" />
                 <KeyBinding Key="Delete" Command="{Binding Board.UnstashSelectedCommand}" />
                 <KeyBinding Key="Z" Command="{Binding Board.UndoByKeyCommand}" Modifiers="Control" />
+                <!--  検索欄に文字があるときは、検索の結果の一覧を操作する  -->
+                <KeyBinding Key="Up" Command="{Binding Search.MoveSelectionCommand}" CommandParameter="{StaticResource MinusOne}" />
+                <KeyBinding Key="Down" Command="{Binding Search.MoveSelectionCommand}" CommandParameter="{StaticResource PlusOne}" />
+                <KeyBinding Key="Enter" Command="{Binding Search.LaunchSelectedCommand}" />
+                <KeyBinding Key="P" Command="{Binding Search.ToggleStashSelectedCommand}" Modifiers="Control" />
             </shell:GuardedKeyBindings.Bindings>
         </TextBox>
 
+        <!--  検索欄が空のときは Stash のグリッド、文字があるときは検索の結果の一覧を出す  -->
         <board:StashBoardView
             Grid.Row="1"
             Margin="-2,12,-2,0"
-            DataContext="{Binding Board}" />
+            DataContext="{Binding Board}">
+            <board:StashBoardView.Style>
+                <Style TargetType="board:StashBoardView">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding DataContext.Search.IsActive.Value, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </board:StashBoardView.Style>
+        </board:StashBoardView>
+        <search:InstantSearchView
+            Grid.Row="1"
+            Margin="-2,12,-2,0"
+            DataContext="{Binding Search}">
+            <search:InstantSearchView.Style>
+                <Style TargetType="search:InstantSearchView">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsActive.Value}" Value="True">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </search:InstantSearchView.Style>
+        </search:InstantSearchView>
     </Grid>
 </Window>

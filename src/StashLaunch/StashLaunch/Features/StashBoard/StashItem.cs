@@ -15,6 +15,9 @@ public enum StashItemKind
 
     /// <summary>Web の URL。</summary>
     Url = 2,
+
+    /// <summary>アプリ。対象は「shell:AppsFolder\」に続く、Windows のアプリの一覧での名前。</summary>
+    App = 3,
 }
 
 /// <summary>
@@ -36,7 +39,7 @@ public sealed record StashItem(long Id, long TabId, StashItemKind Kind, string T
     {
         get
         {
-            if (Kind == StashItemKind.Url)
+            if (Kind is StashItemKind.Url or StashItemKind.App)
                 return false;
 
             // 「//server/share」のような書き方もあるので、区切りをそろえたルートで見分ける
@@ -53,7 +56,7 @@ public sealed record StashItem(long Id, long TabId, StashItemKind Kind, string T
     public string LogName => $"項目 {Id} ({Kind})";
 
     /// <summary>
-    /// 対象がいまも存在するかを調べる。URL は調べず、常に存在するとみなす。
+    /// 対象がいまも存在するかを調べる。URL とアプリは調べず、常に存在するとみなす。
     /// </summary>
     /// <returns>存在すれば <see langword="true"/>。</returns>
     public bool Exists() => Kind switch
