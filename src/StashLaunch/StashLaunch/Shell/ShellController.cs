@@ -277,7 +277,8 @@ public sealed class ShellController(
         logger.LogInformation("前のホットキーを登録し直しました。{Hotkey}", fallback.Text);
         try
         {
-            settings.Update(current => current with { ShowHotkey = fallback.Text });
+            // 戻す間に、利用者がほかのキーを保存していたら、そちらを残す
+            settings.Update(current => current.ShowHotkey == failed ? current with { ShowHotkey = fallback.Text } : current);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

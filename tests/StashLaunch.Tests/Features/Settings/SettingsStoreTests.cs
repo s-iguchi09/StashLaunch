@@ -131,6 +131,34 @@ public sealed class SettingsStoreTests : IDisposable
         File.ReadAllText(_paths.SettingsFile).Should().Contain("Tools");
     }
 
+    /// <summary>起動時に読めなかったファイルを利用者が直していたら、直した中身を元に保存し、原本の控えも残す。</summary>
+    [Fact]
+    public void Update_直したファイルの項目を残す()
+    {
+        Write("{ \"showHotkey\": ");
+        _store.Load().Should().BeFalse();
+        Write("{ \"columns\": 9 }");
+
+        _store.Update(settings => settings with { ShowHotkey = "Ctrl+Alt+K" });
+
+        _store.Current.Columns.Should().Be(9);
+        _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+K");
+        Directory.GetFiles(_paths.DataDirectory, "settings.json.broken-*").Should().ContainSingle();
+    }
+
+    /// <summary>中身が同じなら、一覧を作り直しただけでは変わったと知らせない。</summary>
+    [Fact]
+    public void Save_中身が同じなら知らせない()
+    {
+        _store.Load();
+        var received = new List<AppSettings>();
+        using var subscription = _store.Changed.Subscribe(s => received.Add(s));
+
+        _store.Save(_store.Current with { IndexFolders = _store.Current.IndexFolders.ToList() });
+
+        received.Should().BeEmpty();
+    }
+
     /// <summary>null と書かれた項目は既定値になる。</summary>
     [Fact]
     public void Load_nullの項目は既定値にする()

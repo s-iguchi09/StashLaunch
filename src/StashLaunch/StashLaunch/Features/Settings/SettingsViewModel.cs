@@ -66,9 +66,10 @@ public sealed class SettingsViewModel : IDisposable
         ShowHotkey
             .Skip(1)
             .Do(_ => _inputVersion++)
+            .Select(text => (Text: text, Version: _inputVersion))
             .Debounce(TypingDelay)
             .ObserveOnCurrentSynchronizationContext()
-            .Subscribe(OnHotkeyTyped)
+            .Subscribe(input => OnHotkeyTyped(input.Text, input.Version))
             .AddTo(ref _disposables);
 
         Layout = Bind(current.Layout, (settings, value) => settings with { Layout = value });
@@ -222,7 +223,7 @@ public sealed class SettingsViewModel : IDisposable
     public async Task<bool> FlushAsync()
     {
         if (_handledVersion != _inputVersion)
-            OnHotkeyTyped(ShowHotkey.Value);
+            OnHotkeyTyped(ShowHotkey.Value, _inputVersion);
 
         var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _idle = idle;
@@ -245,10 +246,11 @@ public sealed class SettingsViewModel : IDisposable
     /// 打ち終えたホットキーの書き方を確かめ、正しければ保存する。正しくなければお知らせを出し、保存しない。
     /// </summary>
     /// <param name="text">ホットキー。</param>
-    private void OnHotkeyTyped(string text)
+    /// <param name="version">この入力をしたときの、入力欄を書き換えた回数。</param>
+    private void OnHotkeyTyped(string text, int version)
     {
         var hotkey = text.Trim();
-        _handledVersion = _inputVersion;
+        _handledVersion = version;
         if (!HotkeyGesture.TryParse(text, out _))
         {
             HotkeyError.Value = "「Ctrl+Alt+S」のように、修飾キーとキーを + でつないで書いてください。";
