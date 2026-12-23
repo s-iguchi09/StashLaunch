@@ -65,6 +65,11 @@ public static class GuardedKeyBindings
         if (sender is not UIElement element || element.GetValue(BindingsProperty) is not FreezableCollection<KeyBinding> bindings)
             return;
 
+        // IME が変換中に使うキー(確定の Enter、候補を選ぶ上下など)は IME に渡す。
+        // KeyGesture は IME が処理したキーも元のキーとして一致させるので、ここで除く
+        if (e.Key == Key.ImeProcessed)
+            return;
+
         foreach (var binding in bindings)
         {
             if (binding.Command is not { } command || !binding.Gesture.Matches(element, e))
