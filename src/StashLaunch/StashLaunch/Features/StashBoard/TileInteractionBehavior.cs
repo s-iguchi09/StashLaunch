@@ -34,8 +34,9 @@ public static class TileInteractionBehavior
     /// <summary>マウスを置いてから、置いたとみなすまでの時間。</summary>
     private static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(450);
 
-    /// <summary>選んだマスを見せるためにスクロールしている途中かどうか。UI スレッドで読み書きする。</summary>
-    private static bool _bringingIntoView;
+    /// <summary>選んだマスを見せるためにスクロールしている途中かどうか。スクロールする ScrollViewer ごとに持つ。</summary>
+    private static readonly DependencyProperty BringingIntoViewProperty = DependencyProperty.RegisterAttached(
+        "BringingIntoView", typeof(bool), typeof(TileInteractionBehavior), new PropertyMetadata(false));
 
     /// <summary>マウスを置いたとみなすまでのタイマー。要素ごとに持つ。</summary>
     private static readonly DependencyProperty HoverTimerProperty = DependencyProperty.RegisterAttached(
@@ -112,10 +113,28 @@ public static class TileInteractionBehavior
             return;
 
         // 選んだマスを見せるためのスクロールは、利用者のスクロールではないので、展開した一覧を閉じない。
-        // スクロールの通知はレイアウトの中で届くので、レイアウトが終わるまでの間を除く
-        _bringingIntoView = true;
-        element.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => _bringingIntoView = false);
+        // スクロールの通知はレイアウトの中で届くので、レイアウトが終わるまでの間、マスを含む ScrollViewer でだけ除く
+        if (FindScrollViewer(element) is { } viewer)
+        {
+            viewer.SetValue(BringingIntoViewProperty, true);
+            element.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => viewer.ClearValue(BringingIntoViewProperty));
+        }
         element.BringIntoView();
+    }
+
+    /// <summary>
+    /// 要素を含む、いちばん近い ScrollViewer を探す。
+    /// </summary>
+    /// <param name="element">対象の要素。</param>
+    /// <returns>ScrollViewer。無ければ <see langword="null"/>。</returns>
+    private static System.Windows.Controls.ScrollViewer? FindScrollViewer(DependencyObject element)
+    {
+        for (var current = System.Windows.Media.VisualTreeHelper.GetParent(element); current is not null; current = System.Windows.Media.VisualTreeHelper.GetParent(current))
+        {
+            if (current is System.Windows.Controls.ScrollViewer viewer)
+                return viewer;
+        }
+        return null;
     }
 
     /// <summary>
@@ -343,9 +362,23 @@ public static class TileInteractionBehavior
             return;
 
         viewer.ScrollChanged -= OnScrollChanged;
+        viewer.PreviewMouseWheel -= OnUserScrollInput;
+        viewer.PreviewMouseDown -= OnUserScrollInput;
         if (e.NewValue is not null)
+        {
             viewer.ScrollChanged += OnScrollChanged;
+            viewer.PreviewMouseWheel += OnUserScrollInput;
+            viewer.PreviewMouseDown += OnUserScrollInput;
+        }
     }
+
+    /// <summary>
+    /// 利用者がホイールやスクロールバーで動かし始めたら、選んだマスを見せるための除外をやめる。そのスクロールでは、展開した一覧を閉じる。
+    /// </summary>
+    /// <param name="sender">対象の ScrollViewer。</param>
+    /// <param name="e">入力の内容。</param>
+    private static void OnUserScrollInput(object sender, InputEventArgs e) =>
+        ((DependencyObject)sender).ClearValue(BringingIntoViewProperty);
 
     /// <summary>
     /// ScrollViewer 自身が動いたときだけ、コマンドを実行する。展開した一覧の中のスクロールは、ここまで伝わってきても無視する。
@@ -357,7 +390,7 @@ public static class TileInteractionBehavior
     /// <param name="e">スクロールの内容。</param>
     private static void OnScrollChanged(object sender, System.Windows.Controls.ScrollChangedEventArgs e)
     {
-        if (_bringingIntoView || !ReferenceEquals(e.OriginalSource, sender) || (e.VerticalChange == 0 && e.HorizontalChange == 0))
+        if ((bool)((DependencyObject)sender).GetValue(BringingIntoViewProperty) || !ReferenceEquals(e.OriginalSource, sender) || (e.VerticalChange == 0 && e.HorizontalChange == 0))
             return;
         if (e.ExtentHeightChange != 0 || e.ExtentWidthChange != 0 || e.ViewportHeightChange != 0 || e.ViewportWidthChange != 0)
             return;
