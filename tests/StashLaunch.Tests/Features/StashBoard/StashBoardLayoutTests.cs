@@ -85,8 +85,12 @@ public class StashBoardLayoutTests
         Execute(board.SelectTabCommand, board.Tabs.Single(t => t.Kind == TabKind.Category));
 
         board.Reset();
+        var kind = board.CurrentTab.Value.Kind;
 
-        board.CurrentTab.Value.Kind.Should().Be(expected);
+        // 切り替えた後の読み込みが終わってから、一時フォルダを消す
+        await board.LoadAsync();
+        await Task.Delay(200);
+        kind.Should().Be(expected);
     }
 
     /// <summary>
