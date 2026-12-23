@@ -1039,6 +1039,8 @@ public sealed class StashBoardViewModel : IDisposable
         CurrentTab.Value = tab;
         // 読み込みの途中なら、前のタブの結果を新しいタブの見出しの下に出さないよう、その結果を捨てる
         _generation++;
+        // 読み込みが終わるまで、前のタブのマスを新しいタブの見出しの下で触れないよう、マスを空にしておく
+        Rebuild([], tab);
         Enqueue(ct => new ValueTask(LoadAsync(ct)));
     }
 
@@ -1213,10 +1215,11 @@ public sealed class StashBoardViewModel : IDisposable
     /// <returns>処理の完了。</returns>
     private async ValueTask SendToTabAsync(StashTileViewModel tile, TabViewModel tab, CancellationToken cancellationToken)
     {
-        // 受け付けてから順番が来るまでに読み直していることがある(自動のタブは起動のたびに読み直す)ので、今のマスから同じ項目を探す
+        // 受け付けてから順番が来るまでに読み直していることがある(自動のタブは起動のたびに読み直す)ので、今のマスから同じ ID の項目を探す。
+        // 手動の項目の ID は一意で、自動の項目の ID は種類と対象ごとに固定なので、別のタブの同じ対象を取り違えない
         if (tile.Item is not { } requested || !tab.IsManual)
             return;
-        var item = Tiles.Select(t => t.Item).FirstOrDefault(i => i is not null && i.Kind == requested.Kind && i.Target == requested.Target && (i.Id > 0) == (requested.Id > 0));
+        var item = Tiles.Select(t => t.Item).FirstOrDefault(i => i is not null && i.Id == requested.Id);
         if (item is null)
             return;
 

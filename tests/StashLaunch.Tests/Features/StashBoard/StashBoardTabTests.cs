@@ -72,6 +72,37 @@ public class StashBoardTabTests
         (await context.Mediator.QueryAsync(new GetTabItemsQuery(tab.Id))).Select(i => i.Target).Should().Equal(paths[0]);
     }
 
+    /// <summary>
+    /// タブを切り替えたら、読み込みを待たずに前のタブのマスを消す。前のタブのマスから送っても、切り替え先の同じ対象は動かさない。
+    /// </summary>
+    [Fact]
+    public async Task SelectTab_前のタブのマスを消し_別のタブの同じ対象を取り違えない()
+    {
+        using var context = new StashTestContext();
+        using var board = await CreateLoadedBoardAsync(context);
+        var file = context.CreateFile("a.txt");
+        var second = await AddTabAsync(board);
+        Execute(board.DropCommand, new StashDrop(0, [file], null));
+        await WaitUntilAsync(() => TargetsOf(board).Count == 1);
+        var third = await AddTabAsync(board);
+        Execute(board.SelectTabCommand, board.Tabs[0]);
+        await WaitUntilAsync(() => board.CurrentTab.Value.Id == StashDatabase.DefaultTabId);
+        Execute(board.DropCommand, new StashDrop(0, [file], null));
+        await WaitUntilAsync(() => TargetsOf(board).Count == 1);
+        var oldTile = board.Tiles[0];
+
+        Execute(board.SelectTabCommand, second);
+        TargetsOf(board).Should().BeEmpty();
+        Execute(third.SendHereCommand, oldTile);
+        await WaitUntilAsync(() => TargetsOf(board).Count == 1);
+        // 操作は 1 つずつ順に行うので、後ろに入れた登録が見えれば、送る操作も終わっている
+        Execute(board.DropCommand, new StashDrop(1, [context.CreateFile("b.txt")], null));
+        await WaitUntilAsync(() => TargetsOf(board).Count == 2);
+
+        (await context.Mediator.QueryAsync(new GetTabItemsQuery(second.Id))).Select(i => i.Target).Should().Contain(file);
+        (await context.Mediator.QueryAsync(new GetTabItemsQuery(third.Id))).Should().BeEmpty();
+    }
+
     /// <summary>タブの見出しへ外のファイルを落とすと、そのタブの末尾に登録する。</summary>
     [Fact]
     public async Task TabDrop_見出しへ落としたファイルをそのタブに登録する()
