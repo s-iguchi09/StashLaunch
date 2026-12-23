@@ -26,4 +26,69 @@ public sealed record AppSettings
         get => _indexFolders;
         init => _indexFolders = value?.Where(folder => !string.IsNullOrWhiteSpace(folder)).ToList() ?? [];
     }
+
+    /// <summary>グリッドの列数の最小値。</summary>
+    public const int MinColumns = 3;
+
+    /// <summary>グリッドの列数の最大値。</summary>
+    public const int MaxColumns = 10;
+
+    /// <summary>グリッドの行数(リストの表示数)の最小値。</summary>
+    public const int MinRows = 1;
+
+    /// <summary>グリッドの行数(リストの表示数)の最大値。</summary>
+    public const int MaxRows = 8;
+
+    /// <summary>グリッドの列数の既定値。</summary>
+    public const int DefaultColumns = 6;
+
+    /// <summary>グリッドの行数(リストの表示数)の既定値。</summary>
+    public const int DefaultRows = 3;
+
+    /// <summary>グリッドの列数。範囲外の値は範囲に収める。</summary>
+    private readonly int _columns = DefaultColumns;
+
+    /// <summary>グリッドの行数。範囲外の値は範囲に収める。</summary>
+    private readonly int _rows = DefaultRows;
+
+    /// <summary>検索欄が空のときの、登録した項目の並べ方。</summary>
+    public BoardLayout Layout { get; init; } = BoardLayout.Grid;
+
+    /// <summary>グリッドの列数(横の個数)。3〜10。範囲外の値は範囲に収める。</summary>
+    public int Columns
+    {
+        get => _columns;
+        init => _columns = Math.Clamp(value, MinColumns, MaxColumns);
+    }
+
+    /// <summary>グリッドの行数、リストでは表示する行の数。1〜8。範囲外の値は範囲に収める。</summary>
+    public int Rows
+    {
+        get => _rows;
+        init => _rows = Math.Clamp(value, MinRows, MaxRows);
+    }
+
+    /// <summary>マスの大きさ。マスの大きさと列数・行数から、窓の大きさを決める。</summary>
+    public TileSize TileSize { get; init; } = TileSize.Medium;
+
+    /// <summary>グリッドで、アイコンの下に名前を出すか。出さないときは説明(ツールチップ)だけにする。</summary>
+    public bool ShowLabels { get; init; } = true;
+
+    /// <summary>窓を出したときに開くタブ。</summary>
+    public InitialTab InitialTab { get; init; } = InitialTab.FirstTab;
+
+    /// <summary>窓を出す位置。</summary>
+    public WindowPosition WindowPosition { get; init; } = WindowPosition.CursorMonitorCenter;
+
+    /// <summary>フォーカスが外れたら窓を隠すか。窓の📌で一時的に止められる。</summary>
+    public bool AutoHide { get; init; } = true;
+
+    /// <summary>「よく使う」タブを出すか。</summary>
+    public bool ShowFrequentTab { get; init; } = true;
+
+    /// <summary>「履歴」タブを出すか。</summary>
+    public bool ShowRecentTab { get; init; } = true;
+
+    /// <summary>「カテゴリ」タブを出すか。</summary>
+    public bool ShowCategoryTab { get; init; } = true;
 }

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using R3;
 using StashLaunch.Features.Settings;
 using StashLaunch.Shared;
 using System.IO;
@@ -90,6 +91,61 @@ public sealed class SettingsStoreTests : IDisposable
         _store.Load().Should().BeTrue();
 
         _store.Current.ShowHotkey.Should().Be(AppSettings.DefaultShowHotkey);
+    }
+
+    /// <summary>レイアウトの項目を読み込む。列数と行数は範囲に収める。</summary>
+    [Theory]
+    [InlineData(0, 0, AppSettings.MinColumns, AppSettings.MinRows)]
+    [InlineData(99, 99, AppSettings.MaxColumns, AppSettings.MaxRows)]
+    [InlineData(7, 4, 7, 4)]
+    public void Load_列数と行数を範囲に収める(int columns, int rows, int expectedColumns, int expectedRows)
+    {
+        Write($"{{ \"columns\": {columns}, \"rows\": {rows}, \"layout\": \"list\", \"tileSize\": \"large\", \"showLabels\": false }}");
+
+        _store.Load().Should().BeTrue();
+
+        _store.Current.Columns.Should().Be(expectedColumns);
+        _store.Current.Rows.Should().Be(expectedRows);
+        _store.Current.Layout.Should().Be(BoardLayout.List);
+        _store.Current.TileSize.Should().Be(TileSize.Large);
+        _store.Current.ShowLabels.Should().BeFalse();
+    }
+
+    /// <summary>知らない名前や数値が書かれた列挙の項目だけ既定値にし、ほかの項目は読む。</summary>
+    [Theory]
+    [InlineData("\"huge\"")]
+    [InlineData("2")]
+    [InlineData("\"2\"")]
+    [InlineData("null")]
+    public void Load_読めない列挙はその項目だけ既定値にする(string tileSize)
+    {
+        Write($"{{ \"tileSize\": {tileSize}, \"windowPosition\": \"nearCursor\", \"columns\": 8 }}");
+
+        _store.Load().Should().BeTrue();
+
+        _store.Current.TileSize.Should().Be(TileSize.Medium);
+        _store.Current.WindowPosition.Should().Be(WindowPosition.NearCursor);
+        _store.Current.Columns.Should().Be(8);
+    }
+
+    /// <summary>保存した設定は次の読み込みで同じになり、変わったことを知らせる。同じ設定なら知らせない。</summary>
+    [Fact]
+    public void Save_保存して読み直すと同じになり_変わったことを知らせる()
+    {
+        _store.Load();
+        var received = new List<AppSettings>();
+        using var subscription = _store.Changed.Subscribe(s => received.Add(s));
+        var settings = _store.Current with { Columns = 9, InitialTab = InitialTab.LastOpened, AutoHide = false };
+
+        _store.Save(settings);
+        _store.Save(settings);
+
+        received.Should().Equal(settings);
+        File.Exists(_paths.SettingsFile + ".tmp").Should().BeFalse();
+        File.ReadAllText(_paths.SettingsFile).Should().Contain("\"initialTab\": \"lastOpened\"");
+        var reloaded = new SettingsStore(_paths, NullLogger<SettingsStore>.Instance);
+        reloaded.Load().Should().BeTrue();
+        reloaded.Current.Should().BeEquivalentTo(settings);
     }
 
     /// <summary>
