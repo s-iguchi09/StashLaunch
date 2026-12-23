@@ -33,6 +33,24 @@ public class MainWindowViewModelTests
         viewModel.SearchText.Value.Should().BeEmpty();
     }
 
+    /// <summary>📌のロック中と、自動で隠さない設定のときは、フォーカスが外れても隠さない。隠すとロックは外れる。</summary>
+    [Fact]
+    public void HidesOnDeactivate_ロックと設定に従う()
+    {
+        using var viewModel = new MainWindowViewModel(new RecordingMediator());
+        var initial = viewModel.HidesOnDeactivate;
+        viewModel.IsPinned.Value = true;
+        var pinned = viewModel.HidesOnDeactivate;
+        viewModel.Reset();
+        var reset = viewModel.HidesOnDeactivate;
+        viewModel.AutoHide.Value = false;
+
+        initial.Should().BeTrue();
+        pinned.Should().BeFalse();
+        reset.Should().BeTrue();
+        viewModel.HidesOnDeactivate.Should().BeFalse();
+    }
+
     /// <summary>
     /// 送られた要求を記録するだけの <see cref="IMediator"/>。
     /// </summary>

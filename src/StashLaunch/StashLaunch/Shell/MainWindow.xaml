@@ -30,11 +30,10 @@
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
-        <!--  選ぶマスを動かす量。上下は 1 行分(列の数)。  -->
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+        <!--  選ぶマスを動かす量。上下の矢印では、この数の行だけ動かす。  -->
         <sys:Int32 x:Key="MinusOne">-1</sys:Int32>
         <sys:Int32 x:Key="PlusOne">1</sys:Int32>
-        <sys:Int32 x:Key="MinusRow">-6</sys:Int32>
-        <sys:Int32 x:Key="PlusRow">6</sys:Int32>
         <!--  Ctrl + 数字で開くタブの位置(0 から)。  -->
         <sys:Int32 x:Key="Tab0">0</sys:Int32>
         <sys:Int32 x:Key="Tab1">1</sys:Int32>
@@ -70,7 +69,7 @@
             AutomationProperties.AutomationId="SearchBox"
             AutomationProperties.Name="検索"
             FontSize="18"
-            Padding="10,0,40,0"
+            Padding="10,0,76,0"
             Text="{Binding SearchText.Value, UpdateSourceTrigger=PropertyChanged}">
             <TextBox.Resources>
                 <!--
@@ -114,12 +113,12 @@
                 <KeyBinding Key="F2" Command="{Binding Board.RenameCurrentTabCommand}" />
                 <KeyBinding Key="Left" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource MinusOne}" />
                 <KeyBinding Key="Right" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource PlusOne}" />
-                <KeyBinding Key="Up" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource MinusRow}" />
-                <KeyBinding Key="Down" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource PlusRow}" />
+                <KeyBinding Key="Up" Command="{Binding Board.MoveSelectionRowCommand}" CommandParameter="{StaticResource MinusOne}" />
+                <KeyBinding Key="Down" Command="{Binding Board.MoveSelectionRowCommand}" CommandParameter="{StaticResource PlusOne}" />
                 <KeyBinding Key="Left" Command="{Binding Board.MoveSelectedItemCommand}" CommandParameter="{StaticResource MinusOne}" Modifiers="Control" />
                 <KeyBinding Key="Right" Command="{Binding Board.MoveSelectedItemCommand}" CommandParameter="{StaticResource PlusOne}" Modifiers="Control" />
-                <KeyBinding Key="Up" Command="{Binding Board.MoveSelectedItemCommand}" CommandParameter="{StaticResource MinusRow}" Modifiers="Control" />
-                <KeyBinding Key="Down" Command="{Binding Board.MoveSelectedItemCommand}" CommandParameter="{StaticResource PlusRow}" Modifiers="Control" />
+                <KeyBinding Key="Up" Command="{Binding Board.MoveSelectedItemRowCommand}" CommandParameter="{StaticResource MinusOne}" Modifiers="Control" />
+                <KeyBinding Key="Down" Command="{Binding Board.MoveSelectedItemRowCommand}" CommandParameter="{StaticResource PlusOne}" Modifiers="Control" />
                 <KeyBinding Key="Enter" Command="{Binding Board.LaunchSelectedCommand}" />
                 <KeyBinding Key="Delete" Command="{Binding Board.UnstashSelectedCommand}" />
                 <KeyBinding Key="Z" Command="{Binding Board.UndoByKeyCommand}" Modifiers="Control" />
@@ -130,6 +129,29 @@
                 <KeyBinding Key="P" Command="{Binding Search.ToggleStashSelectedCommand}" Modifiers="Control" />
             </shell:GuardedKeyBindings.Bindings>
         </TextBox>
+
+        <!--
+            フォーカスが外れても隠さないようにする📌のロック。歯車の左に重ねる。自動で隠す設定のときだけ出す。
+            窓を隠すとロックは外れる。
+        -->
+        <ToggleButton
+            Width="32"
+            Height="32"
+            Margin="0,6,40,0"
+            Padding="0"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            AutomationProperties.AutomationId="PinLauncher"
+            AutomationProperties.Name="表示したままにする"
+            Background="Transparent"
+            BorderThickness="0"
+            Content="&#xE718;"
+            Focusable="False"
+            FontFamily="Segoe Fluent Icons"
+            FontSize="14"
+            IsChecked="{Binding IsPinned.Value}"
+            ToolTip="表示したままにする"
+            Visibility="{Binding AutoHide.Value, Converter={StaticResource BoolToVisibility}}" />
 
         <!--  設定の窓を開く歯車。検索欄の右端に重ねる。  -->
         <Button

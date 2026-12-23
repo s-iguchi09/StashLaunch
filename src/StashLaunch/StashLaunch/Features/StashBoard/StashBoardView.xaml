@@ -362,14 +362,14 @@
                             <ItemsControl Focusable="False" ItemsSource="{Binding Tiles}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <UniformGrid Columns="{x:Static board:StashBoardViewModel.Columns}" />
+                                        <UniformGrid Columns="{Binding DataContext.Layout.Value.Columns, ElementName=Root}" />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type board:StashTileViewModel}">
                                         <Border
                                             x:Name="Tile"
-                                            Height="88"
+                                            Height="{Binding DataContext.Layout.Value.TileHeight, ElementName=Root}"
                                             Margin="2"
                                             AutomationProperties.Name="{Binding Name}"
                                             Background="Transparent"
@@ -383,13 +383,13 @@
                                             board:TileInteractionBehavior.DragOutCommand="{Binding DataContext.UnstashCommand, ElementName=Root}"
                                             board:TileInteractionBehavior.HoverCommand="{Binding DataContext.HoverCommand, ElementName=Root}">
                                             <Grid>
-                                                <StackPanel x:Name="Content" Margin="4,8,4,4">
-                                                    <Grid Width="40" Height="40">
+                                                <StackPanel x:Name="Content" Margin="{Binding DataContext.Layout.Value.ContentMargin, ElementName=Root}">
+                                                    <Grid Width="{Binding DataContext.Layout.Value.IconSize, ElementName=Root}" Height="{Binding DataContext.Layout.Value.IconSize, ElementName=Root}">
                                                         <TextBlock
                                                             HorizontalAlignment="Center"
                                                             VerticalAlignment="Center"
                                                             FontFamily="Segoe Fluent Icons"
-                                                            FontSize="32"
+                                                            FontSize="{Binding DataContext.Layout.Value.GlyphSize, ElementName=Root}"
                                                             Text="{Binding FallbackGlyph}">
                                                             <TextBlock.Style>
                                                                 <!--  仮のアイコンは、本物のアイコンを読み込むまでだけ出す。透けたアイコンの後ろに残らないようにする  -->
@@ -408,9 +408,10 @@
                                                             Stretch="Uniform" />
                                                     </Grid>
                                                     <TextBlock
-                                                        MaxHeight="32"
+                                                        x:Name="Label"
+                                                        MaxHeight="{Binding DataContext.Layout.Value.LabelMaxHeight, ElementName=Root}"
                                                         Margin="0,4,0,0"
-                                                        FontSize="11"
+                                                        FontSize="{Binding DataContext.Layout.Value.LabelFontSize, ElementName=Root}"
                                                         Text="{Binding Name}"
                                                         TextAlignment="Center"
                                                         TextTrimming="CharacterEllipsis"
@@ -456,6 +457,12 @@
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsEmpty}" Value="True">
                                                 <Setter TargetName="Content" Property="Visibility" Value="Hidden" />
+                                            </DataTrigger>
+                                            <!--  名前を出さないときは、アイコンをマスの中央に置く。名前はマウスを置いたときの説明で示す  -->
+                                            <DataTrigger Binding="{Binding DataContext.ShowLabels.Value, ElementName=Root}" Value="False">
+                                                <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
+                                                <Setter TargetName="Content" Property="Margin" Value="0" />
+                                                <Setter TargetName="Content" Property="VerticalAlignment" Value="Center" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsDropSlot}" Value="True">
                                                 <Setter TargetName="Tile" Property="BorderBrush" Value="#18808080" />

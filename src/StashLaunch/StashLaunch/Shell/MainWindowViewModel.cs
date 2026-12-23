@@ -24,6 +24,8 @@ public sealed class MainWindowViewModel : IDisposable
     public MainWindowViewModel(IMediator mediator, ILogger<StashBoardViewModel>? boardLogger = null, ILogger<InstantSearchViewModel>? searchLogger = null)
     {
         SearchText = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
+        AutoHide = new BindableReactiveProperty<bool>(true).AddTo(ref _disposables);
+        IsPinned = new BindableReactiveProperty<bool>(false).AddTo(ref _disposables);
         HideCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
         HideCommand
             .SubscribeAwait(async (_, cancellationToken) => await mediator.SendAsync(new HideLauncherCommand(), cancellationToken))
@@ -89,12 +91,22 @@ public sealed class MainWindowViewModel : IDisposable
     /// <summary>Stash のグリッド。</summary>
     public StashBoardViewModel Board { get; }
 
+    /// <summary>フォーカスが外れたら窓を隠すかどうか。設定で変わる。</summary>
+    public BindableReactiveProperty<bool> AutoHide { get; }
+
+    /// <summary>📌のロック。ロック中は、フォーカスが外れても隠さない。窓を隠すと外れる。</summary>
+    public BindableReactiveProperty<bool> IsPinned { get; }
+
+    /// <summary>フォーカスが外れたときに、窓を隠すかどうか。</summary>
+    public bool HidesOnDeactivate => AutoHide.Value && !IsPinned.Value;
+
     /// <summary>
     /// 次に呼び出したときのために、入力の途中だった内容と選択を消す。
     /// </summary>
     public void Reset()
     {
         SearchText.Value = string.Empty;
+        IsPinned.Value = false;
         Board.Reset();
         Search.Reset();
     }

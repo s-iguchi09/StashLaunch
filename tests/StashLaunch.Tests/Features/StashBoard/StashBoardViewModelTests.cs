@@ -28,7 +28,7 @@ public class StashBoardViewModelTests
         await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 2);
 
         board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).Should().Equal(b, a);
-        board.Tiles.Should().HaveCount(StashBoardViewModel.Columns * StashBoardViewModel.VisibleRows);
+        board.Tiles.Should().HaveCount(board.Columns * board.VisibleRows);
     }
 
     /// <summary>選ぶマスは、項目のある範囲から出ない。最初の操作で先頭を選ぶ。</summary>
@@ -39,9 +39,9 @@ public class StashBoardViewModelTests
         using var board = CreateBoard(context);
         await StashAsync(context, board, "a.txt", "b.txt", "c.txt");
 
-        Execute(board.MoveSelectionCommand, StashBoardViewModel.Columns);
+        Execute(board.MoveSelectionCommand, board.Columns);
         var first = board.SelectedIndex.Value;
-        Execute(board.MoveSelectionCommand, StashBoardViewModel.Columns);
+        Execute(board.MoveSelectionCommand, board.Columns);
         var clamped = board.SelectedIndex.Value;
         Execute(board.MoveSelectionCommand, -1);
 

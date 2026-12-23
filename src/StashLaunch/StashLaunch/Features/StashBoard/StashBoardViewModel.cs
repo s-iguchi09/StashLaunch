@@ -3,6 +3,7 @@ using R3;
 using StashLaunch.Features.AutoTabs;
 using StashLaunch.Features.FolderExpansion;
 using StashLaunch.Features.ItemExecution;
+using StashLaunch.Features.Settings;
 using StashLaunch.Features.Tabs;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shared.Persistence;
@@ -32,11 +33,6 @@ public sealed record TabDrop(TabViewModel Tab, IReadOnlyList<string> Targets, lo
 /// </summary>
 public sealed class StashBoardViewModel : IDisposable
 {
-    /// <summary>グリッドの列の数。</summary>
-    public const int Columns = 6;
-
-    /// <summary>スクロールせずに見える行の数。</summary>
-    public const int VisibleRows = 3;
 
     /// <summary>読み込みに失敗したときの案内。</summary>
     private const string LoadFailedMessage = "Stash の内容を読み込めませんでした。ログを確かめてください。";
@@ -76,6 +72,9 @@ public sealed class StashBoardViewModel : IDisposable
 
     /// <summary>「カテゴリ」タブ。</summary>
     private readonly TabViewModel _categoryTab;
+
+    /// <summary>出す自動のタブ。設定で変わる。順に「よく使う」「履歴」「カテゴリ」。</summary>
+    private (bool Frequent, bool Recent, bool Category) _autoTabs = (true, true, true);
 
     /// <summary>まとめて破棄するものの一覧。</summary>
     private DisposableBag _disposables;
@@ -132,6 +131,9 @@ public sealed class StashBoardViewModel : IDisposable
         DropIndex = new BindableReactiveProperty<int>(-1).AddTo(ref _disposables);
         Message = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
         UndoText = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
+        var metrics = new LayoutMetrics(AppSettings.DefaultColumns, AppSettings.DefaultRows, LayoutMetrics.MediumCellWidth, LayoutMetrics.MediumCellHeight, 1.0);
+        Layout = new BindableReactiveProperty<LayoutMetrics>(metrics).AddTo(ref _disposables);
+        ShowLabels = new BindableReactiveProperty<bool>(true).AddTo(ref _disposables);
 
         // 読み込むまでの間も見出しが並ぶよう、最初のタブと自動のタブを用意しておく
         var defaultTab = CreateTab(TabKind.Manual, StashDatabase.DefaultTabId, "Stash");
@@ -170,11 +172,24 @@ public sealed class StashBoardViewModel : IDisposable
         MoveSelectionCommand = gridKeys.ToReactiveCommand<int>().AddTo(ref _disposables);
         MoveSelectionCommand.Subscribe(MoveSelection).AddTo(ref _disposables);
 
+        MoveSelectionRowCommand = gridKeys.ToReactiveCommand<int>().AddTo(ref _disposables);
+        MoveSelectionRowCommand.Subscribe(rows => MoveSelection(rows * Columns)).AddTo(ref _disposables);
+
         MoveSelectedItemCommand = manualKeys.ToReactiveCommand<int>().AddTo(ref _disposables);
         MoveSelectedItemCommand
             .Subscribe(offset =>
             {
                 var item = SelectedTile?.Item;
+                Enqueue(ct => MoveItemAsync(item, offset, ct));
+            })
+            .AddTo(ref _disposables);
+
+        MoveSelectedItemRowCommand = manualKeys.ToReactiveCommand<int>().AddTo(ref _disposables);
+        MoveSelectedItemRowCommand
+            .Subscribe(rows =>
+            {
+                var item = SelectedTile?.Item;
+                var offset = rows * Columns;
                 Enqueue(ct => MoveItemAsync(item, offset, ct));
             })
             .AddTo(ref _disposables);
@@ -379,6 +394,27 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>選んでいる項目を動かすコマンド(<c>Ctrl + 矢印</c>)。引数は動かす量。</summary>
     public ReactiveCommand<int> MoveSelectedItemCommand { get; }
 
+    /// <summary>選んでいるマスを、引数の行の数だけ上下に動かす(負なら上)。</summary>
+    public ReactiveCommand<int> MoveSelectionRowCommand { get; }
+
+    /// <summary>選んでいる項目を、引数の行の数だけ上下に動かす(負なら上)。利用者のタブだけで使える。</summary>
+    public ReactiveCommand<int> MoveSelectedItemRowCommand { get; }
+
+    /// <summary>グリッドの列と行の数と、マスの大きさ。設定と画面の大きさで変わる。</summary>
+    public BindableReactiveProperty<LayoutMetrics> Layout { get; }
+
+    /// <summary>マスの下に名前を出すかどうか。出さないときは、マウスを置いたときの説明だけで示す。</summary>
+    public BindableReactiveProperty<bool> ShowLabels { get; }
+
+    /// <summary>グリッドの列の数。</summary>
+    public int Columns => Layout.Value.Columns;
+
+    /// <summary>スクロールせずに見える行の数。</summary>
+    public int VisibleRows => Layout.Value.Rows;
+
+    /// <summary>窓を出したときに開くタブ。設定で変わる。</summary>
+    public InitialTab InitialTab { get; set; } = InitialTab.FirstTab;
+
     /// <summary>選んでいる項目を外すコマンド(<c>Delete</c>)。</summary>
     public ReactiveCommand<Unit> UnstashSelectedCommand { get; }
 
@@ -533,6 +569,17 @@ public sealed class StashBoardViewModel : IDisposable
         Message.Value = string.Empty;
         foreach (var tab in Tabs)
             tab.IsEditing.Value = false;
+
+        // 次に出したときに開くタブへ切り替えておく。タブが変わるときだけ読み直す
+        var initial = InitialTab switch
+        {
+            InitialTab.FirstTab => Tabs.FirstOrDefault(),
+            InitialTab.Frequent => Tabs.Contains(_frequentTab) ? _frequentTab : Tabs.FirstOrDefault(),
+            _ => null,
+        };
+        if (initial is not null && !ReferenceEquals(initial, CurrentTab.Value))
+            SelectTab(initial);
+
         if (_loadFailed)
         {
             // 前に読み込めなかったときは、次に出すときのために読み直す
@@ -541,6 +588,42 @@ public sealed class StashBoardViewModel : IDisposable
         }
 
         _ = DecorateAsync(Tiles.Where(tile => !tile.IsEmpty).ToList(), _generation);
+    }
+
+    /// <summary>
+    /// 列と行の数と、マスの大きさを変える。列か行の数が変わったときだけ、マスを作り直す。UI スレッドで呼ぶ。
+    /// </summary>
+    /// <param name="metrics">列と行の数と、マスの大きさ。</param>
+    /// <param name="showLabels">マスの下に名前を出すかどうか。</param>
+    public void ApplyLayout(LayoutMetrics metrics, bool showLabels)
+    {
+        ShowLabels.Value = showLabels;
+        var previous = Layout.Value;
+        if (previous == metrics)
+            return;
+
+        Layout.Value = metrics;
+        if (previous.Columns != metrics.Columns || previous.Rows != metrics.Rows)
+        {
+            CollapseExpansion();
+            SelectedIndex.Value = -1;
+            Enqueue(ct => new ValueTask(LoadAsync(ct)));
+        }
+    }
+
+    /// <summary>
+    /// 出す自動のタブを変える。変わったときだけ、タブを読み直す。UI スレッドで呼ぶ。
+    /// </summary>
+    /// <param name="frequent">「よく使う」を出すかどうか。</param>
+    /// <param name="recent">「履歴」を出すかどうか。</param>
+    /// <param name="category">「カテゴリ」を出すかどうか。</param>
+    public void ApplyAutoTabs(bool frequent, bool recent, bool category)
+    {
+        if (_autoTabs == (frequent, recent, category))
+            return;
+
+        _autoTabs = (frequent, recent, category);
+        Enqueue(ct => new ValueTask(LoadAsync(ct)));
     }
 
     /// <summary>
@@ -656,9 +739,12 @@ public sealed class StashBoardViewModel : IDisposable
             next.Add(tab);
         }
 
-        next.Add(_frequentTab);
-        next.Add(_recentTab);
-        next.Add(_categoryTab);
+        if (_autoTabs.Frequent)
+            next.Add(_frequentTab);
+        if (_autoTabs.Recent)
+            next.Add(_recentTab);
+        if (_autoTabs.Category)
+            next.Add(_categoryTab);
 
         if (!next.SequenceEqual(Tabs))
         {

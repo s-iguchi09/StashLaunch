@@ -70,6 +70,9 @@ public sealed class ShellController(
             .Subscribe(_ => RegisterHotkey())
             .AddTo(ref _disposables);
 
+        // 表示の設定は、変えたらすぐ窓とグリッドに渡す。窓の大きさと位置は、次に出すときに合わせる
+        settings.Changed.Subscribe(ApplyDisplaySettings).AddTo(ref _disposables);
+
         // 設定の窓で検索の対象のフォルダを変えたら、見張り直して読み直す
         settings.Changed
             .Select(current => current.IndexFolders)
@@ -104,11 +107,23 @@ public sealed class ShellController(
         tray.Add();
         if (!settings.Load())
             tray.ShowWarning("設定を読み込めませんでした", "settings.json が壊れているため、既定の設定で動いています。");
+        ApplyDisplaySettings(settings.Current);
         RegisterHotkey();
         _ = OpenDatabaseAsync();
         _indexFolders = settings.Current.IndexFolders;
         indexer.Start(_indexFolders);
         _ = RefreshContextMenuStateAsync();
+    }
+
+    /// <summary>
+    /// 表示の設定(窓の大きさと位置、自動で隠すか、初期のタブ、自動のタブ)を、窓とグリッドに渡す。
+    /// </summary>
+    /// <param name="current">設定。</param>
+    private void ApplyDisplaySettings(AppSettings current)
+    {
+        window.ApplySettings(current);
+        viewModel.Board.InitialTab = current.InitialTab;
+        viewModel.Board.ApplyAutoTabs(current.ShowFrequentTab, current.ShowRecentTab, current.ShowCategoryTab);
     }
 
     /// <summary>

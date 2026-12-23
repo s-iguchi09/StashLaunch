@@ -31,6 +31,24 @@ public sealed record LayoutMetrics(int Columns, int Rows, double CellWidth, doub
     /// <summary>窓の高さ。</summary>
     public double WindowHeight => Rows * CellHeight + VerticalChrome;
 
+    /// <summary>マスの高さ。上下の余白(2 ずつ)を除く。</summary>
+    public double TileHeight => CellHeight - 4;
+
+    /// <summary>アイコンの大きさ。</summary>
+    public double IconSize => Math.Round(40 * Scale);
+
+    /// <summary>アイコンを読み込むまでの仮の記号の大きさ。</summary>
+    public double GlyphSize => Math.Round(32 * Scale);
+
+    /// <summary>名前の文字の大きさ。小さいマスでも読めるよう、10 より小さくしない。</summary>
+    public double LabelFontSize => Scale < 1 ? 10 : Scale > 1 ? 13 : 11;
+
+    /// <summary>名前を出す高さの上限。小さいマスでは 1 行、ほかは 2 行まで。</summary>
+    public double LabelMaxHeight => Scale < 1 ? 14 : Scale > 1 ? 36 : 32;
+
+    /// <summary>マスの中の余白。</summary>
+    public Thickness ContentMargin => new(4, Math.Round(8 * Scale), 4, 4);
+
     /// <summary>
     /// マスの大きさの倍率を返す。
     /// </summary>
