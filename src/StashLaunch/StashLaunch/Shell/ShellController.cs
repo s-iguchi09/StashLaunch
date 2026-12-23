@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using R3;
 using StashLaunch.Features.AppIndexing;
+using StashLaunch.Features.AutoTabs;
 using StashLaunch.Features.ContextMenu;
 using StashLaunch.Features.Settings;
 using StashLaunch.Shared.Mediator;
@@ -167,6 +168,7 @@ public sealed class ShellController(
         {
             await Task.Run(database.Initialize);
             logger.LogInformation("データベースを開きました。{File}", database.File);
+            await PruneLaunchLogAsync();
         }
         catch (Exception ex)
         {
@@ -177,6 +179,24 @@ public sealed class ShellController(
 
         // 開けなかったときも読み込みを試し、失敗をグリッドに伝える。グリッドは、窓を隠すたびに読み直す
         _ = viewModel.Board.LoadAsync();
+    }
+
+    /// <summary>
+    /// 保持期間を過ぎた起動の記録を消す。消せなくても常駐は続ける。
+    /// </summary>
+    /// <returns>消し終えたら完了するタスク。</returns>
+    private async Task PruneLaunchLogAsync()
+    {
+        try
+        {
+            var removed = await mediator.SendAsync(new PruneLaunchLogCommand());
+            if (removed > 0)
+                logger.LogInformation("古い起動の記録を {Count} 件消しました。", removed);
+        }
+        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
+        {
+            logger.LogWarning(ex, "古い起動の記録を消せませんでした。");
+        }
     }
 
     /// <summary>

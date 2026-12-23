@@ -55,6 +55,33 @@ public class StashDatabaseTests
         Scalar(reopened, "SELECT COUNT(*) FROM tabs;").Should().Be(1L);
     }
 
+    /// <summary>版 1 のファイルは、起動の記録を残したまま、種類と名前の列を足す。</summary>
+    [Fact]
+    public void Initialize_版1から起動の記録を残して移す()
+    {
+        using var directory = new TemporaryDirectory();
+        var file = Path.Combine(directory.Path, "stash.db");
+        using (var connection = new StashDatabase(file).Open())
+        {
+            // 版 2 で足したものを外し、版 1 のファイルを作る
+            Execute(connection, "DROP INDEX launch_log_launched_at;");
+            Execute(connection, "DROP TABLE tab_id_sequence;");
+            Execute(connection, "INSERT INTO tabs (id, name, position) VALUES (5, 'b', 1);");
+            Execute(connection, "ALTER TABLE launch_log DROP COLUMN kind;");
+            Execute(connection, "ALTER TABLE launch_log DROP COLUMN display_name;");
+            Execute(connection, "INSERT INTO launch_log (target, launched_at, succeeded) VALUES ('a', '2026-01-01T00:00:00.0000000+00:00', 1);");
+            Execute(connection, "PRAGMA user_version = 1;");
+        }
+
+        var restarted = new StashDatabase(file);
+        restarted.Initialize();
+
+        using var reopened = restarted.Open();
+        Scalar(reopened, "PRAGMA user_version;").Should().Be((long)StashDatabase.SchemaVersion);
+        Scalar(reopened, "SELECT target FROM launch_log WHERE kind IS NULL AND display_name IS NULL;").Should().Be("a");
+        Scalar(reopened, "SELECT last FROM tab_id_sequence;").Should().Be(5L, "振った最大のタブの ID から数え始める");
+    }
+
     /// <summary>このアプリより新しい版のファイルは、壊さないよう開かない。</summary>
     [Fact]
     public void Initialize_新しい版のファイルは断る()

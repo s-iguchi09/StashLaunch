@@ -29,6 +29,17 @@ public sealed class AppIndex : IDisposable
     public Observable<Unit> Changed => _changed;
 
     /// <summary>
+    /// 索引の元ひとつの中身を返す。ほかの元と同じ対象も含む。
+    /// </summary>
+    /// <param name="source">索引の元の名前。</param>
+    /// <returns>中身。まだ作っていなければ空。</returns>
+    public IReadOnlyList<IndexEntry> EntriesOf(string source)
+    {
+        lock (_lock)
+            return _sources.GetValueOrDefault(source) ?? [];
+    }
+
+    /// <summary>
     /// 索引の元の中身を置き換える。
     /// </summary>
     /// <param name="source">索引の元の名前。</param>

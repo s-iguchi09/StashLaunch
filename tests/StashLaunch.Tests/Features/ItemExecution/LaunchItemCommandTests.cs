@@ -27,6 +27,25 @@ public class LaunchItemCommandTests
         LogRows(context).Should().Equal((item.Target, 1L));
     }
 
+    /// <summary>登録していない項目も、種類と名前を起動ログに記録する。項目の ID は空にする。</summary>
+    [Fact]
+    public async Task 登録していない項目も種類と名前を記録する()
+    {
+        using var context = new StashTestContext();
+        var item = new StashItem(-1, 0, StashItemKind.Url, "https://example.com/", "例", 0);
+
+        await context.Mediator.SendAsync(new LaunchItemCommand(item));
+
+        using var connection = context.Database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT item_id IS NULL, kind, display_name FROM launch_log;";
+        using var reader = command.ExecuteReader();
+        reader.Read().Should().BeTrue();
+        reader.GetInt64(0).Should().Be(1L);
+        reader.GetInt64(1).Should().Be((long)StashItemKind.Url);
+        reader.GetString(2).Should().Be("例");
+    }
+
     /// <summary>見つからない対象は開こうとせず、見つからないことを返す。</summary>
     [Fact]
     public async Task 見つからない対象は開かない()
