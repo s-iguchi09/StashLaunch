@@ -65,9 +65,10 @@ public sealed class ShellController(
         contextMenuPipe.StartAccepting();
 
         // 索引ができたり変わったりしたら、「よく使う」と「カテゴリ」の中身も変わるので読み直す。
-        // 索引の元ごとに続けて変わるので、落ち着いてから 1 回だけ読み直す
+        // 索引の元ごとに続けて変わるので、落ち着いてから 1 回だけ読み直す。変わり続けるときも、10 秒に 1 回は読み直す
         index.Changed
             .Debounce(TimeSpan.FromSeconds(2))
+            .Merge(index.Changed.ThrottleLast(TimeSpan.FromSeconds(10)))
             .ObserveOn(SynchronizationContext.Current!)
             .Subscribe(_ => viewModel.Board.RefreshAutoTab())
             .AddTo(ref _disposables);

@@ -129,6 +129,46 @@ public class StashBoardTabTests
         TargetsOf(board).Should().Equal(paths);
     }
 
+    /// <summary>すべて外してからタブを消し、続けて 2 回元に戻すと、戻したタブに項目も戻る。</summary>
+    [Fact]
+    public async Task ClearTab_と_DeleteTab_を続けて元に戻す()
+    {
+        using var context = new StashTestContext();
+        using var board = await CreateLoadedBoardAsync(context);
+        var tab = await AddTabAsync(board);
+        var paths = await StashAsync(context, board, "a.txt", "b.txt");
+
+        Execute(board.ClearTabCommand, tab);
+        await WaitUntilAsync(() => TargetsOf(board).Count == 0 && board.UndoText.Value.Length > 0);
+        Execute(board.DeleteTabCommand, tab);
+        await WaitUntilAsync(() => board.Tabs.Count == 4 && board.UndoCommand.CanExecute());
+        Execute(board.UndoCommand, Unit.Default);
+        await WaitUntilAsync(() => board.Tabs.Count == 5 && board.UndoCommand.CanExecute());
+        Execute(board.UndoCommand, Unit.Default);
+        await WaitUntilAsync(() => TargetsOf(board).Count == 2);
+
+        board.CurrentTab.Value.Name.Value.Should().Be(tab.Name.Value);
+        TargetsOf(board).Should().Equal(paths);
+        board.UndoText.Value.Should().BeEmpty();
+    }
+
+    /// <summary>続けて右へ動かすと、前の移動を数に入れて動く。</summary>
+    [Fact]
+    public async Task MoveTabRight_続けて動かす()
+    {
+        using var context = new StashTestContext();
+        using var board = await CreateLoadedBoardAsync(context);
+        await AddTabAsync(board);
+        await AddTabAsync(board);
+        var first = board.Tabs[0];
+
+        Execute(board.MoveTabRightCommand, first);
+        Execute(board.MoveTabRightCommand, first);
+        var tabs = await WaitForTabsAsync(context, tabs => tabs[^1].Id == first.Id);
+
+        tabs.Select(t => t.Id).Should().HaveCount(3).And.EndWith(first.Id);
+    }
+
     /// <summary>最初のタブは消さない。</summary>
     [Fact]
     public async Task DeleteTab_最初のタブは消さない()

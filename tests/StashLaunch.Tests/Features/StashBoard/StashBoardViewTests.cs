@@ -46,8 +46,9 @@ public class StashBoardViewTests
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        await Task.Run(() => thread.Join(TimeSpan.FromSeconds(30)));
+        var finished = await Task.Run(() => thread.Join(TimeSpan.FromSeconds(30)));
 
+        finished.Should().BeTrue("画面の組み立てが 30 秒以内に終わる");
         failure.Should().BeNull();
     }
 
