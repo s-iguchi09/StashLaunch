@@ -6,8 +6,8 @@ namespace StashLaunch.Features.Settings;
 /// <summary>
 /// 設定を保存する要求。保存できたら、設定を使う画面へすぐに反映される。
 /// </summary>
-/// <param name="Settings">新しい設定。</param>
-public sealed record SaveSettingsCommand(AppSettings Settings) : ICommand<bool>;
+/// <param name="Change">設定の変え方。保存の直前に読み直したファイルの設定に当てる。</param>
+public sealed record SaveSettingsCommand(Func<AppSettings, AppSettings> Change) : ICommand<bool>;
 
 /// <summary>
 /// <see cref="SaveSettingsCommand"/> を処理する。
@@ -23,7 +23,7 @@ public sealed class SaveSettingsCommandHandler(SettingsStore store) : ICommandHa
     {
         try
         {
-            store.Save(command.Settings);
+            store.Update(command.Change);
             return ValueTask.FromResult(true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
