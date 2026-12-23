@@ -289,6 +289,12 @@ public sealed class ShellController(
         }
 
         var saved = settings.Current.ShowHotkey;
+
+        // ファイルに残したほかのキーは次の起動で使うが、今の設定は登録している前のキーにする。
+        // こうすると、設定の窓には使えるキーが出て、そのキーを入れ直したときは変更として知らされ、すぐに登録を試みる
+        if (saved != fallback.Text)
+            settings.SetCurrentUnsaved(settings.Current with { ShowHotkey = fallback.Text });
+
         tray.ShowWarning(
             $"{failed} を使えません",
             saved == fallback.Text
