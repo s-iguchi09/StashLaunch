@@ -148,8 +148,10 @@
                                     <TextBox
                                         x:Name="Editor"
                                         Width="120"
-                                        Padding="2,0"
                                         VerticalAlignment="Center"
+                                        CaretBrush="{DynamicResource TextFillColorPrimaryBrush}"
+                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                        SelectionBrush="{DynamicResource AccentFillColorDefaultBrush}"
                                         AutomationProperties.AutomationId="TabNameEditor"
                                         AutomationProperties.Name="タブの名前"
                                         FontSize="12"
@@ -158,7 +160,22 @@
                                         Visibility="Collapsed"
                                         tabs:TabRenameBehavior.CancelCommand="{Binding DataContext.CancelRenameCommand, ElementName=Root}"
                                         tabs:TabRenameBehavior.CommitCommand="{Binding DataContext.CommitRenameCommand, ElementName=Root}"
-                                        tabs:TabRenameBehavior.IsEditing="{Binding IsEditing.Value}" />
+                                        tabs:TabRenameBehavior.IsEditing="{Binding IsEditing.Value}">
+                                            <!--
+                                                タブの名前と同じ場所に、同じ見た目で入力できるよう、枠と背景の無い見た目にする。
+                                                テーマの入力欄にある「消す」ボタンは、押すとフォーカスが外れて名前を確定してしまうので置かない。
+                                            -->
+                                            <TextBox.Template>
+                                                <ControlTemplate TargetType="TextBox">
+                                                    <ScrollViewer
+                                                        x:Name="PART_ContentHost"
+                                                        VerticalAlignment="Center"
+                                                        Focusable="False"
+                                                        HorizontalScrollBarVisibility="Hidden"
+                                                        VerticalScrollBarVisibility="Hidden" />
+                                                </ControlTemplate>
+                                            </TextBox.Template>
+                                        </TextBox>
                                 </StackPanel>
                             </Border>
                             <DataTemplate.Triggers>
@@ -245,7 +262,19 @@
                                                             VerticalAlignment="Center"
                                                             FontFamily="Segoe Fluent Icons"
                                                             FontSize="32"
-                                                            Text="{Binding FallbackGlyph}" />
+                                                            Text="{Binding FallbackGlyph}">
+                                                            <TextBlock.Style>
+                                                                <!--  仮のアイコンは、本物のアイコンを読み込むまでだけ出す。透けたアイコンの後ろに残らないようにする  -->
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding Icon.Value}" Value="{x:Null}">
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
                                                         <Image
                                                             Source="{Binding Icon.Value}"
                                                             Stretch="Uniform" />
