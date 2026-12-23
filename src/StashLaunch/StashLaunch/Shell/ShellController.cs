@@ -277,11 +277,18 @@ public sealed class ShellController(
         logger.LogInformation("前のホットキーを登録し直しました。{Hotkey}", fallback.Text);
         try
         {
-            settings.Save(settings.Current with { ShowHotkey = fallback.Text });
+            settings.Update(current => current with { ShowHotkey = fallback.Text });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            // ファイルには使えないキーが残るが、今の設定は前のキーにしておく。
+            // こうすると、同じキーを入れ直したときも変更として知らされ、もう一度登録を試みる
             logger.LogWarning(ex, "ホットキーの設定を前のキーに戻せませんでした。");
+            settings.SetCurrentUnsaved(settings.Current with { ShowHotkey = fallback.Text });
+            tray.ShowWarning(
+                $"{failed} を使えません",
+                $"ほかのアプリが使っているようです。ホットキーは {fallback.Text} のままにしましたが、設定を保存できませんでした。次に起動したときは {failed} の登録を試みます。");
+            return;
         }
 
         tray.ShowWarning($"{failed} を使えません", $"ほかのアプリが使っているようです。ホットキーは {fallback.Text} のままにしました。");
