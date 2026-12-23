@@ -2,6 +2,7 @@ using StashLaunch.Shared.Interop;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Threading;
 
 namespace StashLaunch.Features.StashBoard;
 
@@ -21,6 +22,17 @@ public static class TileInteractionBehavior
     /// <summary>true になったときに、要素をスクロールして見える位置に出す。キーボードで選んだマスに使う。</summary>
     public static readonly DependencyProperty BringIntoViewWhenProperty = DependencyProperty.RegisterAttached(
         "BringIntoViewWhen", typeof(bool), typeof(TileInteractionBehavior), new PropertyMetadata(false, OnBringIntoViewWhenChanged));
+
+    /// <summary>マウスをしばらく置いたときに、マスの ViewModel を受け取るコマンド。フォルダの展開に使う。</summary>
+    public static readonly DependencyProperty HoverCommandProperty = DependencyProperty.RegisterAttached(
+        "HoverCommand", typeof(ICommand), typeof(TileInteractionBehavior), new PropertyMetadata(null, OnHoverCommandChanged));
+
+    /// <summary>マウスを置いてから、置いたとみなすまでの時間。</summary>
+    private static readonly TimeSpan HoverDelay = TimeSpan.FromMilliseconds(450);
+
+    /// <summary>マウスを置いたとみなすまでのタイマー。要素ごとに持つ。</summary>
+    private static readonly DependencyProperty HoverTimerProperty = DependencyProperty.RegisterAttached(
+        "HoverTimer", typeof(DispatcherTimer), typeof(TileInteractionBehavior), new PropertyMetadata(null));
 
     /// <summary>ボタンを押した位置。押していなければ <see langword="null"/>。要素ごとに持つ。</summary>
     private static readonly DependencyProperty PressedPointProperty = DependencyProperty.RegisterAttached(
@@ -55,6 +67,20 @@ public static class TileInteractionBehavior
     public static void SetDragOutCommand(DependencyObject element, ICommand? value) => element.SetValue(DragOutCommandProperty, value);
 
     /// <summary>
+    /// <see cref="HoverCommandProperty"/> を読む。
+    /// </summary>
+    /// <param name="element">対象の要素。</param>
+    /// <returns>コマンド。</returns>
+    public static ICommand? GetHoverCommand(DependencyObject element) => (ICommand?)element.GetValue(HoverCommandProperty);
+
+    /// <summary>
+    /// <see cref="HoverCommandProperty"/> を設定する。
+    /// </summary>
+    /// <param name="element">対象の要素。</param>
+    /// <param name="value">コマンド。</param>
+    public static void SetHoverCommand(DependencyObject element, ICommand? value) => element.SetValue(HoverCommandProperty, value);
+
+    /// <summary>
     /// <see cref="BringIntoViewWhenProperty"/> を読む。
     /// </summary>
     /// <param name="element">対象の要素。</param>
@@ -77,6 +103,67 @@ public static class TileInteractionBehavior
     {
         if (e.NewValue is true && sender is FrameworkElement element)
             element.BringIntoView();
+    }
+
+    /// <summary>
+    /// コマンドが設定されたら、マウスの出入りを受け取り始める。
+    /// </summary>
+    /// <param name="sender">対象の要素。</param>
+    /// <param name="e">変更の内容。</param>
+    private static void OnHoverCommandChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is not UIElement element)
+            return;
+
+        element.MouseEnter -= OnMouseEnter;
+        element.MouseLeave -= OnMouseLeave;
+        StopHoverTimer(element);
+        if (e.NewValue is null)
+            return;
+
+        element.MouseEnter += OnMouseEnter;
+        element.MouseLeave += OnMouseLeave;
+    }
+
+    /// <summary>
+    /// マウスが入ったら、しばらく置いたかを測り始める。ボタンを押している間(ドラッグなど)は測らない。
+    /// </summary>
+    /// <param name="sender">対象の要素。</param>
+    /// <param name="e">マウスの内容。</param>
+    private static void OnMouseEnter(object sender, MouseEventArgs e)
+    {
+        var element = (UIElement)sender;
+        StopHoverTimer(element);
+        if (e.LeftButton == MouseButtonState.Pressed || e.RightButton == MouseButtonState.Pressed)
+            return;
+
+        var timer = new DispatcherTimer(HoverDelay, DispatcherPriority.Input, (_, _) =>
+        {
+            StopHoverTimer(element);
+            if (element.IsMouseOver && element is FrameworkElement { DataContext: StashTileViewModel tile })
+                Execute(GetHoverCommand(element), tile);
+        }, element.Dispatcher);
+        element.SetValue(HoverTimerProperty, timer);
+    }
+
+    /// <summary>
+    /// マウスが出たら、測るのをやめる。
+    /// </summary>
+    /// <param name="sender">対象の要素。</param>
+    /// <param name="e">マウスの内容。</param>
+    private static void OnMouseLeave(object sender, MouseEventArgs e) => StopHoverTimer((UIElement)sender);
+
+    /// <summary>
+    /// しばらく置いたかを測るタイマーを止める。
+    /// </summary>
+    /// <param name="element">対象の要素。</param>
+    private static void StopHoverTimer(UIElement element)
+    {
+        if (element.GetValue(HoverTimerProperty) is DispatcherTimer timer)
+        {
+            timer.Stop();
+            element.ClearValue(HoverTimerProperty);
+        }
     }
 
     /// <summary>
@@ -133,6 +220,7 @@ public static class TileInteractionBehavior
 
         element.ClearValue(PressedPointProperty);
         element.ReleaseMouseCapture();
+        StopHoverTimer(element);
         if (GetTile(element) is { Item: { } item } tile)
             Drag(element, tile, item.Id);
     }

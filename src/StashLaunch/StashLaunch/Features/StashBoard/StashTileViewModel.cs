@@ -1,4 +1,5 @@
 using R3;
+using StashLaunch.Features.FolderExpansion;
 using System.Windows.Media;
 
 namespace StashLaunch.Features.StashBoard;
@@ -24,6 +25,8 @@ public sealed class StashTileViewModel : IDisposable
         Item = item;
         IsPinned = isPinned;
         IsDropSlot = item is null && isDropSlot;
+        IsExpanded = new BindableReactiveProperty<bool>().AddTo(ref _disposables);
+        Expansion = new BindableReactiveProperty<FolderExpansionViewModel?>().AddTo(ref _disposables);
         Icon = new BindableReactiveProperty<ImageSource?>().AddTo(ref _disposables);
         IsMissing = new BindableReactiveProperty<bool>().AddTo(ref _disposables);
         IsSelected = new BindableReactiveProperty<bool>().AddTo(ref _disposables);
@@ -48,6 +51,15 @@ public sealed class StashTileViewModel : IDisposable
 
     /// <summary>利用者のタブの空きのマスかどうか(落とす先として枠を出す)。</summary>
     public bool IsDropSlot { get; }
+
+    /// <summary>中身を展開できるフォルダかどうか。</summary>
+    public bool CanExpand => Item?.Kind == StashItemKind.Folder;
+
+    /// <summary>フォルダの中身を展開しているかどうか。</summary>
+    public BindableReactiveProperty<bool> IsExpanded { get; }
+
+    /// <summary>展開している中身。展開していなければ <see langword="null"/>。</summary>
+    public BindableReactiveProperty<FolderExpansionViewModel?> Expansion { get; }
 
     /// <summary>表示する名前。</summary>
     public string Name => Item?.DisplayName ?? string.Empty;

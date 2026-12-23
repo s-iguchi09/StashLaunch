@@ -126,10 +126,17 @@ public static class StashTarget
         }
 
         kind = StashItemKind.File;
-        var extension = Path.GetExtension(target);
-        displayName = HiddenExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
-            ? Path.GetFileNameWithoutExtension(target)
-            : Path.GetFileName(target);
+        displayName = FileDisplayName(target);
         return displayName.Length > 0;
     }
+
+    /// <summary>
+    /// ファイルの表示名を決める。ショートカットなど、エクスプローラーでも拡張子を見せないものは拡張子を除く。
+    /// </summary>
+    /// <param name="path">ファイルのパス。</param>
+    /// <returns>表示名。</returns>
+    public static string FileDisplayName(string path) =>
+        HiddenExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase)
+            ? Path.GetFileNameWithoutExtension(path)
+            : Path.GetFileName(path);
 }

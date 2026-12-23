@@ -10,7 +10,7 @@ using System.Windows.Input;
 namespace StashLaunch.Tests.Features.StashBoard;
 
 /// <summary>
-/// <see cref="StashBoardViewModel"/> のタブと自動のタブのテスト。本物のハンドラーと一時フォルダのデータベースを使う。
+/// <see cref="StashBoardViewModel"/> のタブ、自動のタブ、フォルダの展開のテスト。本物のハンドラーと一時フォルダのデータベースを使う。
 /// </summary>
 public class StashBoardTabTests
 {
@@ -360,6 +360,67 @@ public class StashBoardTabTests
         // 切り替えるたびの読み込みが終わってから片付ける。後ろに登録を 1 つ入れ、それが終われば、先の読み込みも済んでいる
         Execute(board.DropCommand, new StashDrop(0, [context.CreateFile("a.txt")], null));
         await WaitUntilAsync(() => TargetsOf(board).Count == 1);
+    }
+
+    /// <summary>フォルダを展開し、矢印で選んで下のフォルダへ入り、戻る。最初のフォルダで戻ると閉じる。</summary>
+    [Fact]
+    public async Task Expand_フォルダの中を辿って閉じる()
+    {
+        using var context = new StashTestContext();
+        var folder = context.CreateFolder("Docs");
+        var sub = Directory.CreateDirectory(Path.Combine(folder, "Sub")).FullName;
+        File.WriteAllText(Path.Combine(folder, "a.txt"), string.Empty);
+        File.WriteAllText(Path.Combine(sub, "b.txt"), string.Empty);
+        using var board = await CreateLoadedBoardAsync(context);
+        Execute(board.DropCommand, new StashDrop(0, [folder], null));
+        await WaitUntilAsync(() => TargetsOf(board).Count == 1);
+        Execute(board.MoveSelectionCommand, 1);
+
+        Execute(board.ExpandSelectedCommand, Unit.Default);
+        var expansion = board.Tiles[0].Expansion.Value!;
+        await WaitUntilAsync(() => expansion.Entries.Count == 2);
+        var names = expansion.Entries.Select(e => e.Name).ToList();
+        var gridKeys = ((ICommand)board.MoveSelectionCommand).CanExecute(1);
+        Execute(board.ExpansionEnterCommand, Unit.Default);
+        await WaitUntilAsync(() => expansion.Title.Value == "Sub" && expansion.Entries.Count == 1);
+        var inner = expansion.Entries[0].Name;
+        Execute(board.ExpansionBackCommand, Unit.Default);
+        await WaitUntilAsync(() => expansion.Title.Value == "Docs" && expansion.Entries.Count == 2);
+        Execute(board.ExpansionMoveCommand, 1);
+        var selected = expansion.SelectedIndex.Value;
+        Execute(board.ExpansionBackCommand, Unit.Default);
+
+        names.Should().Equal("Sub", "a.txt");
+        gridKeys.Should().BeFalse("展開している間は、矢印キーを展開した一覧に使う");
+        inner.Should().Be("b.txt");
+        selected.Should().Be(1);
+        board.Tiles[0].IsExpanded.Value.Should().BeFalse();
+        board.Tiles[0].Expansion.Value.Should().BeNull();
+        ((ICommand)board.MoveSelectionCommand).CanExecute(1).Should().BeTrue();
+    }
+
+    /// <summary>展開した一覧のファイルを開くと、起動して閉じる。</summary>
+    [Fact]
+    public async Task Expand_ファイルを開くと閉じる()
+    {
+        using var context = new StashTestContext();
+        var folder = context.CreateFolder("Docs");
+        var file = Path.Combine(folder, "a.txt");
+        File.WriteAllText(file, string.Empty);
+        using var board = await CreateLoadedBoardAsync(context);
+        Execute(board.DropCommand, new StashDrop(0, [folder], null));
+        await WaitUntilAsync(() => TargetsOf(board).Count == 1);
+        var launched = 0;
+        using var subscription = board.Launched.Subscribe(_ => launched++);
+
+        Execute(board.HoverCommand, board.Tiles[0]);
+        var expansion = board.Tiles[0].Expansion.Value!;
+        await WaitUntilAsync(() => expansion.Entries.Count == 1);
+        Execute(board.ExpansionLaunchCommand, Unit.Default);
+        await WaitUntilAsync(() => launched == 1);
+
+        context.Launcher.Launched.Should().Equal(file);
+        board.Tiles[0].IsExpanded.Value.Should().BeFalse();
     }
 
     /// <summary>
