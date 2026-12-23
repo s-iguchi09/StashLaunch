@@ -34,9 +34,10 @@ public sealed class SettingsViewModel : IDisposable
         ShowHotkey
             .Skip(1)
             .Do(_ => _inputVersion++)
+            .Select(text => (Text: text, Version: _inputVersion))
             .Debounce(TypingDelay)
             .ObserveOnCurrentSynchronizationContext()
-            .SubscribeAwait(async (text, ct) => await SaveHotkeyAsync(text, ct), AwaitOperation.Switch)
+            .SubscribeAwait(async (input, ct) => await SaveHotkeyAsync(input.Text, input.Version, ct), AwaitOperation.Switch)
             .AddTo(ref _disposables);
     }
 
@@ -73,19 +74,20 @@ public sealed class SettingsViewModel : IDisposable
         if (_handledVersion == _inputVersion)
             return true;
 
-        return await SaveHotkeyAsync(ShowHotkey.Value, CancellationToken.None);
+        return await SaveHotkeyAsync(ShowHotkey.Value, _inputVersion, CancellationToken.None);
     }
 
     /// <summary>
     /// 書き方が正しければホットキーを保存する。正しくなければお知らせを出し、保存しない。
     /// </summary>
     /// <param name="text">ホットキー。</param>
+    /// <param name="version">この入力をしたときの、入力欄を書き換えた回数。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>保存できたか、書き方が正しくなくて保存しなかったら <see langword="true"/>。保存できなかったら <see langword="false"/>。</returns>
-    private async ValueTask<bool> SaveHotkeyAsync(string text, CancellationToken cancellationToken)
+    private async ValueTask<bool> SaveHotkeyAsync(string text, int version, CancellationToken cancellationToken)
     {
         var hotkey = text.Trim();
-        _handledVersion = _inputVersion;
+        _handledVersion = version;
         if (!HotkeyGesture.TryParse(text, out _))
         {
             HotkeyError.Value = "「Ctrl+Alt+S」のように、修飾キーとキーを + でつないで書いてください。";

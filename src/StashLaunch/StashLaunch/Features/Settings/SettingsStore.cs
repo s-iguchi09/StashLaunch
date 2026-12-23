@@ -116,10 +116,12 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
         Directory.CreateDirectory(paths.DataDirectory);
         BackUpUnreadableFile();
         var temporary = paths.SettingsFile + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(settings, JsonOptions));
+        var json = JsonSerializer.Serialize(settings, JsonOptions);
+        File.WriteAllText(temporary, json);
         File.Move(temporary, paths.SettingsFile, overwrite: true);
 
-        var changed = settings != Current;
+        // 一覧の項目は参照で比べられてしまうので、書いた中身で比べる
+        var changed = json != JsonSerializer.Serialize(Current, JsonOptions);
         Current = settings;
         if (changed)
             _changed.OnNext(settings);
@@ -147,13 +149,13 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     }
 
     /// <summary>
-    /// 保存の前に、ファイルの今の中身を読む。起動時に読めなかったとき、ファイルが無いとき、読めないときは、今の設定を使う。
-    /// 中身が壊れていたら、上書きする前に別の名前で残すよう印を付ける。
+    /// 保存の前に、ファイルの今の中身を読む。起動時に読めなかったファイルも、利用者が直していれば読み直した中身を使う。
+    /// ファイルが無いとき、読めないときは、今の設定を使い、上書きする前に別の名前で残すよう印を付ける。
     /// </summary>
     /// <returns>変更の元にする設定。</returns>
     private AppSettings ReadLatest()
     {
-        if (_loadFailed || !File.Exists(paths.SettingsFile))
+        if (!File.Exists(paths.SettingsFile))
             return Current;
 
         try
@@ -169,6 +171,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "保存の前に設定を読み直せないため、今の設定を元にします。ファイル: {Path}", paths.SettingsFile);
+            _loadFailed = true;
             return Current;
         }
     }
