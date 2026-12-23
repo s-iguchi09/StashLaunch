@@ -26,12 +26,16 @@ public sealed class SettingsWindowService(IServiceProvider services) : ISettings
             return;
         }
 
-        var viewModel = services.GetRequiredService<SettingsViewModel>();
+        // DI のコンテナーに破棄を任せると、閉じた後もコンテナーが持ち続けるので、コンテナーの外で作って閉じたときに破棄する
+        var viewModel = ActivatorUtilities.CreateInstance<SettingsViewModel>(services);
         var window = new SettingsWindow { DataContext = viewModel };
-        window.Closed += (_, _) =>
+        window.Closed += async (_, _) =>
         {
-            viewModel.Dispose();
             _window = null;
+
+            // 入力の途中で閉じても、打ち終えたホットキーを保存してから破棄する
+            await viewModel.FlushAsync();
+            viewModel.Dispose();
         };
         _window = window;
         window.Show();

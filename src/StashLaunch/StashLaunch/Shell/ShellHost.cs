@@ -151,7 +151,6 @@ public sealed class ShellHost : IDisposable
         builder.Services.AddSingleton<SettingsStore>();
         builder.Services.AddSingleton<SettingsWindowService>();
         builder.Services.AddSingleton<ISettingsWindow>(services => services.GetRequiredService<SettingsWindowService>());
-        builder.Services.AddTransient<SettingsViewModel>();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<StashDatabase>();
         builder.Services.AddSingleton<IconCache>();

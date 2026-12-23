@@ -54,6 +54,17 @@ public sealed class SettingsViewModel : IDisposable
     public void Dispose() => _disposables.Dispose();
 
     /// <summary>
+    /// 入力の後の待ち時間を待たずに、打ったホットキーを確かめて保存する。窓を閉じるときに呼ぶ。
+    /// </summary>
+    /// <returns>保存し終えたら完了するタスク。保存しなかったときもすぐ完了する。</returns>
+    public async Task FlushAsync()
+    {
+        var current = await _mediator.QueryAsync(new GetSettingsQuery());
+        if (ShowHotkey.Value.Trim() != current.ShowHotkey)
+            await SaveHotkeyAsync(ShowHotkey.Value, CancellationToken.None);
+    }
+
+    /// <summary>
     /// 書き方が正しければホットキーを保存する。正しくなければお知らせを出し、保存しない。
     /// </summary>
     /// <param name="text">ホットキー。</param>

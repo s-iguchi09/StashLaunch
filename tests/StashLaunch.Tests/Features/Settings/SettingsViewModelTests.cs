@@ -65,6 +65,21 @@ public sealed class SettingsViewModelTests : IDisposable
         changed.Select(s => s.ShowHotkey).Should().Equal("Ctrl+Alt+K");
     }
 
+    /// <summary>入力の後の待ち時間の途中で閉じても、打ったホットキーを保存する。</summary>
+    [Fact]
+    public async Task FlushAsync_待ち時間の途中でも保存する()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var viewModel = new SettingsViewModel(Mediator);
+
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+J";
+        await viewModel.FlushAsync();
+        viewModel.Dispose();
+
+        _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+J");
+    }
+
     /// <summary>正しくないホットキーは保存せず、お知らせを出す。</summary>
     [Fact]
     public async Task ShowHotkey_正しくないホットキーは保存しない()
