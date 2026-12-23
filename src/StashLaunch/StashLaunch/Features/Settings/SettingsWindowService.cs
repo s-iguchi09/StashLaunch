@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using System.Windows;
+using System.Windows.Threading;
 
 namespace StashLaunch.Features.Settings;
 
@@ -35,5 +36,13 @@ public sealed class SettingsWindowService(IServiceProvider services) : ISettings
         _window = window;
         window.Show();
         window.Activate();
+
+        // 出した直後の 1 枚目が描かれず、大きさを変えるまで白いままになることがあった(原因は未確認)。
+        // 描き終えた後に大きさを一度変えて、描き直させる
+        window.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+        {
+            window.Height += 1;
+            window.Height -= 1;
+        });
     }
 }

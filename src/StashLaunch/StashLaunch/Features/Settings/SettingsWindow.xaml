@@ -10,10 +10,13 @@
     Height="420"
     MinWidth="420"
     MinHeight="300"
+    Background="{DynamicResource ApplicationBackgroundBrush}"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
     d:DataContext="{d:DesignInstance Type=settings:SettingsViewModel}"
     WindowStartupLocation="CenterScreen"
     mc:Ignorable="d">
     <!--  変えた値はすぐに保存して反映するので、保存のボタンは置かない。  -->
+    <!--  Window を派生させた窓にはテーマの既定のスタイルが当たらないので、背景と文字の色をここで指定する。  -->
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="24,16,24,24">
             <TextBlock
