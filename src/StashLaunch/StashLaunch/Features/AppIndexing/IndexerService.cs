@@ -102,8 +102,11 @@ public sealed class IndexerService : IDisposable
     }
 
     /// <summary>
-    /// 見張りを始めてから、索引を作り始める。見張りより先に読むと、その間にできたファイルを取りこぼすため。
+    /// 索引の元ごとに、見張りを始めてから索引を作り始める。見張りより先に読むと、その間にできたファイルを取りこぼすため。
     /// </summary>
+    /// <remarks>
+    /// 応答の遅いネットワークのフォルダが、ほかの元の見張りと読み込みを待たせないよう、元ごとに別のスレッドで進める。
+    /// </remarks>
     private void StartCore()
     {
         try
@@ -115,13 +118,52 @@ public sealed class IndexerService : IDisposable
             _logger.LogWarning(ex, "フォルダの変更の見張りを始められませんでした。");
         }
 
-        _ = ScanAsync(AppsSource);
-        _ = ScanAsync(DesktopSource);
-        _ = ScanAsync(FoldersSource);
+        foreach (var source in (string[])[AppsSource, DesktopSource, FoldersSource])
+            _ = Task.Run(() => WatchAndScanAsync(source));
     }
 
     /// <summary>
-    /// 索引の元のフォルダと、ストアアプリの入れ替えを見張る。
+    /// 1 つの索引の元の見張りを始めてから、その元を読む。
+    /// </summary>
+    /// <param name="source">索引の元の名前。</param>
+    /// <returns>読み終えたら完了するタスク。</returns>
+    private async Task WatchAndScanAsync(string source)
+    {
+        try
+        {
+            EnsureWatchers(rescan: false, source);
+            if (source == AppsSource)
+                WatchPackages();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "フォルダの変更の見張りを始められませんでした。{Source}", source);
+        }
+
+        await ScanAsync(source);
+    }
+
+    /// <summary>
+    /// ストアアプリを入れたり消したりしたら、アプリの一覧を読み直すようにする。
+    /// </summary>
+    private void WatchPackages()
+    {
+        try
+        {
+            var catalog = PackageCatalog.OpenForCurrentUser();
+            catalog.PackageInstalling += (_, args) => { if (args.IsComplete) ScheduleRescan(AppsSource); };
+            catalog.PackageUninstalling += (_, args) => { if (args.IsComplete) ScheduleRescan(AppsSource); };
+            catalog.PackageUpdating += (_, args) => { if (args.IsComplete) ScheduleRescan(AppsSource); };
+            _catalog = catalog;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "ストアアプリの変更を見張れません。");
+        }
+    }
+
+    /// <summary>
+    /// 見張るフォルダを一覧に足し、まだ無いフォルダや消されたフォルダを確かめ続けるタイマーを始める。見張り自体は元ごとに始める。
     /// </summary>
     private void WatchAll()
     {
@@ -131,20 +173,6 @@ public sealed class IndexerService : IDisposable
             AddWatchedFolder(desktop, false, DesktopSource);
         foreach (var folder in _folders)
             AddWatchedFolder(folder, true, FoldersSource);
-        EnsureWatchers(rescan: false);
-
-        try
-        {
-            // ストアアプリを入れたり消したりしたら、アプリの一覧を読み直す
-            _catalog = PackageCatalog.OpenForCurrentUser();
-            _catalog.PackageInstalling += (_, args) => { if (args.IsComplete) ScheduleRescan(AppsSource); };
-            _catalog.PackageUninstalling += (_, args) => { if (args.IsComplete) ScheduleRescan(AppsSource); };
-            _catalog.PackageUpdating += (_, args) => { if (args.IsComplete) ScheduleRescan(AppsSource); };
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "ストアアプリの変更を見張れません。");
-        }
 
         lock (_lock)
         {
@@ -174,15 +202,16 @@ public sealed class IndexerService : IDisposable
     /// <remarks>
     /// ネットワークのフォルダは、あるかを確かめるだけでも遅いことがある。ロックの外で確かめ、ほかの処理を待たせない。
     /// </remarks>
-    /// <param name="rescan">見張りを始めたら、その元を読み直すかどうか。初めの 1 回は、このあと全部を読むので読み直さない。</param>
-    private void EnsureWatchers(bool rescan)
+    /// <param name="rescan">見張りを始めたら、その元を読み直すかどうか。初めの 1 回は、このあとその元を読むので読み直さない。</param>
+    /// <param name="source">確かめる索引の元の名前。<see langword="null"/> なら全部。</param>
+    private void EnsureWatchers(bool rescan, string? source = null)
     {
         List<WatchedFolder> unwatched;
         lock (_lock)
         {
             if (_stopping.IsCancellationRequested)
                 return;
-            unwatched = _watchedFolders.Where(folder => folder.Watcher is null).ToList();
+            unwatched = _watchedFolders.Where(folder => folder.Watcher is null && (source is null || folder.Source == source)).ToList();
         }
 
         foreach (var folder in unwatched)

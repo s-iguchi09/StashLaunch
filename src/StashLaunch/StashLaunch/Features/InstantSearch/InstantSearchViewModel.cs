@@ -84,7 +84,8 @@ public sealed class InstantSearchViewModel : IDisposable
         LaunchSelectedCommand.SubscribeAwait((_, ct) => LaunchAsync(SelectedResult, ct), AwaitOperation.Drop).AddTo(ref _disposables);
 
         LaunchCommand = new ReactiveCommand<SearchResultViewModel>().AddTo(ref _disposables);
-        LaunchCommand.SubscribeAwait((result, ct) => LaunchAsync(result, ct), AwaitOperation.Drop).AddTo(ref _disposables);
+        // 入力を変えた後に残っている前の入力の行は、クリックされても開かない(キーの操作と同じ扱いにする)
+        LaunchCommand.SubscribeAwait((result, ct) => LaunchAsync(_resultsText == _latestText ? result : null, ct), AwaitOperation.Drop).AddTo(ref _disposables);
 
         ToggleStashSelectedCommand = isActive.ToReactiveCommand<Unit>().AddTo(ref _disposables);
         ToggleStashSelectedCommand.SubscribeAwait((_, ct) => ToggleStashAsync(SelectedResult, ct), AwaitOperation.Drop).AddTo(ref _disposables);
