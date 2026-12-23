@@ -102,6 +102,43 @@ public sealed class IndexerService : IDisposable
     }
 
     /// <summary>
+    /// 指定のフォルダを入れ替え、見張り直して読み直す。待たずに戻る。設定でフォルダを変えたときに呼ぶ。
+    /// </summary>
+    /// <param name="folders">新しい指定のフォルダ。</param>
+    public void UpdateFolders(IReadOnlyList<string> folders)
+    {
+        var next = folders.Where(Path.IsPathFullyQualified).ToList();
+        List<FileSystemWatcher> removed;
+        lock (_lock)
+        {
+            if (_stopping.IsCancellationRequested)
+                return;
+
+            _folders = next;
+            var old = _watchedFolders.Where(folder => folder.Source == FoldersSource).ToList();
+            removed = old.Select(folder => folder.Watcher).OfType<FileSystemWatcher>().ToList();
+            foreach (var folder in old)
+            {
+                folder.Watcher = null;
+                _watchedFolders.Remove(folder);
+            }
+
+            foreach (var folder in next)
+                _watchedFolders.Add(new(folder, true, FoldersSource));
+        }
+
+        foreach (var watcher in removed)
+            watcher.Dispose();
+
+        // 見張りより先に読むと、その間にできたファイルを取りこぼすので、見張りを始めてから読む
+        _ = Task.Run(async () =>
+        {
+            EnsureWatchers(rescan: false, FoldersSource);
+            await ScanAsync(FoldersSource);
+        });
+    }
+
+    /// <summary>
     /// 索引の元ごとに、見張りを始めてから索引を作り始める。見張りより先に読むと、その間にできたファイルを取りこぼすため。
     /// </summary>
     /// <remarks>

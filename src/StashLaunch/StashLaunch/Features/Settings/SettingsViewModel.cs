@@ -1,6 +1,7 @@
 using R3;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shell;
+using System.Collections.ObjectModel;
 
 namespace StashLaunch.Features.Settings;
 
@@ -15,6 +16,12 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>要求の送り先。</summary>
     private readonly IMediator _mediator;
 
+    /// <summary>フォルダを選ばせるダイアログ。</summary>
+    private readonly IFolderPicker _folderPicker;
+
+    /// <summary>設定の変え方の通知元。変えた順に 1 つずつ保存する。</summary>
+    private readonly Subject<Func<AppSettings, AppSettings>> _changes = new();
+
     /// <summary>まとめて破棄するものの一覧。</summary>
     private DisposableBag _disposables;
 
@@ -22,22 +29,85 @@ public sealed class SettingsViewModel : IDisposable
     /// 今の設定を読んで初期化する。
     /// </summary>
     /// <param name="mediator">要求の送り先。</param>
-    public SettingsViewModel(IMediator mediator)
+    /// <param name="folderPicker">フォルダを選ばせるダイアログ。</param>
+    public SettingsViewModel(IMediator mediator, IFolderPicker folderPicker)
     {
         _mediator = mediator;
+        _folderPicker = folderPicker;
+        _changes.AddTo(ref _disposables);
+        _changes
+            .SubscribeAwait(async (change, ct) => await SaveAsync(change, ct), AwaitOperation.Sequential)
+            .AddTo(ref _disposables);
+
         var current = mediator.QueryAsync(new GetSettingsQuery()).GetAwaiter().GetResult();
 
         ShowHotkey = new BindableReactiveProperty<string>(current.ShowHotkey).AddTo(ref _disposables);
         HotkeyError = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
         Message = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
-
         ShowHotkey
             .Skip(1)
             .Debounce(TypingDelay)
             .ObserveOnCurrentSynchronizationContext()
-            .SubscribeAwait(async (text, ct) => await SaveHotkeyAsync(text, ct), AwaitOperation.Switch)
+            .Subscribe(OnHotkeyTyped)
             .AddTo(ref _disposables);
+
+        Layout = Bind(current.Layout, (settings, value) => settings with { Layout = value });
+        Columns = Bind(current.Columns, (settings, value) => settings with { Columns = value });
+        Rows = Bind(current.Rows, (settings, value) => settings with { Rows = value });
+        TileSize = Bind(current.TileSize, (settings, value) => settings with { TileSize = value });
+        ShowLabels = Bind(current.ShowLabels, (settings, value) => settings with { ShowLabels = value });
+        InitialTab = Bind(current.InitialTab, (settings, value) => settings with { InitialTab = value });
+        WindowPosition = Bind(current.WindowPosition, (settings, value) => settings with { WindowPosition = value });
+        AutoHide = Bind(current.AutoHide, (settings, value) => settings with { AutoHide = value });
+        ShowFrequentTab = Bind(current.ShowFrequentTab, (settings, value) => settings with { ShowFrequentTab = value });
+        ShowRecentTab = Bind(current.ShowRecentTab, (settings, value) => settings with { ShowRecentTab = value });
+        ShowCategoryTab = Bind(current.ShowCategoryTab, (settings, value) => settings with { ShowCategoryTab = value });
+
+        IndexFolders = new ObservableCollection<string>(current.IndexFolders);
+        AddFolderCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
+        AddFolderCommand.Subscribe(_ => AddFolder()).AddTo(ref _disposables);
+        RemoveFolderCommand = new ReactiveCommand<string>().AddTo(ref _disposables);
+        RemoveFolderCommand.Subscribe(RemoveFolder).AddTo(ref _disposables);
     }
+
+    /// <summary>表示形式の選択肢。</summary>
+    public IReadOnlyList<SettingsChoice<BoardLayout>> LayoutChoices { get; } =
+    [
+        new(BoardLayout.Grid, "グリッド"),
+        new(BoardLayout.List, "縦型のリスト"),
+    ];
+
+    /// <summary>列数の選択肢。</summary>
+    public IReadOnlyList<int> ColumnChoices { get; } =
+        Enumerable.Range(AppSettings.MinColumns, AppSettings.MaxColumns - AppSettings.MinColumns + 1).ToList();
+
+    /// <summary>行数の選択肢。</summary>
+    public IReadOnlyList<int> RowChoices { get; } =
+        Enumerable.Range(AppSettings.MinRows, AppSettings.MaxRows - AppSettings.MinRows + 1).ToList();
+
+    /// <summary>マスの大きさの選択肢。</summary>
+    public IReadOnlyList<SettingsChoice<TileSize>> TileSizeChoices { get; } =
+    [
+        new(Settings.TileSize.Small, "小"),
+        new(Settings.TileSize.Medium, "中"),
+        new(Settings.TileSize.Large, "大"),
+    ];
+
+    /// <summary>初期タブの選択肢。</summary>
+    public IReadOnlyList<SettingsChoice<InitialTab>> InitialTabChoices { get; } =
+    [
+        new(Settings.InitialTab.FirstTab, "最初のタブ"),
+        new(Settings.InitialTab.Frequent, "よく使う"),
+        new(Settings.InitialTab.LastOpened, "前に開いていたタブ"),
+    ];
+
+    /// <summary>窓を出す位置の選択肢。</summary>
+    public IReadOnlyList<SettingsChoice<WindowPosition>> WindowPositionChoices { get; } =
+    [
+        new(Settings.WindowPosition.CursorMonitorCenter, "カーソルのある画面の中央"),
+        new(Settings.WindowPosition.PrimaryMonitorCenter, "メインの画面の中央"),
+        new(Settings.WindowPosition.NearCursor, "カーソルの近く"),
+    ];
 
     /// <summary>窓を出すホットキー。「Ctrl+Alt+S」のように書く。</summary>
     public BindableReactiveProperty<string> ShowHotkey { get; }
@@ -48,18 +118,75 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>保存できなかったときなどのお知らせ。無ければ空。</summary>
     public BindableReactiveProperty<string> Message { get; }
 
+    /// <summary>表示形式。</summary>
+    public BindableReactiveProperty<BoardLayout> Layout { get; }
+
+    /// <summary>列数。</summary>
+    public BindableReactiveProperty<int> Columns { get; }
+
+    /// <summary>行数。</summary>
+    public BindableReactiveProperty<int> Rows { get; }
+
+    /// <summary>マスの大きさ。</summary>
+    public BindableReactiveProperty<TileSize> TileSize { get; }
+
+    /// <summary>マスの下に名前を出すかどうか。</summary>
+    public BindableReactiveProperty<bool> ShowLabels { get; }
+
+    /// <summary>窓を出したときに開くタブ。</summary>
+    public BindableReactiveProperty<InitialTab> InitialTab { get; }
+
+    /// <summary>窓を出す位置。</summary>
+    public BindableReactiveProperty<WindowPosition> WindowPosition { get; }
+
+    /// <summary>ほかの窓を選んだら自動で隠すかどうか。</summary>
+    public BindableReactiveProperty<bool> AutoHide { get; }
+
+    /// <summary>「よく使う」のタブを出すかどうか。</summary>
+    public BindableReactiveProperty<bool> ShowFrequentTab { get; }
+
+    /// <summary>「履歴」のタブを出すかどうか。</summary>
+    public BindableReactiveProperty<bool> ShowRecentTab { get; }
+
+    /// <summary>「カテゴリ」のタブを出すかどうか。</summary>
+    public BindableReactiveProperty<bool> ShowCategoryTab { get; }
+
+    /// <summary>検索の対象にするフォルダ。</summary>
+    public ObservableCollection<string> IndexFolders { get; }
+
+    /// <summary>検索の対象にするフォルダを選んで足すコマンド。</summary>
+    public ReactiveCommand<Unit> AddFolderCommand { get; }
+
+    /// <summary>検索の対象からフォルダを外すコマンド。</summary>
+    public ReactiveCommand<string> RemoveFolderCommand { get; }
+
     /// <summary>
     /// 購読とプロパティを破棄する。
     /// </summary>
     public void Dispose() => _disposables.Dispose();
 
     /// <summary>
-    /// 書き方が正しければホットキーを保存する。正しくなければお知らせを出し、保存しない。
+    /// 値を変えたらすぐ保存するプロパティを作る。
+    /// </summary>
+    /// <typeparam name="T">値の型。</typeparam>
+    /// <param name="initial">今の設定の値。</param>
+    /// <param name="apply">設定に値を入れる処理。</param>
+    /// <returns>プロパティ。</returns>
+    private BindableReactiveProperty<T> Bind<T>(T initial, Func<AppSettings, T, AppSettings> apply)
+    {
+        var property = new BindableReactiveProperty<T>(initial).AddTo(ref _disposables);
+        property
+            .Skip(1)
+            .Subscribe(value => _changes.OnNext(settings => apply(settings, value)))
+            .AddTo(ref _disposables);
+        return property;
+    }
+
+    /// <summary>
+    /// 打ち終えたホットキーの書き方を確かめ、正しければ保存する。正しくなければお知らせを出し、保存しない。
     /// </summary>
     /// <param name="text">ホットキー。</param>
-    /// <param name="cancellationToken">中断の通知。</param>
-    /// <returns>処理の完了。</returns>
-    private async ValueTask SaveHotkeyAsync(string text, CancellationToken cancellationToken)
+    private void OnHotkeyTyped(string text)
     {
         if (!HotkeyGesture.TryParse(text, out _))
         {
@@ -68,7 +195,39 @@ public sealed class SettingsViewModel : IDisposable
         }
 
         HotkeyError.Value = string.Empty;
-        await SaveAsync(settings => settings with { ShowHotkey = text.Trim() }, cancellationToken);
+        var hotkey = text.Trim();
+        _changes.OnNext(settings => settings with { ShowHotkey = hotkey });
+    }
+
+    /// <summary>
+    /// フォルダを選ばせて、検索の対象に足す。足してあるフォルダは足さない。
+    /// </summary>
+    private void AddFolder()
+    {
+        if (_folderPicker.Pick() is not { } folder || IndexFolders.Contains(folder, StringComparer.OrdinalIgnoreCase))
+            return;
+
+        IndexFolders.Add(folder);
+        SaveFolders();
+    }
+
+    /// <summary>
+    /// 検索の対象からフォルダを外す。
+    /// </summary>
+    /// <param name="folder">外すフォルダ。</param>
+    private void RemoveFolder(string folder)
+    {
+        if (IndexFolders.Remove(folder))
+            SaveFolders();
+    }
+
+    /// <summary>
+    /// 検索の対象のフォルダの一覧を保存する。
+    /// </summary>
+    private void SaveFolders()
+    {
+        var folders = IndexFolders.ToList();
+        _changes.OnNext(settings => settings with { IndexFolders = folders });
     }
 
     /// <summary>

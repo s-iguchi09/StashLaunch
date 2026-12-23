@@ -23,6 +23,9 @@ public sealed class SettingsViewModelTests : IDisposable
     /// <summary>窓を開いた回数を数える偽物。</summary>
     private readonly FakeSettingsWindow _window = new();
 
+    /// <summary>選んだことにするフォルダを返す偽物。</summary>
+    private readonly FakeFolderPicker _picker = new();
+
     /// <summary>サービス。</summary>
     private readonly ServiceProvider _services;
 
@@ -53,7 +56,7 @@ public sealed class SettingsViewModelTests : IDisposable
     {
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
-        using var viewModel = new SettingsViewModel(Mediator);
+        using var viewModel = new SettingsViewModel(Mediator, _picker);
         var changed = new List<AppSettings>();
         using var subscription = _store.Changed.Subscribe(s => changed.Add(s));
 
@@ -71,12 +74,56 @@ public sealed class SettingsViewModelTests : IDisposable
     {
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
-        using var viewModel = new SettingsViewModel(Mediator);
+        using var viewModel = new SettingsViewModel(Mediator, _picker);
 
         viewModel.ShowHotkey.Value = "K";
         await WaitUntilAsync(() => viewModel.HotkeyError.Value.Length > 0);
 
         _store.Current.ShowHotkey.Should().Be(AppSettings.DefaultShowHotkey);
+    }
+
+    /// <summary>選択肢や切り替えを変えると、その項目だけを保存する。</summary>
+    [Fact]
+    public async Task 選択肢を変えると保存する()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        using var viewModel = new SettingsViewModel(Mediator, _picker);
+
+        viewModel.Columns.Value = 8;
+        viewModel.TileSize.Value = TileSize.Large;
+        viewModel.ShowRecentTab.Value = false;
+        await WaitUntilAsync(() => !_store.Current.ShowRecentTab);
+
+        _store.Current.Columns.Should().Be(8);
+        _store.Current.Rows.Should().Be(AppSettings.DefaultRows);
+        _store.Current.TileSize.Should().Be(TileSize.Large);
+        _store.Current.ShowFrequentTab.Should().BeTrue();
+    }
+
+    /// <summary>検索の対象のフォルダは、選んだものを足し、足してあるものは足さず、外せる。</summary>
+    [Fact]
+    public async Task フォルダを足して外す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        using var viewModel = new SettingsViewModel(Mediator, _picker);
+        var folder = Path.Combine(_directory.Path, "Docs");
+
+        _picker.Next = folder;
+        viewModel.AddFolderCommand.Execute(Unit.Default);
+        _picker.Next = folder.ToUpperInvariant();
+        viewModel.AddFolderCommand.Execute(Unit.Default);
+        _picker.Next = null;
+        viewModel.AddFolderCommand.Execute(Unit.Default);
+        await WaitUntilAsync(() => _store.Current.IndexFolders.Count == 1);
+        var added = viewModel.IndexFolders.ToList();
+
+        viewModel.RemoveFolderCommand.Execute(folder);
+        await WaitUntilAsync(() => _store.Current.IndexFolders.Count == 0);
+
+        added.Should().Equal(folder);
+        viewModel.IndexFolders.Should().BeEmpty();
     }
 
     /// <summary>設定の窓を開く要求で、窓を開く。</summary>
@@ -112,6 +159,21 @@ public sealed class SettingsViewModelTests : IDisposable
                 throw new TimeoutException("条件が満たされませんでした。");
             await Task.Delay(10);
         }
+    }
+
+    /// <summary>
+    /// 選んだことにするフォルダを返す偽物。
+    /// </summary>
+    private sealed class FakeFolderPicker : IFolderPicker
+    {
+        /// <summary>次に返すフォルダ。<see langword="null"/> なら選ばなかったことにする。</summary>
+        public string? Next { get; set; }
+
+        /// <summary>
+        /// 決めておいたフォルダを返す。
+        /// </summary>
+        /// <returns>決めておいたフォルダ。</returns>
+        public string? Pick() => Next;
     }
 
     /// <summary>
