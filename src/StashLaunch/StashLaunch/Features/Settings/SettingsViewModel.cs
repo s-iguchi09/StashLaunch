@@ -22,6 +22,12 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>設定の変え方の通知元。変えた順に 1 つずつ保存する。</summary>
     private readonly Subject<Func<AppSettings, AppSettings>> _changes = new();
 
+    /// <summary>保存を待っている変更の数。</summary>
+    private int _pendingSaves;
+
+    /// <summary>保存を待っている変更が無くなったときに完了する。<see cref="FlushAsync"/> で待つのに使う。</summary>
+    private TaskCompletionSource? _idle;
+
     /// <summary>まとめて破棄するものの一覧。</summary>
     private DisposableBag _disposables;
 
@@ -36,7 +42,20 @@ public sealed class SettingsViewModel : IDisposable
         _folderPicker = folderPicker;
         _changes.AddTo(ref _disposables);
         _changes
-            .SubscribeAwait(async (change, ct) => await SaveAsync(change, ct), AwaitOperation.Sequential)
+            .SubscribeAwait(
+                async (change, ct) =>
+                {
+                    try
+                    {
+                        await SaveAsync(change, ct);
+                    }
+                    finally
+                    {
+                        if (Interlocked.Decrement(ref _pendingSaves) == 0)
+                            _idle?.TrySetResult();
+                    }
+                },
+                AwaitOperation.Sequential)
             .AddTo(ref _disposables);
 
         var current = mediator.QueryAsync(new GetSettingsQuery()).GetAwaiter().GetResult();
@@ -177,9 +196,35 @@ public sealed class SettingsViewModel : IDisposable
         var property = new BindableReactiveProperty<T>(initial).AddTo(ref _disposables);
         property
             .Skip(1)
-            .Subscribe(value => _changes.OnNext(settings => apply(settings, value)))
+            .Subscribe(value => Enqueue(settings => apply(settings, value)))
             .AddTo(ref _disposables);
         return property;
+    }
+
+    /// <summary>
+    /// 入力の後の待ち時間を待たずに、打ったホットキーを確かめて保存し、保存を待っている変更が無くなるまで待つ。窓を閉じるときに呼ぶ。
+    /// </summary>
+    /// <returns>保存し終えたら完了するタスク。保存するものが無ければすぐ完了する。</returns>
+    public async Task FlushAsync()
+    {
+        var current = await _mediator.QueryAsync(new GetSettingsQuery());
+        if (ShowHotkey.Value.Trim() != current.ShowHotkey)
+            OnHotkeyTyped(ShowHotkey.Value);
+
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _idle = idle;
+        if (Volatile.Read(ref _pendingSaves) > 0)
+            await idle.Task;
+    }
+
+    /// <summary>
+    /// 変更を、保存の順番待ちに入れる。
+    /// </summary>
+    /// <param name="change">設定に変更を入れる処理。</param>
+    private void Enqueue(Func<AppSettings, AppSettings> change)
+    {
+        Interlocked.Increment(ref _pendingSaves);
+        _changes.OnNext(change);
     }
 
     /// <summary>
@@ -196,7 +241,7 @@ public sealed class SettingsViewModel : IDisposable
 
         HotkeyError.Value = string.Empty;
         var hotkey = text.Trim();
-        _changes.OnNext(settings => settings with { ShowHotkey = hotkey });
+        Enqueue(settings => settings with { ShowHotkey = hotkey });
     }
 
     /// <summary>
@@ -227,7 +272,7 @@ public sealed class SettingsViewModel : IDisposable
     private void SaveFolders()
     {
         var folders = IndexFolders.ToList();
-        _changes.OnNext(settings => settings with { IndexFolders = folders });
+        Enqueue(settings => settings with { IndexFolders = folders });
     }
 
     /// <summary>
