@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging;
 using R3;
+using StashLaunch.Features.AutoTabs;
 using StashLaunch.Features.ItemExecution;
+using StashLaunch.Features.Tabs;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shared.Persistence;
 using System.Collections.ObjectModel;
@@ -16,7 +18,16 @@ namespace StashLaunch.Features.StashBoard;
 public sealed record StashDrop(int Index, IReadOnlyList<string> Targets, long? ItemId);
 
 /// <summary>
-/// Stash のグリッドの ViewModel。登録、起動、解除、元に戻す、並べ替えを受け付ける。
+/// タブの見出しへドラッグを落としたときの内容。
+/// </summary>
+/// <param name="Tab">落とした先のタブ。</param>
+/// <param name="Targets">外から落としたファイル、フォルダ、URL。無ければ空。</param>
+/// <param name="ItemId">グリッドから動かした項目の ID。無ければ <see langword="null"/>。</param>
+/// <param name="TabId">見出しを動かしたタブの ID。無ければ <see langword="null"/>。</param>
+public sealed record TabDrop(TabViewModel Tab, IReadOnlyList<string> Targets, long? ItemId, long? TabId);
+
+/// <summary>
+/// Stash のグリッドとタブの ViewModel。登録、起動、解除、元に戻す、並べ替え、タブの操作を受け付ける。
 /// </summary>
 public sealed class StashBoardViewModel : IDisposable
 {
@@ -26,6 +37,9 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>スクロールせずに見える行の数。</summary>
     public const int VisibleRows = 3;
 
+    /// <summary>読み込みに失敗したときの案内。</summary>
+    private const string LoadFailedMessage = "Stash の内容を読み込めませんでした。ログを確かめてください。";
+
     /// <summary>要求の送り先。</summary>
     private readonly IMediator _mediator;
 
@@ -33,13 +47,13 @@ public sealed class StashBoardViewModel : IDisposable
     private readonly ILogger<StashBoardViewModel> _logger;
 
     /// <summary>
-    /// 外した項目。新しいものが上。ボタンも <c>Ctrl + Z</c> も上から戻す。
-    /// 外した順の逆に戻すので、外したときの位置をそのまま使える。
+    /// 元に戻せる操作。新しいものが上。ボタンも <c>Ctrl + Z</c> も上から戻す。
+    /// 行った順の逆に戻すので、外したときの位置をそのまま使える。
     /// </summary>
-    private readonly Stack<StashItem> _removed = new();
+    private readonly Stack<UndoEntry> _undo = new();
 
     /// <summary>
-    /// 変更の操作(登録、移動、解除、復元)と起動の待ち行列。ボタン、キー、ドラッグのどれから来ても、
+    /// 変更の操作(登録、移動、解除、復元、タブの操作)と起動と読み込みの待ち行列。ボタン、キー、ドラッグのどれから来ても、
     /// 受け付けた順に 1 つずつ行う。対象の項目は受け付けたときに決めておく。
     /// </summary>
     private readonly Subject<Func<CancellationToken, ValueTask>> _edits = new();
@@ -47,14 +61,23 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>待ち行列に、終わっていない操作が無いかどうか。</summary>
     private readonly ReactiveProperty<bool> _isIdle = new(true);
 
-    /// <summary>待ち行列にある、終わっていない操作の数。</summary>
-    private int _pendingEdits;
-
     /// <summary>起動できたことの通知。</summary>
     private readonly Subject<Unit> _launched = new();
 
+    /// <summary>「よく使う」タブ。</summary>
+    private readonly TabViewModel _frequentTab;
+
+    /// <summary>「履歴」タブ。</summary>
+    private readonly TabViewModel _recentTab;
+
+    /// <summary>「カテゴリ」タブ。</summary>
+    private readonly TabViewModel _categoryTab;
+
     /// <summary>まとめて破棄するものの一覧。</summary>
     private DisposableBag _disposables;
+
+    /// <summary>待ち行列にある、終わっていない操作の数。</summary>
+    private int _pendingEdits;
 
     /// <summary>読み込みの世代。古い読み込みの結果を捨てるために使う。</summary>
     private int _generation;
@@ -68,11 +91,20 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>窓を隠した回数。起動を受け付けた後に窓を隠していたら、その結果を窓に反映しないために使う。</summary>
     private int _shownGeneration;
 
-    /// <summary>読み込みに失敗したときの案内。</summary>
-    private const string LoadFailedMessage = "Stash の内容を読み込めませんでした。ログを確かめてください。";
-
     /// <summary>最後の読み込みに失敗したかどうか。失敗していたら、次に窓を隠すときに読み直す。</summary>
     private bool _loadFailed;
+
+    /// <summary>次の読み込みで開くタブの ID(足したタブや戻したタブ)。無ければ <see langword="null"/>。</summary>
+    private long? _selectTabAfterLoad;
+
+    /// <summary>
+    /// 自動のタブの項目に振った負の ID。種類と対象ごとに固定し、読み直しても変えない。鍵は <see cref="AutoTabCatalog.KeyOf"/>(URL は大文字と小文字を区別する)。
+    /// ドラッグや起動を受け付けた後に読み直しても、受け付けた項目を ID で探せるようにするため。
+    /// </summary>
+    private readonly Dictionary<string, long> _autoIds = new(StringComparer.Ordinal);
+
+    /// <summary>次の読み込みで、名前を変え始めるタブの ID(足したタブ)。無ければ <see langword="null"/>。</summary>
+    private long? _renameTabAfterLoad;
 
     /// <summary>
     /// 要求の送り先を指定して初期化する。
@@ -93,7 +125,28 @@ public sealed class StashBoardViewModel : IDisposable
         Message = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
         UndoText = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
 
+        // 読み込むまでの間も見出しが並ぶよう、最初のタブと自動のタブを用意しておく
+        var defaultTab = CreateTab(TabKind.Manual, StashDatabase.DefaultTabId, "Stash");
+        _frequentTab = CreateTab(TabKind.Frequent, 0, "よく使う");
+        _recentTab = CreateTab(TabKind.Recent, 0, "履歴");
+        _categoryTab = CreateTab(TabKind.Category, 0, "カテゴリ");
+        Tabs.Add(defaultTab);
+        Tabs.Add(_frequentTab);
+        Tabs.Add(_recentTab);
+        Tabs.Add(_categoryTab);
+        CurrentTab = new BindableReactiveProperty<TabViewModel>(defaultTab).AddTo(ref _disposables);
+        IsManualTab = CurrentTab.Select(tab => tab.IsManual).ToReadOnlyBindableReactiveProperty(true).AddTo(ref _disposables);
+        CurrentTab.Subscribe(tab =>
+        {
+            foreach (var t in Tabs)
+                t.IsSelected.Value = ReferenceEquals(t, tab);
+            UpdateDestinationTabs();
+        }).AddTo(ref _disposables);
+
         var keys = canUseKeys.Replay(1).RefCount();
+        var isManual = CurrentTab.Select(tab => tab.IsManual);
+        var manualKeys = keys.CombineLatest<bool, bool, bool>(isManual, (a, b) => a && b);
+
         LaunchCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
         LaunchCommand.Subscribe(tile => EnqueueLaunch(tile?.Item)).AddTo(ref _disposables);
 
@@ -103,7 +156,7 @@ public sealed class StashBoardViewModel : IDisposable
         MoveSelectionCommand = keys.ToReactiveCommand<int>().AddTo(ref _disposables);
         MoveSelectionCommand.Subscribe(MoveSelection).AddTo(ref _disposables);
 
-        MoveSelectedItemCommand = keys.ToReactiveCommand<int>().AddTo(ref _disposables);
+        MoveSelectedItemCommand = manualKeys.ToReactiveCommand<int>().AddTo(ref _disposables);
         MoveSelectedItemCommand
             .Subscribe(offset =>
             {
@@ -112,7 +165,7 @@ public sealed class StashBoardViewModel : IDisposable
             })
             .AddTo(ref _disposables);
 
-        UnstashSelectedCommand = keys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
+        UnstashSelectedCommand = manualKeys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
         UnstashSelectedCommand
             .Subscribe(_ =>
             {
@@ -121,7 +174,8 @@ public sealed class StashBoardViewModel : IDisposable
             })
             .AddTo(ref _disposables);
 
-        UnstashCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
+        // 窓の外へのドラッグと右クリックのメニューから外す。自動のタブの項目は外さない
+        UnstashCommand = isManual.ToReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
         UnstashCommand
             .Subscribe(tile =>
             {
@@ -133,19 +187,94 @@ public sealed class StashBoardViewModel : IDisposable
             .AddTo(ref _disposables);
 
         // Ctrl + Z は、元に戻せるものがあるときだけ受け取り、無ければ検索欄の「元に戻す」に譲る
-        var hasRemoved = UndoText.Select(text => text.Length > 0);
-        // ボタンは戻す項目の名前を示すので、示しているものが変わりうる間(操作が終わるまで)は押せないようにする
-        UndoCommand = hasRemoved.CombineLatest(_isIdle, (a, b) => a && b).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
+        var hasUndo = UndoText.Select(text => text.Length > 0);
+        // ボタンは戻すものの名前を示すので、示しているものが変わりうる間(操作が終わるまで)は押せないようにする
+        UndoCommand = hasUndo.CombineLatest(_isIdle, (a, b) => a && b).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
         UndoCommand.Subscribe(_ => Enqueue(UndoAsync)).AddTo(ref _disposables);
         // Ctrl + Z もボタンと同じく、操作が終わってから受け付ける。終わる前に受け付けると、先の解除が失敗したときに、前に外した別の項目を戻してしまう
-        UndoByKeyCommand = keys.CombineLatest(hasRemoved, _isIdle, (a, b, c) => a && b && c).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
+        UndoByKeyCommand = keys.CombineLatest(hasUndo, _isIdle, (a, b, c) => a && b && c).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
         UndoByKeyCommand.Subscribe(_ => Enqueue(UndoAsync)).AddTo(ref _disposables);
 
         DragOverCommand = new ReactiveCommand<int>().AddTo(ref _disposables);
-        DragOverCommand.Subscribe(index => DropIndex.Value = index).AddTo(ref _disposables);
+        DragOverCommand.Subscribe(index => DropIndex.Value = IsManualTab.Value ? index : -1).AddTo(ref _disposables);
 
         DropCommand = new ReactiveCommand<StashDrop>().AddTo(ref _disposables);
-        DropCommand.Subscribe(drop => Enqueue(ct => DropAsync(drop, ct))).AddTo(ref _disposables);
+        DropCommand.Subscribe(drop =>
+        {
+            // 登録先は、落としたときに開いていたタブにする。順番を待つ間にタブを切り替えても変えない
+            var tab = CurrentTab.Value;
+            Enqueue(ct => DropAsync(drop, tab, ct));
+        }).AddTo(ref _disposables);
+
+        SelectTabCommand = new ReactiveCommand<TabViewModel>().AddTo(ref _disposables);
+        SelectTabCommand.Subscribe(SelectTab).AddTo(ref _disposables);
+
+        CycleTabCommand = keys.ToReactiveCommand<int>().AddTo(ref _disposables);
+        CycleTabCommand.Subscribe(offset =>
+        {
+            var index = Tabs.IndexOf(CurrentTab.Value);
+            SelectTab(Tabs[((index + offset) % Tabs.Count + Tabs.Count) % Tabs.Count]);
+        }).AddTo(ref _disposables);
+
+        SelectTabAtCommand = keys.ToReactiveCommand<int>().AddTo(ref _disposables);
+        SelectTabAtCommand.Subscribe(index =>
+        {
+            if (index >= 0 && index < Tabs.Count)
+                SelectTab(Tabs[index]);
+        }).AddTo(ref _disposables);
+
+        AddTabCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
+        AddTabCommand.Subscribe(_ => Enqueue(AddTabAsync)).AddTo(ref _disposables);
+
+        AddTabByKeyCommand = keys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
+        AddTabByKeyCommand.Subscribe(_ => Enqueue(AddTabAsync)).AddTo(ref _disposables);
+
+        BeginRenameCommand = new ReactiveCommand<TabViewModel?>().AddTo(ref _disposables);
+        BeginRenameCommand.Subscribe(tab => BeginRename(tab ?? CurrentTab.Value)).AddTo(ref _disposables);
+
+        RenameCurrentTabCommand = keys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
+        RenameCurrentTabCommand.Subscribe(_ => BeginRename(CurrentTab.Value)).AddTo(ref _disposables);
+
+        CommitRenameCommand = new ReactiveCommand<TabViewModel>().AddTo(ref _disposables);
+        CommitRenameCommand.Subscribe(CommitRename).AddTo(ref _disposables);
+
+        CancelRenameCommand = new ReactiveCommand<TabViewModel>().AddTo(ref _disposables);
+        CancelRenameCommand.Subscribe(tab => tab.IsEditing.Value = false).AddTo(ref _disposables);
+
+        MoveTabLeftCommand = new ReactiveCommand<TabViewModel>().AddTo(ref _disposables);
+        MoveTabLeftCommand.Subscribe(tab => MoveTab(tab, -1)).AddTo(ref _disposables);
+
+        MoveTabRightCommand = new ReactiveCommand<TabViewModel>().AddTo(ref _disposables);
+        MoveTabRightCommand.Subscribe(tab => MoveTab(tab, 1)).AddTo(ref _disposables);
+
+        ClearTabCommand = new ReactiveCommand<TabViewModel>().AddTo(ref _disposables);
+        ClearTabCommand.Subscribe(tab =>
+        {
+            if (tab.IsManual)
+                Enqueue(ct => ClearTabAsync(tab, ct));
+        }).AddTo(ref _disposables);
+
+        DeleteTabCommand = new ReactiveCommand<TabViewModel>().AddTo(ref _disposables);
+        DeleteTabCommand.Subscribe(tab =>
+        {
+            if (tab.CanDelete)
+                Enqueue(ct => DeleteTabAsync(tab, ct));
+        }).AddTo(ref _disposables);
+
+        TabDragOverCommand = new ReactiveCommand<TabViewModel?>().AddTo(ref _disposables);
+        TabDragOverCommand.Subscribe(target =>
+        {
+            foreach (var tab in Tabs)
+                tab.IsDropTarget.Value = ReferenceEquals(tab, target);
+        }).AddTo(ref _disposables);
+
+        TabDropCommand = new ReactiveCommand<TabDrop>().AddTo(ref _disposables);
+        TabDropCommand.Subscribe(drop =>
+        {
+            foreach (var tab in Tabs)
+                tab.IsDropTarget.Value = false;
+            Enqueue(ct => TabDropAsync(drop, ct));
+        }).AddTo(ref _disposables);
 
         SelectedIndex.Subscribe(index =>
         {
@@ -159,7 +288,22 @@ public sealed class StashBoardViewModel : IDisposable
         }).AddTo(ref _disposables);
     }
 
-    /// <summary>グリッドのマス。項目のあるマスのあとに空きのマスが続く。</summary>
+    /// <summary>タブの見出し。利用者のタブを並び順に並べ、自動のタブを後ろに置く。</summary>
+    public ObservableCollection<TabViewModel> Tabs { get; } = [];
+
+    /// <summary>マスの項目を送れるタブ(右クリックのメニュー)。今開いているタブを除く、利用者のタブ。</summary>
+    public ObservableCollection<TabViewModel> DestinationTabs { get; } = [];
+
+    /// <summary>今開いているタブ。</summary>
+    public BindableReactiveProperty<TabViewModel> CurrentTab { get; }
+
+    /// <summary>今開いているタブが、利用者のタブかどうか。</summary>
+    public IReadOnlyBindableReactiveProperty<bool> IsManualTab { get; }
+
+    /// <summary>見出しごとのマスのまとまり。</summary>
+    public ObservableCollection<TileGroupViewModel> Groups { get; } = [];
+
+    /// <summary>グリッドのマス。まとまりのマスを順につないだもの。利用者のタブでは、項目のあるマスのあとに空きのマスが続く。</summary>
     public ObservableCollection<StashTileViewModel> Tiles { get; } = [];
 
     /// <summary>キーボードで選んでいるマスの位置。選んでいなければ -1。</summary>
@@ -192,13 +336,13 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>選んでいる項目を外すコマンド(<c>Delete</c>)。</summary>
     public ReactiveCommand<Unit> UnstashSelectedCommand { get; }
 
-    /// <summary>指定のマスの項目を外すコマンド(窓の外へのドラッグ)。</summary>
+    /// <summary>指定のマスの項目を外すコマンド(窓の外へのドラッグ、右クリックのメニュー)。</summary>
     public ReactiveCommand<StashTileViewModel> UnstashCommand { get; }
 
-    /// <summary>最後に外した項目を元の位置へ戻すコマンド(ボタン)。</summary>
+    /// <summary>最後の操作を元に戻すコマンド(ボタン)。</summary>
     public ReactiveCommand<Unit> UndoCommand { get; }
 
-    /// <summary>最後に外した項目を元の位置へ戻すコマンド(<c>Ctrl + Z</c>)。</summary>
+    /// <summary>最後の操作を元に戻すコマンド(<c>Ctrl + Z</c>)。</summary>
     public ReactiveCommand<Unit> UndoByKeyCommand { get; }
 
     /// <summary>ドラッグ中に、落とす先のマスが変わったことを受け取るコマンド。引数はマスの位置か -1。</summary>
@@ -207,25 +351,76 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>ドラッグを落としたことを受け取るコマンド。</summary>
     public ReactiveCommand<StashDrop> DropCommand { get; }
 
+    /// <summary>タブを開くコマンド(見出しのクリック)。</summary>
+    public ReactiveCommand<TabViewModel> SelectTabCommand { get; }
+
+    /// <summary>隣のタブを開くコマンド(<c>Ctrl + Tab</c>、<c>Ctrl + Shift + Tab</c>)。引数は動かす量。</summary>
+    public ReactiveCommand<int> CycleTabCommand { get; }
+
+    /// <summary>指定の位置のタブを開くコマンド(<c>Ctrl + 数字</c>)。引数は 0 からの位置。</summary>
+    public ReactiveCommand<int> SelectTabAtCommand { get; }
+
+    /// <summary>タブを足すコマンド(「+」のボタン)。</summary>
+    public ReactiveCommand<Unit> AddTabCommand { get; }
+
+    /// <summary>タブを足すコマンド(<c>Ctrl + T</c>)。</summary>
+    public ReactiveCommand<Unit> AddTabByKeyCommand { get; }
+
+    /// <summary>タブの名前を変え始めるコマンド(見出しのダブルクリック、右クリックのメニュー)。引数が無ければ今のタブ。</summary>
+    public ReactiveCommand<TabViewModel?> BeginRenameCommand { get; }
+
+    /// <summary>今のタブの名前を変え始めるコマンド(<c>F2</c>)。</summary>
+    public ReactiveCommand<Unit> RenameCurrentTabCommand { get; }
+
+    /// <summary>タブの名前を確定するコマンド(<c>Enter</c>、ほかへのフォーカスの移動)。</summary>
+    public ReactiveCommand<TabViewModel> CommitRenameCommand { get; }
+
+    /// <summary>タブの名前の変更をやめるコマンド(<c>Esc</c>)。</summary>
+    public ReactiveCommand<TabViewModel> CancelRenameCommand { get; }
+
+    /// <summary>タブを左へ動かすコマンド。</summary>
+    public ReactiveCommand<TabViewModel> MoveTabLeftCommand { get; }
+
+    /// <summary>タブを右へ動かすコマンド。</summary>
+    public ReactiveCommand<TabViewModel> MoveTabRightCommand { get; }
+
+    /// <summary>タブの項目をすべて外すコマンド(一括片付け)。</summary>
+    public ReactiveCommand<TabViewModel> ClearTabCommand { get; }
+
+    /// <summary>タブを項目ごと消すコマンド。</summary>
+    public ReactiveCommand<TabViewModel> DeleteTabCommand { get; }
+
+    /// <summary>ドラッグ中に、落とす先のタブが変わったことを受け取るコマンド。外れたら <see langword="null"/>。</summary>
+    public ReactiveCommand<TabViewModel?> TabDragOverCommand { get; }
+
+    /// <summary>タブの見出しへドラッグを落としたことを受け取るコマンド。</summary>
+    public ReactiveCommand<TabDrop> TabDropCommand { get; }
+
     /// <summary>選んでいるマス。選んでいなければ <see langword="null"/>。</summary>
     private StashTileViewModel? SelectedTile =>
-        SelectedIndex.Value >= 0 && SelectedIndex.Value < Tiles.Count ? Tiles[SelectedIndex.Value] : null;
+        SelectedIndex.Value >= 0 && SelectedIndex.Value < Tiles.Count && !Tiles[SelectedIndex.Value].IsEmpty ? Tiles[SelectedIndex.Value] : null;
 
     /// <summary>項目の数。</summary>
     private int ItemCount => Tiles.Count(tile => !tile.IsEmpty);
 
     /// <summary>
-    /// 項目を読み込み直し、マスを作り直す。リンク切れとアイコンは、待たずにあとから順に反映する。
+    /// タブの一覧と、今のタブの項目を読み込み直し、マスを作り直す。リンク切れとアイコンは、待たずにあとから順に反映する。
     /// </summary>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>読み込みの完了。</returns>
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         var generation = ++_generation;
-        IReadOnlyList<StashItem> items;
+        IReadOnlyList<(StashItem Item, bool IsPinned, string Group)> rows;
+        TabViewModel tab;
         try
         {
-            items = await _mediator.QueryAsync(new GetTabItemsQuery(StashDatabase.DefaultTabId), cancellationToken);
+            var tabs = await _mediator.QueryAsync(new GetTabsQuery(), cancellationToken);
+            if (generation != _generation)
+                return;
+            SyncTabs(tabs);
+            tab = CurrentTab.Value;
+            rows = await LoadRowsAsync(tab, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -236,12 +431,12 @@ public sealed class StashBoardViewModel : IDisposable
 
             // 古いマスを残すと、外したはずの項目を起動できてしまうので、空にする
             _loadFailed = true;
-            Rebuild([]);
+            Rebuild([], CurrentTab.Value);
             Message.Value = LoadFailedMessage;
             return;
         }
 
-        if (generation != _generation)
+        if (generation != _generation || !ReferenceEquals(tab, CurrentTab.Value))
             return;
 
         // 前の読み込みの失敗の案内が残っていれば消す。登録の失敗などのほかの案内は残す
@@ -249,7 +444,7 @@ public sealed class StashBoardViewModel : IDisposable
             Message.Value = string.Empty;
         _loadFailed = false;
 
-        Rebuild(items);
+        Rebuild(rows, tab);
 
         // リンク切れとアイコンは時間がかかることがある(ネットワークの場所など)ので待たない。
         // 待つと、変更の操作の待ち行列がその間止まる
@@ -268,6 +463,8 @@ public sealed class StashBoardViewModel : IDisposable
         SelectedIndex.Value = -1;
         DropIndex.Value = -1;
         Message.Value = string.Empty;
+        foreach (var tab in Tabs)
+            tab.IsEditing.Value = false;
         if (_loadFailed)
         {
             // 前に読み込めなかったときは、次に出すときのために読み直す
@@ -276,6 +473,238 @@ public sealed class StashBoardViewModel : IDisposable
         }
 
         _ = DecorateAsync(Tiles.Where(tile => !tile.IsEmpty).ToList(), _generation);
+    }
+
+    /// <summary>
+    /// 自動のタブの元(起動の記録、検索の索引)が変わったことを受け取る。自動のタブを開いていれば読み直す。UI スレッドで呼ぶ。
+    /// </summary>
+    public void RefreshAutoTab()
+    {
+        if (!CurrentTab.Value.IsManual)
+            Enqueue(ct => new ValueTask(LoadAsync(ct)));
+    }
+
+    /// <summary>
+    /// 窓の外から受け取った変更(右クリックメニューからの登録など)を、ほかの変更の操作と同じ待ち行列で行う。UI スレッドで呼ぶ。
+    /// </summary>
+    /// <remarks>
+    /// グリッドでの操作と順番をそろえ、表示と食い違わないようにする。変わったときは、読み込み直してから完了する。
+    /// </remarks>
+    /// <typeparam name="T">結果の型。</typeparam>
+    /// <param name="change">変更の処理。</param>
+    /// <param name="isChanged">結果から、内容が変わったかを判断する処理。</param>
+    /// <returns>変更の結果。変更の処理が投げた例外は、このタスクで投げる。</returns>
+    public Task<T> EnqueueExternalChangeAsync<T>(Func<CancellationToken, ValueTask<T>> change, Func<T, bool> isChanged)
+    {
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Enqueue(async ct =>
+        {
+            try
+            {
+                var result = await change(ct);
+                if (isChanged(result))
+                {
+                    try
+                    {
+                        await LoadAsync(ct);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        // 変更は保存済みなので、終了の途中で読み直せなくても、失敗にはしない
+                    }
+                }
+                completion.TrySetResult(result);
+            }
+            catch (Exception ex)
+            {
+                completion.TrySetException(ex);
+            }
+        });
+        return completion.Task;
+    }
+
+    /// <summary>
+    /// 購読とプロパティを破棄する。
+    /// </summary>
+    public void Dispose()
+    {
+        foreach (var tile in Tiles)
+            tile.Dispose();
+        foreach (var tab in Tabs)
+            tab.Dispose();
+        _disposables.Dispose();
+    }
+
+    /// <summary>
+    /// タブの見出しを作る。
+    /// </summary>
+    /// <param name="kind">種類。</param>
+    /// <param name="id">利用者のタブの ID。自動のタブなら 0。</param>
+    /// <param name="name">名前。</param>
+    /// <returns>見出し。</returns>
+    private TabViewModel CreateTab(TabKind kind, long id, string name) =>
+        new(kind, id, name, (tab, tile) => Enqueue(ct => SendToTabAsync(tile, tab, ct)));
+
+    /// <summary>
+    /// 読んだタブの一覧に、見出しを合わせる。消えたタブを開いていたら、最初のタブを開く。
+    /// </summary>
+    /// <param name="tabs">利用者のタブ。並び順。</param>
+    private void SyncTabs(IReadOnlyList<StashTab> tabs)
+    {
+        var existing = Tabs.Where(tab => tab.IsManual).ToDictionary(tab => tab.Id);
+        var next = new List<TabViewModel>();
+        foreach (var stashTab in tabs)
+        {
+            if (existing.Remove(stashTab.Id, out var tab))
+            {
+                // 名前を変えている途中なら、打っている文字を残す
+                if (!tab.IsEditing.Value)
+                    tab.Name.Value = stashTab.Name;
+            }
+            else
+            {
+                tab = CreateTab(TabKind.Manual, stashTab.Id, stashTab.Name);
+            }
+
+            next.Add(tab);
+        }
+
+        next.Add(_frequentTab);
+        next.Add(_recentTab);
+        next.Add(_categoryTab);
+
+        if (!next.SequenceEqual(Tabs))
+        {
+            Tabs.Clear();
+            foreach (var tab in next)
+                Tabs.Add(tab);
+        }
+
+        var current = CurrentTab.Value;
+        if (_selectTabAfterLoad is { } selectId && next.FirstOrDefault(tab => tab.IsManual && tab.Id == selectId) is { } selected)
+            current = selected;
+        else if (!next.Contains(current))
+            current = next[0];
+        _selectTabAfterLoad = null;
+
+        if (!ReferenceEquals(current, CurrentTab.Value))
+        {
+            SelectedIndex.Value = -1;
+            CurrentTab.Value = current;
+        }
+        else
+        {
+            UpdateDestinationTabs();
+        }
+
+        foreach (var removed in existing.Values)
+            removed.Dispose();
+
+        if (_renameTabAfterLoad is { } renameId && next.FirstOrDefault(tab => tab.IsManual && tab.Id == renameId) is { } renaming)
+            BeginRename(renaming);
+        _renameTabAfterLoad = null;
+    }
+
+    /// <summary>
+    /// 右クリックのメニューで送れるタブを、今のタブに合わせる。
+    /// </summary>
+    private void UpdateDestinationTabs()
+    {
+        DestinationTabs.Clear();
+        foreach (var tab in Tabs.Where(tab => tab.IsManual && !ReferenceEquals(tab, CurrentTab.Value)))
+            DestinationTabs.Add(tab);
+    }
+
+    /// <summary>
+    /// タブの項目を読む。自動のタブの項目には、ほかと重ならない負の ID を、種類と対象ごとに固定して振る。
+    /// </summary>
+    /// <param name="tab">タブ。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>項目と、📌 の印を出すかと、見出し。</returns>
+    private async Task<IReadOnlyList<(StashItem Item, bool IsPinned, string Group)>> LoadRowsAsync(TabViewModel tab, CancellationToken cancellationToken)
+    {
+        if (tab.IsManual)
+        {
+            var items = await _mediator.QueryAsync(new GetTabItemsQuery(tab.Id), cancellationToken);
+            return items.Select(item => (item, false, string.Empty)).ToList();
+        }
+
+        IReadOnlyList<AutoTabItem> auto = tab.Kind switch
+        {
+            TabKind.Frequent => await _mediator.QueryAsync(new GetFrequentItemsQuery(Columns * VisibleRows), cancellationToken),
+            TabKind.Recent => await _mediator.QueryAsync(new GetRecentItemsQuery(Columns * VisibleRows * 2), cancellationToken),
+            _ => await _mediator.QueryAsync(new GetCategoryItemsQuery(), cancellationToken),
+        };
+        return auto.Select((item, i) => (new StashItem(AutoIdOf(item.Kind, item.Target), 0, item.Kind, item.Target, item.Name, i), item.IsStashed, item.Group)).ToList();
+    }
+
+    /// <summary>
+    /// 自動のタブの項目の ID を返す。初めての種類と対象なら、新しい負の ID を振る。
+    /// </summary>
+    /// <param name="kind">種類。</param>
+    /// <param name="target">対象。</param>
+    /// <returns>負の ID。</returns>
+    private long AutoIdOf(StashItemKind kind, string target)
+    {
+        var key = $"{(int)kind}|{AutoTabCatalog.KeyOf(kind, target)}";
+        if (!_autoIds.TryGetValue(key, out var id))
+        {
+            id = -(_autoIds.Count + 1);
+            _autoIds[key] = id;
+        }
+
+        return id;
+    }
+
+    /// <summary>
+    /// 項目からマスを作り直す。利用者のタブでは、空きのマスを足して、少なくとも見える行を埋める。
+    /// 「カテゴリ」タブでは、見出しごとに行の終わりまで空きのマスで埋める。
+    /// </summary>
+    /// <param name="rows">並び順の項目と、📌 の印を出すかと、見出し。</param>
+    /// <param name="tab">項目を読んだタブ。</param>
+    private void Rebuild(IReadOnlyList<(StashItem Item, bool IsPinned, string Group)> rows, TabViewModel tab)
+    {
+        // 自動のタブは索引の変化で読み直し、同じ位置に別の項目が入ることがあるので、選んでいた項目を ID で追う
+        var selectedId = tab.IsManual ? null : SelectedTile?.Item?.Id;
+        foreach (var tile in Tiles)
+            tile.Dispose();
+        Tiles.Clear();
+        Groups.Clear();
+
+        if (tab.IsManual)
+        {
+            // 項目の後ろに、落とす先にできる空きのマスを 1 つ以上置き、行の終わりまで埋める
+            var cells = Math.Max(Columns * VisibleRows, (rows.Count / Columns + 1) * Columns);
+            for (var i = 0; i < cells; i++)
+                Tiles.Add(new StashTileViewModel(i, i < rows.Count ? rows[i].Item : null));
+            Groups.Add(new(string.Empty, Tiles.ToList()));
+        }
+        else
+        {
+            foreach (var group in rows.GroupBy(row => row.Group))
+            {
+                var tiles = new List<StashTileViewModel>();
+                foreach (var row in group)
+                    tiles.Add(new StashTileViewModel(Tiles.Count + tiles.Count, row.Item, row.IsPinned));
+
+                // 見出しのあるまとまりは、上下の矢印で列がずれないよう、行の終わりまで埋める
+                while (group.Key.Length > 0 && tiles.Count % Columns != 0)
+                    tiles.Add(new StashTileViewModel(Tiles.Count + tiles.Count, null, isDropSlot: false));
+
+                foreach (var tile in tiles)
+                    Tiles.Add(tile);
+                Groups.Add(new(group.Key, tiles));
+            }
+        }
+
+        if (selectedId is { } id)
+            SelectedIndex.Value = Tiles.FirstOrDefault(tile => tile.Item?.Id == id)?.Index ?? -1;
+
+        foreach (var tile in Tiles)
+            tile.IsSelected.Value = tile.Index == SelectedIndex.Value;
+
+        if (SelectedIndex.Value >= 0 && SelectedTile is null)
+            SelectedIndex.Value = Tiles.LastOrDefault(tile => !tile.IsEmpty && tile.Index < SelectedIndex.Value)?.Index ?? -1;
     }
 
     /// <summary>
@@ -341,50 +770,39 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 購読とプロパティを破棄する。
-    /// </summary>
-    public void Dispose()
-    {
-        foreach (var tile in Tiles)
-            tile.Dispose();
-        _disposables.Dispose();
-    }
-
-    /// <summary>
-    /// 項目からマスを作り直す。空きのマスを足して、少なくとも見える行を埋める。
-    /// </summary>
-    /// <param name="items">並び順の項目。</param>
-    private void Rebuild(IReadOnlyList<StashItem> items)
-    {
-        foreach (var tile in Tiles)
-            tile.Dispose();
-        Tiles.Clear();
-
-        // 項目の後ろに、落とす先にできる空きのマスを 1 つ以上置き、行の終わりまで埋める
-        var cells = Math.Max(Columns * VisibleRows, (items.Count / Columns + 1) * Columns);
-        for (var i = 0; i < cells; i++)
-        {
-            var tile = new StashTileViewModel(i, i < items.Count ? items[i] : null);
-            tile.IsSelected.Value = i == SelectedIndex.Value;
-            Tiles.Add(tile);
-        }
-
-        if (SelectedIndex.Value >= items.Count)
-            SelectedIndex.Value = items.Count - 1;
-    }
-
-    /// <summary>
-    /// 選ぶマスを動かす。項目のあるマスの範囲から出ない。
+    /// 選ぶマスを動かす。項目のあるマスの間だけを動く。空きのマスに当たったら、動かした向きの手前の項目を選ぶ。
     /// </summary>
     /// <param name="offset">動かす量。</param>
     private void MoveSelection(int offset)
     {
-        var count = ItemCount;
-        if (count == 0)
+        if (ItemCount == 0)
             return;
 
-        SelectedIndex.Value = SelectedIndex.Value < 0 ? 0 : Math.Clamp(SelectedIndex.Value + offset, 0, count - 1);
         Message.Value = string.Empty;
+        var from = SelectedIndex.Value;
+        if (from < 0)
+        {
+            SelectedIndex.Value = Tiles.First(tile => !tile.IsEmpty).Index;
+            return;
+        }
+
+        var target = Math.Clamp(from + offset, 0, Tiles.Count - 1);
+        if (!Tiles[target].IsEmpty)
+        {
+            SelectedIndex.Value = target;
+            return;
+        }
+
+        // 行の途中で終わるまとまりへ下りたときは、その行の最後の項目を選ぶ
+        var step = offset > 0 ? -1 : 1;
+        for (var i = target; i != from; i += step)
+        {
+            if (!Tiles[i].IsEmpty)
+            {
+                SelectedIndex.Value = i;
+                return;
+            }
+        }
     }
 
     /// <summary>
@@ -397,7 +815,7 @@ public sealed class StashBoardViewModel : IDisposable
     private async ValueTask MoveItemAsync(StashItem? item, int offset, CancellationToken cancellationToken)
     {
         // 受け付けてから順番が来るまでに、ほかの操作で位置が変わっていることがあるので、今の位置から動かす
-        var current = item is null ? null : Tiles.FirstOrDefault(tile => tile.Item?.Id == item.Id)?.Item;
+        var current = item is null || item.Id <= 0 ? null : Tiles.FirstOrDefault(tile => tile.Item?.Id == item.Id)?.Item;
         if (current is null)
             return;
 
@@ -448,8 +866,8 @@ public sealed class StashBoardViewModel : IDisposable
     /// <returns>処理の完了。</returns>
     private async ValueTask LaunchAsync(StashItem item, int shown, CancellationToken cancellationToken)
     {
-        // 順番が来るまでに外された項目は起動しない
-        var tile = Tiles.FirstOrDefault(tile => tile.Item?.Id == item.Id);
+        // 順番が来るまでに外された項目は起動しない。自動のタブの ID は読み込むたびに振り直すので、対象も比べる
+        var tile = Tiles.FirstOrDefault(tile => tile.Item is { } i && i.Id == item.Id && i.Target == item.Target);
         if (tile is null)
             return;
 
@@ -458,6 +876,9 @@ public sealed class StashBoardViewModel : IDisposable
         if (shown == _shownGeneration)
             SelectedIndex.Value = tile.Index;
         var result = await _mediator.SendAsync(new LaunchItemCommand(item), cancellationToken);
+
+        if (result.Succeeded)
+            RefreshAutoTab(); // 履歴が変わったので、自動のタブなら読み直す
 
         // 起動を待つ間に窓を隠していたら、出し直した窓を閉じたり、古い案内を出したりしない
         if (shown != _shownGeneration)
@@ -471,7 +892,7 @@ public sealed class StashBoardViewModel : IDisposable
         }
 
         tile.IsMissing.Value = result.IsMissing;
-        Message.Value = result.IsMissing
+        Message.Value = result.IsMissing && item.Id > 0
             ? $"「{item.DisplayName}」を開けません。{result.Reason} Delete キーか、窓の外へのドラッグで外せます。"
             : $"「{item.DisplayName}」を開けません。{result.Reason}";
     }
@@ -484,53 +905,112 @@ public sealed class StashBoardViewModel : IDisposable
     /// <returns>処理の完了。</returns>
     private async ValueTask UnstashAsync(StashItem? item, CancellationToken cancellationToken)
     {
-        if (item is null)
+        // 自動のタブの項目(ID が 0 以下)は登録していないので外さない
+        if (item is null || item.Id <= 0)
             return;
 
         Message.Value = string.Empty;
         var removed = await RunAsync(() => _mediator.SendAsync(new UnstashItemCommand(item.Id), cancellationToken), "解除");
         if (removed is not null)
-        {
-            _removed.Push(removed);
-            UpdateUndoText();
-        }
+            PushUndo(new ItemUndo(removed));
 
         await LoadAsync(cancellationToken);
     }
 
     /// <summary>
-    /// 最後に外した項目を元の位置へ戻し、選んだ状態にする。
+    /// 最後の操作を元に戻す。戻した先のタブを開き、戻した項目を選ぶ。
     /// </summary>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>処理の完了。</returns>
     private async ValueTask UndoAsync(CancellationToken cancellationToken)
     {
-        if (!_removed.TryPeek(out var item))
+        if (!_undo.TryPeek(out var entry))
             return;
 
         Message.Value = string.Empty;
-        var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemCommand(item), cancellationToken), "復元");
-        if (!restored.Succeeded)
-            return; // 戻せなかったときは、もう一度試せるよう残しておく
+        switch (entry)
+        {
+            case ItemUndo { Item: var item }:
+                {
+                    if (!Tabs.Any(tab => tab.IsManual && tab.Id == item.TabId))
+                    {
+                        DropUndo("タブが消されているため、元に戻せません。");
+                        return;
+                    }
 
-        _removed.Pop();
-        UpdateUndoText();
-        await LoadAsync(cancellationToken);
-        SelectedIndex.Value = Math.Min(item.Position, ItemCount - 1);
+                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemCommand(item), cancellationToken), "復元");
+                    if (!restored.Succeeded)
+                        return; // 戻せなかったときは、もう一度試せるよう残しておく
+
+                    PopUndo();
+                    _selectTabAfterLoad = item.TabId;
+                    await LoadAsync(cancellationToken);
+                    SelectedIndex.Value = Math.Min(item.Position, ItemCount - 1);
+                    return;
+                }
+
+            case ClearUndo clear:
+                {
+                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemsCommand(clear.TabId, clear.Items), cancellationToken), "復元");
+                    if (!restored.Succeeded)
+                        return;
+                    if (!restored.Value)
+                    {
+                        DropUndo("タブが消されているため、元に戻せません。");
+                        return;
+                    }
+
+                    PopUndo();
+                    _selectTabAfterLoad = clear.TabId;
+                    await LoadAsync(cancellationToken);
+                    return;
+                }
+
+            case TabUndo tabUndo:
+                {
+                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreTabCommand(tabUndo.Deleted), cancellationToken), "復元");
+                    if (!restored.Succeeded)
+                        return;
+
+                    PopUndo();
+                    RetargetUndo(tabUndo.Deleted.Tab.Id, restored.Value);
+                    _selectTabAfterLoad = restored.Value;
+                    await LoadAsync(cancellationToken);
+                    return;
+                }
+        }
     }
 
     /// <summary>
-    /// 落としたものを登録するか、グリッドの中で動かす。
+    /// 落としたものを登録するか、グリッドの中で動かす。自動のタブには登録しない。
     /// </summary>
     /// <param name="drop">落とした内容。</param>
+    /// <param name="tab">落としたときに開いていたタブ。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>処理の完了。</returns>
-    private async ValueTask DropAsync(StashDrop drop, CancellationToken cancellationToken)
+    private async ValueTask DropAsync(StashDrop drop, TabViewModel tab, CancellationToken cancellationToken)
     {
         // マウスで操作したら、キーボードの選択は消す
         DropIndex.Value = -1;
         SelectedIndex.Value = -1;
         Message.Value = string.Empty;
+        if (!Tabs.Contains(tab))
+        {
+            Message.Value = "タブが消されているため、登録できません。";
+            return;
+        }
+
+        // グリッドの中での並べ替えは、同じタブを開いている間だけ行う(位置は今のマスで決めるため)
+        if (drop.ItemId is not null && !ReferenceEquals(tab, CurrentTab.Value))
+            return;
+
+        if (!tab.IsManual)
+        {
+            if (drop.ItemId is null)
+                Message.Value = "このタブには登録できません。登録するタブの見出しへ落としてください。";
+            return;
+        }
+
         var count = ItemCount;
         if (drop.ItemId is { } id)
         {
@@ -538,7 +1018,7 @@ public sealed class StashBoardViewModel : IDisposable
         }
         else
         {
-            var stashed = await TryRunAsync(() => _mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, drop.Targets, drop.Index), cancellationToken), "登録");
+            var stashed = await TryRunAsync(() => _mediator.SendAsync(new StashItemsCommand(tab.Id, drop.Targets, drop.Index), cancellationToken), "登録");
             if (stashed is { Succeeded: true, Value: 0 })
             {
                 // 何も変わっていないので、読み込み直さない
@@ -551,42 +1031,272 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 窓の外から受け取った変更(右クリックメニューからの登録など)を、ほかの変更の操作と同じ待ち行列で行う。UI スレッドで呼ぶ。
+    /// タブを開く。
     /// </summary>
-    /// <remarks>
-    /// グリッドでの操作と順番をそろえ、表示と食い違わないようにする。変わったときは、読み込み直してから完了する。
-    /// </remarks>
-    /// <typeparam name="T">結果の型。</typeparam>
-    /// <param name="change">変更の処理。</param>
-    /// <param name="isChanged">結果から、内容が変わったかを判断する処理。</param>
-    /// <returns>変更の結果。変更の処理が投げた例外は、このタスクで投げる。</returns>
-    public Task<T> EnqueueExternalChangeAsync<T>(Func<CancellationToken, ValueTask<T>> change, Func<T, bool> isChanged)
+    /// <param name="tab">開くタブ。</param>
+    private void SelectTab(TabViewModel tab)
     {
-        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (ReferenceEquals(tab, CurrentTab.Value) || !Tabs.Contains(tab))
+            return;
+
+        SelectedIndex.Value = -1;
+        Message.Value = string.Empty;
+        CurrentTab.Value = tab;
+        // 読み込みの途中なら、前のタブの結果を新しいタブの見出しの下に出さないよう、その結果を捨てる
+        _generation++;
+        // 読み込みが終わるまで、前のタブのマスを新しいタブの見出しの下で触れないよう、マスを空にしておく
+        Rebuild([], tab);
+        Enqueue(ct => new ValueTask(LoadAsync(ct)));
+    }
+
+    /// <summary>
+    /// タブを末尾に足して開き、名前を変え始める。
+    /// </summary>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>処理の完了。</returns>
+    private async ValueTask AddTabAsync(CancellationToken cancellationToken)
+    {
+        Message.Value = string.Empty;
+        var added = await RunAsync(() => _mediator.SendAsync(new AddTabCommand(string.Empty), cancellationToken), "タブの追加");
+        if (added is null)
+            return;
+
+        _selectTabAfterLoad = added.Id;
+        _renameTabAfterLoad = added.Id;
+        await LoadAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// タブの名前を変え始める。自動のタブは変えない。
+    /// </summary>
+    /// <param name="tab">タブ。</param>
+    private void BeginRename(TabViewModel tab)
+    {
+        if (!tab.IsManual)
+            return;
+
+        foreach (var other in Tabs.Where(other => !ReferenceEquals(other, tab)))
+            other.IsEditing.Value = false;
+        tab.EditingName.Value = tab.Name.Value;
+        tab.IsEditing.Value = true;
+    }
+
+    /// <summary>
+    /// タブの名前を確定する。空白だけなら元の名前に戻す。
+    /// </summary>
+    /// <param name="tab">タブ。</param>
+    private void CommitRename(TabViewModel tab)
+    {
+        if (!tab.IsEditing.Value)
+            return;
+
+        tab.IsEditing.Value = false;
+        var name = tab.EditingName.Value.Trim();
+        if (name.Length == 0 || name == tab.Name.Value)
+            return;
+
+        // すぐ見出しに反映し、保存できなかったら読み直して戻す
+        tab.Name.Value = TabRows.Normalize(name);
         Enqueue(async ct =>
         {
-            try
+            var renamed = await TryRunAsync(() => _mediator.SendAsync(new RenameTabCommand(tab.Id, name), ct), "名前の変更");
+            if (!renamed.Succeeded || !renamed.Value)
             {
-                var result = await change(ct);
-                if (isChanged(result))
-                {
-                    try
-                    {
-                        await LoadAsync(ct);
-                    }
-                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                    {
-                        // 変更は保存済みなので、終了の途中で読み直せなくても、失敗にはしない
-                    }
-                }
-                completion.TrySetResult(result);
+                await LoadAsync(ct);
+                return;
             }
-            catch (Exception ex)
-            {
-                completion.TrySetException(ex);
-            }
+
+            // 保存を待つ間に、先に始まっていた読み込みが古い名前に戻していることがあるので、保存した名前に合わせ直す
+            if (!tab.IsEditing.Value)
+                tab.Name.Value = TabRows.Normalize(name);
         });
-        return completion.Task;
+    }
+
+    /// <summary>
+    /// タブを左右へ動かす。利用者のタブの間だけを動く。
+    /// </summary>
+    /// <param name="tab">タブ。</param>
+    /// <param name="offset">動かす量。</param>
+    private void MoveTab(TabViewModel tab, int offset)
+    {
+        if (!tab.IsManual)
+            return;
+
+        // 動かす先は、順番が来たときの並びで決める。続けて動かしたときに、前の移動を数に入れるため
+        Enqueue(async ct =>
+        {
+            var manual = Tabs.Where(t => t.IsManual).ToList();
+            var current = manual.IndexOf(tab);
+            if (current < 0)
+                return;
+            var position = Math.Clamp(current + offset, 0, manual.Count - 1);
+            if (position == current)
+                return;
+
+            await RunAsync(() => _mediator.SendAsync(new ReorderTabCommand(tab.Id, position), ct), "タブの並べ替え");
+            await LoadAsync(ct);
+        });
+    }
+
+    /// <summary>
+    /// タブの項目をすべて外し、元に戻せるように覚えておく。
+    /// </summary>
+    /// <param name="tab">タブ。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>処理の完了。</returns>
+    private async ValueTask ClearTabAsync(TabViewModel tab, CancellationToken cancellationToken)
+    {
+        Message.Value = string.Empty;
+        var removed = await RunAsync(() => _mediator.SendAsync(new ClearTabCommand(tab.Id), cancellationToken), "一括片付け");
+        if (removed is { Count: > 0 })
+            PushUndo(new ClearUndo(tab.Id, tab.Name.Value, removed));
+
+        await LoadAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// タブを項目ごと消し、元に戻せるように覚えておく。
+    /// </summary>
+    /// <param name="tab">タブ。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>処理の完了。</returns>
+    private async ValueTask DeleteTabAsync(TabViewModel tab, CancellationToken cancellationToken)
+    {
+        Message.Value = string.Empty;
+        var deleted = await RunAsync(() => _mediator.SendAsync(new DeleteTabCommand(tab.Id), cancellationToken), "タブの削除");
+        if (deleted is not null)
+            PushUndo(new TabUndo(deleted));
+
+        await LoadAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// タブの見出しへ落としたものを受け取る。項目はそのタブへ送り、ファイルなどは末尾に登録し、見出しはその位置へ動かす。
+    /// </summary>
+    /// <param name="drop">落とした内容。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>処理の完了。</returns>
+    private async ValueTask TabDropAsync(TabDrop drop, CancellationToken cancellationToken)
+    {
+        if (!drop.Tab.IsManual)
+            return;
+
+        Message.Value = string.Empty;
+        if (drop.TabId is { } tabId)
+        {
+            var position = Tabs.Where(tab => tab.IsManual).ToList().IndexOf(drop.Tab);
+            if (position < 0 || tabId == drop.Tab.Id)
+                return;
+            await RunAsync(() => _mediator.SendAsync(new ReorderTabCommand(tabId, position), cancellationToken), "タブの並べ替え");
+            await LoadAsync(cancellationToken);
+            return;
+        }
+
+        if (drop.ItemId is { } itemId)
+        {
+            if (Tiles.FirstOrDefault(tile => tile.Item?.Id == itemId) is { } tile)
+                await SendToTabAsync(tile, drop.Tab, cancellationToken);
+            return;
+        }
+
+        var stashed = await TryRunAsync(() => _mediator.SendAsync(new StashItemsCommand(drop.Tab.Id, drop.Targets, int.MaxValue), cancellationToken), "登録");
+        if (stashed is { Succeeded: true, Value: 0 })
+        {
+            Message.Value = "登録できるファイル、フォルダ、URL がありませんでした。";
+            return;
+        }
+
+        if (stashed.Succeeded)
+            Message.Value = $"「{drop.Tab.Name.Value}」に {stashed.Value} 件を登録しました。";
+        await LoadAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// マスの項目を別のタブへ送る。利用者のタブの項目は動かし、自動のタブの項目は登録する。
+    /// </summary>
+    /// <param name="tile">マス。</param>
+    /// <param name="tab">送る先のタブ。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>処理の完了。</returns>
+    private async ValueTask SendToTabAsync(StashTileViewModel tile, TabViewModel tab, CancellationToken cancellationToken)
+    {
+        // 受け付けてから順番が来るまでに読み直していることがある(自動のタブは起動のたびに読み直す)ので、今のマスから同じ ID の項目を探す。
+        // 手動の項目の ID は一意で、自動の項目の ID は種類と対象ごとに固定なので、別のタブの同じ対象を取り違えない
+        if (tile.Item is not { } requested || !tab.IsManual)
+            return;
+        var item = Tiles.Select(t => t.Item).FirstOrDefault(i => i is not null && i.Id == requested.Id);
+        if (item is null)
+            return;
+
+        Message.Value = string.Empty;
+        if (item.Id > 0)
+        {
+            if (item.TabId == tab.Id)
+                return;
+            var moved = await TryRunAsync(() => _mediator.SendAsync(new MoveItemToTabCommand(item.Id, tab.Id), cancellationToken), "タブへの移動");
+            if (moved is { Succeeded: true, Value: true })
+                Message.Value = $"「{item.DisplayName}」を「{tab.Name.Value}」へ移しました。";
+        }
+        else
+        {
+            var added = await TryRunAsync(() => _mediator.SendAsync(new AddToTabCommand(tab.Id, item.Kind, item.Target, item.DisplayName), cancellationToken), "登録");
+            if (added.Succeeded)
+            {
+                Message.Value = added.Value
+                    ? $"「{item.DisplayName}」を「{tab.Name.Value}」に登録しました。"
+                    : $"「{item.DisplayName}」は「{tab.Name.Value}」にすでにあります。";
+            }
+        }
+
+        await LoadAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// 元に戻せる操作を覚え、ボタンの文字を合わせる。
+    /// </summary>
+    /// <param name="entry">元に戻せる操作。</param>
+    private void PushUndo(UndoEntry entry)
+    {
+        _undo.Push(entry);
+        UpdateUndoText();
+    }
+
+    /// <summary>
+    /// 戻した操作を忘れ、ボタンの文字を合わせる。
+    /// </summary>
+    private void PopUndo()
+    {
+        _undo.Pop();
+        UpdateUndoText();
+    }
+
+    /// <summary>
+    /// 戻したタブは新しい ID で作り直すので、残りの元に戻す操作のうち、消す前のタブを指すものを新しい ID に合わせる。
+    /// </summary>
+    /// <param name="oldTabId">消す前のタブの ID。</param>
+    /// <param name="newTabId">戻したタブの ID。</param>
+    private void RetargetUndo(long oldTabId, long newTabId)
+    {
+        // Stack の列挙は新しい順なので、逆にして古い順に積み直す
+        var entries = _undo.Reverse().Select(entry => entry switch
+        {
+            ItemUndo undo when undo.Item.TabId == oldTabId => new ItemUndo(undo.Item with { TabId = newTabId }),
+            ClearUndo undo when undo.TabId == oldTabId => undo with { TabId = newTabId },
+            _ => entry,
+        }).ToList();
+        _undo.Clear();
+        foreach (var entry in entries)
+            _undo.Push(entry);
+    }
+
+    /// <summary>
+    /// 戻せなくなった操作を忘れ、理由を案内に出す。その前の操作は、続けて戻せる。
+    /// </summary>
+    /// <param name="reason">理由。</param>
+    private void DropUndo(string reason)
+    {
+        PopUndo();
+        Message.Value = reason;
     }
 
     /// <summary>
@@ -651,8 +1361,35 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 「元に戻す」のボタンの文字を、次に戻す項目に合わせる。
+    /// 「元に戻す」のボタンの文字を、次に戻すものに合わせる。
     /// </summary>
     private void UpdateUndoText() =>
-        UndoText.Value = _removed.TryPeek(out var next) ? $"「{next.DisplayName}」を元に戻す" : string.Empty;
+        UndoText.Value = _undo.TryPeek(out var next) ? next.Text : string.Empty;
+
+    /// <summary>
+    /// 元に戻せる操作。
+    /// </summary>
+    /// <param name="Text">「元に戻す」のボタンに出す文字。</param>
+    private abstract record UndoEntry(string Text);
+
+    /// <summary>
+    /// 1 件の解除。
+    /// </summary>
+    /// <param name="Item">外した項目(元のタブと位置を含む)。</param>
+    private sealed record ItemUndo(StashItem Item) : UndoEntry($"「{Item.DisplayName}」を元に戻す");
+
+    /// <summary>
+    /// タブの一括片付け。
+    /// </summary>
+    /// <param name="TabId">片付けたタブの ID。</param>
+    /// <param name="TabName">片付けたタブの名前。</param>
+    /// <param name="Items">外した項目(元の位置を含む)。</param>
+    private sealed record ClearUndo(long TabId, string TabName, IReadOnlyList<StashItem> Items)
+        : UndoEntry($"「{TabName}」の {Items.Count} 件を元に戻す");
+
+    /// <summary>
+    /// タブの削除。
+    /// </summary>
+    /// <param name="Deleted">消したタブと項目。</param>
+    private sealed record TabUndo(DeletedTab Deleted) : UndoEntry($"タブ「{Deleted.Tab.Name}」を元に戻す");
 }

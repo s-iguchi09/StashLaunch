@@ -3,18 +3,196 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:board="clr-namespace:StashLaunch.Features.StashBoard"
+    xmlns:tabs="clr-namespace:StashLaunch.Features.Tabs"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     x:Name="Root"
     d:DataContext="{d:DesignInstance Type=board:StashBoardViewModel}"
     mc:Ignorable="d">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+        <!--  マスの右クリックのメニュー。DataContext はグリッドの ViewModel、PlacementTarget の DataContext はマス。  -->
+        <ContextMenu x:Key="TileMenu" x:Shared="False" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+            <MenuItem
+                Command="{Binding LaunchCommand}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="開く" />
+            <MenuItem ItemsSource="{Binding DestinationTabs}">
+                <MenuItem.Style>
+                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                        <Setter Property="Header" Value="タブに追加" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsManualTab.Value}" Value="True">
+                                <Setter Property="Header" Value="タブへ移動" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding DestinationTabs.Count}" Value="0">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </MenuItem.Style>
+                <MenuItem.ItemContainerStyle>
+                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                        <Setter Property="Header" Value="{Binding Name.Value}" />
+                        <Setter Property="Command" Value="{Binding SendHereCommand}" />
+                        <Setter Property="CommandParameter" Value="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                    </Style>
+                </MenuItem.ItemContainerStyle>
+            </MenuItem>
+            <MenuItem
+                Command="{Binding UnstashCommand}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="外す"
+                Visibility="{Binding IsManualTab.Value, Converter={StaticResource BoolToVisibility}}" />
+        </ContextMenu>
+
+        <!--  タブの見出しの右クリックのメニュー。DataContext はグリッドの ViewModel、PlacementTarget の DataContext はタブ。  -->
+        <ContextMenu x:Key="TabMenu" x:Shared="False" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+            <MenuItem
+                Command="{Binding BeginRenameCommand}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="名前を変える"
+                InputGestureText="F2" />
+            <MenuItem
+                Command="{Binding MoveTabLeftCommand}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="左へ動かす" />
+            <MenuItem
+                Command="{Binding MoveTabRightCommand}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="右へ動かす" />
+            <Separator />
+            <MenuItem
+                Command="{Binding ClearTabCommand}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="すべて外す" />
+            <MenuItem
+                Command="{Binding DeleteTabCommand}"
+                CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                Header="タブを削除"
+                IsEnabled="{Binding PlacementTarget.DataContext.CanDelete, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+        </ContextMenu>
+    </UserControl.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <!--  タブの見出し。利用者のタブ、自動のタブ、「+」の順に並ぶ。  -->
+        <DockPanel Margin="2,0,2,6">
+            <Button
+                Width="28"
+                Height="28"
+                Margin="4,0,0,0"
+                Padding="0"
+                AutomationProperties.AutomationId="AddTabButton"
+                AutomationProperties.Name="タブを追加"
+                Command="{Binding AddTabCommand}"
+                Content="&#xE710;"
+                DockPanel.Dock="Right"
+                Focusable="False"
+                FontFamily="Segoe Fluent Icons"
+                FontSize="12"
+                ToolTip="タブを追加 (Ctrl+T)" />
+            <ScrollViewer
+                Focusable="False"
+                HorizontalScrollBarVisibility="Hidden"
+                VerticalScrollBarVisibility="Disabled">
+                <ItemsControl
+                    AutomationProperties.AutomationId="TabStrip"
+                    AutomationProperties.Name="タブ"
+                    Focusable="False"
+                    ItemsSource="{Binding Tabs}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type tabs:TabViewModel}">
+                            <Border
+                                x:Name="Header"
+                                Height="30"
+                                Margin="0,0,2,0"
+                                Padding="10,0"
+                                AutomationProperties.Name="{Binding Name.Value}"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                BorderThickness="0,0,0,2"
+                                CornerRadius="4,4,0,0"
+                                Tag="{Binding DataContext, ElementName=Root}"
+                                board:TileInteractionBehavior.BringIntoViewWhen="{Binding IsSelected.Value}"
+                                tabs:TabHeaderBehavior.DragOverCommand="{Binding DataContext.TabDragOverCommand, ElementName=Root}"
+                                tabs:TabHeaderBehavior.DropCommand="{Binding DataContext.TabDropCommand, ElementName=Root}"
+                                tabs:TabHeaderBehavior.RenameCommand="{Binding DataContext.BeginRenameCommand, ElementName=Root}"
+                                tabs:TabHeaderBehavior.SelectCommand="{Binding DataContext.SelectTabCommand, ElementName=Root}">
+                                <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                                    <TextBlock
+                                        x:Name="Glyph"
+                                        Margin="0,0,6,0"
+                                        VerticalAlignment="Center"
+                                        FontFamily="Segoe Fluent Icons"
+                                        FontSize="12"
+                                        Text="{Binding Glyph}" />
+                                    <TextBlock
+                                        x:Name="Label"
+                                        MaxWidth="140"
+                                        VerticalAlignment="Center"
+                                        FontSize="12"
+                                        Text="{Binding Name.Value}"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <TextBox
+                                        x:Name="Editor"
+                                        Width="120"
+                                        Padding="2,0"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="TabNameEditor"
+                                        AutomationProperties.Name="タブの名前"
+                                        FontSize="12"
+                                        MaxLength="40"
+                                        Text="{Binding EditingName.Value, UpdateSourceTrigger=PropertyChanged}"
+                                        Visibility="Collapsed"
+                                        tabs:TabRenameBehavior.CancelCommand="{Binding DataContext.CancelRenameCommand, ElementName=Root}"
+                                        tabs:TabRenameBehavior.CommitCommand="{Binding DataContext.CommitRenameCommand, ElementName=Root}"
+                                        tabs:TabRenameBehavior.IsEditing="{Binding IsEditing.Value}" />
+                                </StackPanel>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Glyph}" Value="">
+                                    <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsManual}" Value="True">
+                                    <Setter TargetName="Header" Property="ContextMenu" Value="{StaticResource TabMenu}" />
+                                </DataTrigger>
+                                <Trigger SourceName="Header" Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Header" Property="Background" Value="#18808080" />
+                                </Trigger>
+                                <DataTrigger Binding="{Binding IsSelected.Value}" Value="True">
+                                    <Setter TargetName="Header" Property="Background" Value="#24808080" />
+                                    <Setter TargetName="Header" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                                    <Setter TargetName="Label" Property="FontWeight" Value="SemiBold" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsDropTarget.Value}" Value="True">
+                                    <Setter TargetName="Header" Property="Background" Value="#40808080" />
+                                    <Setter TargetName="Header" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsEditing.Value}" Value="True">
+                                    <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
+                                    <Setter TargetName="Editor" Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+
         <ScrollViewer
+            Grid.Row="1"
             HorizontalScrollBarVisibility="Disabled"
             Focusable="False"
             VerticalScrollBarVisibility="Auto">
@@ -24,77 +202,120 @@
                 AutomationProperties.Name="Stash"
                 Background="Transparent"
                 Focusable="False"
-                ItemsSource="{Binding Tiles}"
+                ItemsSource="{Binding Groups}"
                 board:StashDropBehavior.DragOverCommand="{Binding DragOverCommand}"
                 board:StashDropBehavior.DropCommand="{Binding DropCommand}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <UniformGrid Columns="{x:Static board:StashBoardViewModel.Columns}" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
-                    <DataTemplate DataType="{x:Type board:StashTileViewModel}">
-                        <Border
-                            x:Name="Tile"
-                            Height="88"
-                            Margin="2"
-                            AutomationProperties.Name="{Binding Name}"
-                            Background="Transparent"
-                            BorderBrush="Transparent"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            ToolTip="{Binding ToolTip.Value}"
-                            board:TileInteractionBehavior.BringIntoViewWhen="{Binding IsSelected.Value}"
-                            board:TileInteractionBehavior.ClickCommand="{Binding DataContext.LaunchCommand, ElementName=Root}"
-                            board:TileInteractionBehavior.DragOutCommand="{Binding DataContext.UnstashCommand, ElementName=Root}">
-                            <StackPanel x:Name="Content" Margin="4,8,4,4">
-                                <Grid Width="40" Height="40">
-                                    <TextBlock
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        FontFamily="Segoe Fluent Icons"
-                                        FontSize="32"
-                                        Text="{Binding FallbackGlyph}" />
-                                    <Image
-                                        Source="{Binding Icon.Value}"
-                                        Stretch="Uniform" />
-                                </Grid>
-                                <TextBlock
-                                    MaxHeight="32"
-                                    Margin="0,4,0,0"
-                                    FontSize="11"
-                                    Text="{Binding Name}"
-                                    TextAlignment="Center"
-                                    TextTrimming="CharacterEllipsis"
-                                    TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-                        <DataTemplate.Triggers>
-                            <DataTrigger Binding="{Binding IsEmpty}" Value="True">
-                                <Setter TargetName="Content" Property="Visibility" Value="Hidden" />
-                                <Setter TargetName="Tile" Property="BorderBrush" Value="#18808080" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsMissing.Value}" Value="True">
-                                <Setter TargetName="Content" Property="Opacity" Value="0.4" />
-                            </DataTrigger>
-                            <Trigger SourceName="Tile" Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Tile" Property="Background" Value="#18808080" />
-                            </Trigger>
-                            <DataTrigger Binding="{Binding IsSelected.Value}" Value="True">
-                                <Setter TargetName="Tile" Property="Background" Value="#30808080" />
-                                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsDropTarget.Value}" Value="True">
-                                <Setter TargetName="Tile" Property="BorderThickness" Value="2" />
-                                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
-                            </DataTrigger>
-                        </DataTemplate.Triggers>
+                    <DataTemplate DataType="{x:Type board:TileGroupViewModel}">
+                        <StackPanel>
+                            <TextBlock
+                                Margin="6,6,0,2"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Opacity="0.8"
+                                Text="{Binding Title}"
+                                Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisibility}}" />
+                            <ItemsControl Focusable="False" ItemsSource="{Binding Tiles}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="{x:Static board:StashBoardViewModel.Columns}" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type board:StashTileViewModel}">
+                                        <Border
+                                            x:Name="Tile"
+                                            Height="88"
+                                            Margin="2"
+                                            AutomationProperties.Name="{Binding Name}"
+                                            Background="Transparent"
+                                            BorderBrush="Transparent"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Tag="{Binding DataContext, ElementName=Root}"
+                                            ToolTip="{Binding ToolTip.Value}"
+                                            board:TileInteractionBehavior.BringIntoViewWhen="{Binding IsSelected.Value}"
+                                            board:TileInteractionBehavior.ClickCommand="{Binding DataContext.LaunchCommand, ElementName=Root}"
+                                            board:TileInteractionBehavior.DragOutCommand="{Binding DataContext.UnstashCommand, ElementName=Root}">
+                                            <Grid>
+                                                <StackPanel x:Name="Content" Margin="4,8,4,4">
+                                                    <Grid Width="40" Height="40">
+                                                        <TextBlock
+                                                            HorizontalAlignment="Center"
+                                                            VerticalAlignment="Center"
+                                                            FontFamily="Segoe Fluent Icons"
+                                                            FontSize="32"
+                                                            Text="{Binding FallbackGlyph}" />
+                                                        <Image
+                                                            Source="{Binding Icon.Value}"
+                                                            Stretch="Uniform" />
+                                                    </Grid>
+                                                    <TextBlock
+                                                        MaxHeight="32"
+                                                        Margin="0,4,0,0"
+                                                        FontSize="11"
+                                                        Text="{Binding Name}"
+                                                        TextAlignment="Center"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <!--  自動のタブで、利用者のタブに登録している項目の印  -->
+                                                <Border
+                                                    Width="18"
+                                                    Height="18"
+                                                    Margin="0,4,6,0"
+                                                    HorizontalAlignment="Right"
+                                                    VerticalAlignment="Top"
+                                                    AutomationProperties.Name="登録済み"
+                                                    Background="{DynamicResource AccentFillColorDefaultBrush}"
+                                                    CornerRadius="9"
+                                                    ToolTip="タブに登録しています"
+                                                    Visibility="{Binding IsPinned, Converter={StaticResource BoolToVisibility}}">
+                                                    <TextBlock
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center"
+                                                        FontFamily="Segoe Fluent Icons"
+                                                        FontSize="10"
+                                                        Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
+                                                        Text="&#xE840;" />
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsEmpty}" Value="False">
+                                                <Setter TargetName="Tile" Property="ContextMenu" Value="{StaticResource TileMenu}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsEmpty}" Value="True">
+                                                <Setter TargetName="Content" Property="Visibility" Value="Hidden" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsDropSlot}" Value="True">
+                                                <Setter TargetName="Tile" Property="BorderBrush" Value="#18808080" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsMissing.Value}" Value="True">
+                                                <Setter TargetName="Content" Property="Opacity" Value="0.4" />
+                                            </DataTrigger>
+                                            <Trigger SourceName="Tile" Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Tile" Property="Background" Value="#18808080" />
+                                            </Trigger>
+                                            <DataTrigger Binding="{Binding IsSelected.Value}" Value="True">
+                                                <Setter TargetName="Tile" Property="Background" Value="#30808080" />
+                                                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsDropTarget.Value}" Value="True">
+                                                <Setter TargetName="Tile" Property="BorderThickness" Value="2" />
+                                                <Setter TargetName="Tile" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
         </ScrollViewer>
 
-        <DockPanel Grid.Row="1" Margin="2,8,2,0" LastChildFill="True">
+        <DockPanel Grid.Row="2" Margin="2,8,2,0" LastChildFill="True">
             <Button
                 Padding="10,4"
                 AutomationProperties.AutomationId="UndoButton"

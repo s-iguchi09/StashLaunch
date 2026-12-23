@@ -1,0 +1,109 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using R3;
+using StashLaunch.Features.StashBoard;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace StashLaunch.Tests.Features.StashBoard;
+
+/// <summary>
+/// <see cref="StashBoardView"/> の XAML が読み込めることのテスト。リソースやテンプレートの誤りは、読み込んで初めて分かるため。
+/// </summary>
+public class StashBoardViewTests
+{
+    /// <summary>
+    /// タブ、カテゴリの見出し、名前の入力欄を含めて、画面を組み立てられる。
+    /// 利用者の画面に何も出さないよう、窓は出さずに配置だけを行う。
+    /// </summary>
+    [Fact]
+    public async Task 画面を組み立てられる()
+    {
+        using var context = new StashTestContext();
+        var folder = context.CreateFolder("Docs");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "a.txt"), string.Empty);
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+                var frame = new DispatcherFrame();
+                _ = RunAsync(context, folder).ContinueWith(task =>
+                {
+                    failure = task.Exception?.GetBaseException();
+                    frame.Continue = false;
+                }, TaskScheduler.FromCurrentSynchronizationContext());
+                Dispatcher.PushFrame(frame);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        var finished = await Task.Run(() => thread.Join(TimeSpan.FromSeconds(30)));
+
+        finished.Should().BeTrue("画面の組み立てが 30 秒以内に終わる");
+        failure.Should().BeNull();
+    }
+
+    /// <summary>
+    /// 画面を作り、項目を登録し、「カテゴリ」タブも開いて組み立てる。UI のスレッドで動く。
+    /// </summary>
+    /// <param name="context">テストの環境。</param>
+    /// <param name="folder">登録するフォルダ。</param>
+    /// <returns>処理の完了。</returns>
+    private static async Task RunAsync(StashTestContext context, string folder)
+    {
+        using var board = new StashBoardViewModel(context.Mediator, Observable.Return(true), NullLogger<StashBoardViewModel>.Instance);
+        var view = new StashBoardView { DataContext = board };
+        board.DropCommand.Execute(new StashDrop(0, [folder, "https://example.com/"], null));
+        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 2);
+        Layout(view);
+
+        board.SelectTabCommand.Execute(board.Tabs[^1]);
+        await WaitUntilAsync(() => board.Groups.Count >= 2);
+        Layout(view);
+        board.BeginRenameCommand.Execute(board.Tabs[0]);
+        Layout(view);
+        view.FindName("TileList").Should().NotBeNull();
+
+        // 窓のキーの割り当て(Ctrl + Tab など)も読み込めることを確かめる。窓は出さない
+        using var shellViewModel = new StashLaunch.Shell.MainWindowViewModel(context.Mediator);
+        var window = new StashLaunch.Shell.MainWindow(shellViewModel);
+        window.Height.Should().Be(492);
+    }
+
+    /// <summary>
+    /// 画面の配置を今すぐ行う。テンプレートもここで組み立てる。
+    /// </summary>
+    /// <param name="view">画面。</param>
+    private static void Layout(FrameworkElement view)
+    {
+        view.Measure(new Size(560, 440));
+        view.Arrange(new Rect(0, 0, 560, 440));
+        view.UpdateLayout();
+        view.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+    }
+
+    /// <summary>
+    /// 条件が満たされるまで待つ。10 秒で打ち切る。
+    /// </summary>
+    /// <param name="condition">条件。</param>
+    /// <returns>待ち終わり。</returns>
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException("条件が満たされませんでした。");
+            await Task.Delay(10);
+        }
+    }
+}

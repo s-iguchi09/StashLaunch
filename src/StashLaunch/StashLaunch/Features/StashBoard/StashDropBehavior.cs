@@ -149,7 +149,7 @@ public static class StashDropBehavior
     /// </remarks>
     /// <param name="data">ドラッグのデータ。</param>
     /// <returns>効果。</returns>
-    private static DragDropEffects GetEffect(IDataObject data)
+    internal static DragDropEffects GetEffect(IDataObject data)
     {
         if (IsOwnDrag(data))
             return DragDropEffects.Move;
@@ -164,7 +164,7 @@ public static class StashDropBehavior
     /// </summary>
     /// <param name="data">ドラッグのデータ。</param>
     /// <returns>このアプリで始めたドラッグなら <see langword="true"/>。</returns>
-    private static bool IsOwnDrag(IDataObject data) =>
+    internal static bool IsOwnDrag(IDataObject data) =>
         DraggingItemId is { } id
         && data.GetDataPresent(ItemFormat)
         && data.GetData(ItemFormat) is string text
@@ -175,7 +175,7 @@ public static class StashDropBehavior
     /// </summary>
     /// <param name="data">ドラッグのデータ。</param>
     /// <returns>パスか URL の一覧。</returns>
-    private static IReadOnlyList<string> ReadTargets(IDataObject data)
+    internal static IReadOnlyList<string> ReadTargets(IDataObject data)
     {
         if (data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
             return files;

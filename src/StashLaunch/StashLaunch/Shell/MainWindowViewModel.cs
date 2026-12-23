@@ -29,6 +29,12 @@ public sealed class MainWindowViewModel : IDisposable
             .SubscribeAwait(async (_, cancellationToken) => await mediator.SendAsync(new HideLauncherCommand(), cancellationToken))
             .AddTo(ref _disposables);
 
+        // 検索欄に文字があるときは、矢印キーなどを検索欄に譲る
+        Board = new StashBoardViewModel(
+            mediator,
+            SearchText.Select(string.IsNullOrEmpty),
+            boardLogger ?? NullLogger<StashBoardViewModel>.Instance).AddTo(ref _disposables);
+
         // Esc は、検索欄に文字があれば消してグリッドに戻り、無ければ窓を隠す
         EscapeCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
         EscapeCommand
@@ -41,18 +47,15 @@ public sealed class MainWindowViewModel : IDisposable
             })
             .AddTo(ref _disposables);
 
-        // 検索欄に文字があるときは、矢印キーなどを検索欄に譲る
-        Board = new StashBoardViewModel(
-            mediator,
-            SearchText.Select(string.IsNullOrEmpty),
-            boardLogger ?? NullLogger<StashBoardViewModel>.Instance).AddTo(ref _disposables);
-
         // 検索で Stash を変えるときは、グリッドの操作と同じ順番待ちに乗せ、終わったらグリッドを読み直す
         Search = new InstantSearchViewModel(
             mediator,
             SearchText,
             change => Board.EnqueueExternalChangeAsync(change, _ => true),
             searchLogger ?? NullLogger<InstantSearchViewModel>.Instance).AddTo(ref _disposables);
+
+        // 検索から起動したら、起動の記録が変わるので、自動のタブを読み直す
+        Search.Launched.Subscribe(_ => Board.RefreshAutoTab()).AddTo(ref _disposables);
 
         // 起動したら窓を隠す
         Board.Launched.Merge(Search.Launched)

@@ -21,6 +21,7 @@ namespace StashLaunch.Shell;
 /// <param name="database">Stash のデータベース。</param>
 /// <param name="viewModel">窓の ViewModel。</param>
 /// <param name="indexer">検索の索引を作るサービス。</param>
+/// <param name="index">検索の索引。</param>
 /// <param name="contextMenuPipe">右クリックメニューからの受信。</param>
 /// <param name="mediator">要求の送り先。</param>
 /// <param name="logger">ログの出力先。</param>
@@ -34,6 +35,7 @@ public sealed class ShellController(
     StashDatabase database,
     MainWindowViewModel viewModel,
     IndexerService indexer,
+    AppIndex index,
     ContextMenuPipeService contextMenuPipe,
     IMediator mediator,
     ILogger<ShellController> logger) : IDisposable
@@ -61,6 +63,15 @@ public sealed class ShellController(
             .Subscribe(paths => _ = StashFromContextMenuAsync(paths))
             .AddTo(ref _disposables);
         contextMenuPipe.StartAccepting();
+
+        // 索引ができたり変わったりしたら、「よく使う」と「カテゴリ」の中身も変わるので読み直す。
+        // 索引の元ごとに続けて変わるので、落ち着いてから 1 回だけ読み直す。変わり続けるときも、10 秒に 1 回は読み直す
+        index.Changed
+            .Debounce(TimeSpan.FromSeconds(2))
+            .Merge(index.Changed.ThrottleLast(TimeSpan.FromSeconds(10)))
+            .ObserveOn(SynchronizationContext.Current!)
+            .Subscribe(_ => viewModel.Board.RefreshAutoTab())
+            .AddTo(ref _disposables);
 
         // 2つ目の起動からの通知は、窓の用意ができるまでメッセージとして待たされるので、先に受け取り始めてよい
         singleInstance.Listen(messageWindow);
