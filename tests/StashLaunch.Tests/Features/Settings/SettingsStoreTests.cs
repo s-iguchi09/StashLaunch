@@ -99,6 +99,38 @@ public sealed class SettingsStoreTests : IDisposable
         File.ReadAllText(_paths.SettingsFile).Should().Contain("Ctrl+Alt+L");
     }
 
+    /// <summary>同じ秒に読み込めないことが続いても、前に残したファイルを上書きしない。</summary>
+    [Fact]
+    public void Save_前に残したファイルを上書きしない()
+    {
+        Write("{ \"showHotkey\": 1");
+        _store.Load();
+        _store.Save(new AppSettings());
+        Write("{ \"showHotkey\": 2");
+        _store.Load();
+        _store.Save(new AppSettings());
+
+        var contents = Directory.GetFiles(_paths.DataDirectory, "settings.json.broken-*").Select(File.ReadAllText);
+        contents.Should().BeEquivalentTo(["{ \"showHotkey\": 1", "{ \"showHotkey\": 2"]);
+    }
+
+    /// <summary>一部を変える保存では、常駐している間に手で書き換えた項目を残し、その違いも知らせる。</summary>
+    [Fact]
+    public void Update_手で書き換えた項目を残す()
+    {
+        _store.Load();
+        var received = new List<AppSettings>();
+        using var subscription = _store.Changed.Subscribe(s => received.Add(s));
+        Write("{ \"indexFolders\": [\"D:\\\\Tools\"] }");
+
+        _store.Update(settings => settings with { ShowHotkey = "Ctrl+Alt+K" });
+
+        _store.Current.IndexFolders.Should().Equal(@"D:\Tools");
+        _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+K");
+        received.Should().ContainSingle();
+        File.ReadAllText(_paths.SettingsFile).Should().Contain("Tools");
+    }
+
     /// <summary>null と書かれた項目は既定値になる。</summary>
     [Fact]
     public void Load_nullの項目は既定値にする()

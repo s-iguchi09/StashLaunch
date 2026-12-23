@@ -80,6 +80,26 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+J");
     }
 
+    /// <summary>登録できずに前のキーへ戻されたホットキーは、窓を閉じるときに保存し直さない。</summary>
+    [Fact]
+    public async Task FlushAsync_戻されたホットキーは保存し直さない()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var previous = _store.Current.ShowHotkey;
+        var viewModel = new SettingsViewModel(Mediator);
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
+        await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+K");
+
+        // 常駐の処理が、登録できなかったキーを前のキーに戻したとする
+        _store.Save(_store.Current with { ShowHotkey = previous });
+        var saved = await viewModel.FlushAsync();
+        viewModel.Dispose();
+
+        saved.Should().BeTrue();
+        _store.Current.ShowHotkey.Should().Be(previous);
+    }
+
     /// <summary>正しくないホットキーは保存せず、お知らせを出す。</summary>
     [Fact]
     public async Task ShowHotkey_正しくないホットキーは保存しない()

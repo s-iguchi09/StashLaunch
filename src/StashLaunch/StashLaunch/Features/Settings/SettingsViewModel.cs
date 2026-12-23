@@ -26,6 +26,7 @@ public sealed class SettingsViewModel : IDisposable
     {
         _mediator = mediator;
         var current = mediator.QueryAsync(new GetSettingsQuery()).GetAwaiter().GetResult();
+        _handledHotkey = current.ShowHotkey;
 
         ShowHotkey = new BindableReactiveProperty<string>(current.ShowHotkey).AddTo(ref _disposables);
         HotkeyError = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
@@ -54,14 +55,20 @@ public sealed class SettingsViewModel : IDisposable
     public void Dispose() => _disposables.Dispose();
 
     /// <summary>
-    /// 入力の後の待ち時間を待たずに、打ったホットキーを確かめて保存する。窓を閉じるときに呼ぶ。
+    /// 最後に保存を試みたホットキー。登録できずに前のキーへ戻されたキーを、窓を閉じるときに保存し直さないために使う。
     /// </summary>
-    /// <returns>保存し終えたら完了するタスク。保存しなかったときもすぐ完了する。</returns>
-    public async Task FlushAsync()
+    private string _handledHotkey;
+
+    /// <summary>
+    /// 入力の後の待ち時間を待たずに、まだ保存を試みていないホットキーを確かめて保存する。窓を閉じるときに呼ぶ。
+    /// </summary>
+    /// <returns>保存できたか、保存するものが無ければ <see langword="true"/>。保存できなかったら <see langword="false"/>。</returns>
+    public async Task<bool> FlushAsync()
     {
-        var current = await _mediator.QueryAsync(new GetSettingsQuery());
-        if (ShowHotkey.Value.Trim() != current.ShowHotkey)
-            await SaveHotkeyAsync(ShowHotkey.Value, CancellationToken.None);
+        if (ShowHotkey.Value.Trim() == _handledHotkey)
+            return true;
+
+        return await SaveHotkeyAsync(ShowHotkey.Value, CancellationToken.None);
     }
 
     /// <summary>
@@ -69,17 +76,19 @@ public sealed class SettingsViewModel : IDisposable
     /// </summary>
     /// <param name="text">ホットキー。</param>
     /// <param name="cancellationToken">中断の通知。</param>
-    /// <returns>処理の完了。</returns>
-    private async ValueTask SaveHotkeyAsync(string text, CancellationToken cancellationToken)
+    /// <returns>保存できたか、書き方が正しくなくて保存しなかったら <see langword="true"/>。保存できなかったら <see langword="false"/>。</returns>
+    private async ValueTask<bool> SaveHotkeyAsync(string text, CancellationToken cancellationToken)
     {
+        var hotkey = text.Trim();
+        _handledHotkey = hotkey;
         if (!HotkeyGesture.TryParse(text, out _))
         {
             HotkeyError.Value = "「Ctrl+Alt+S」のように、修飾キーとキーを + でつないで書いてください。";
-            return;
+            return true;
         }
 
         HotkeyError.Value = string.Empty;
-        await SaveAsync(settings => settings with { ShowHotkey = text.Trim() }, cancellationToken);
+        return await SaveAsync(settings => settings with { ShowHotkey = hotkey }, cancellationToken);
     }
 
     /// <summary>
@@ -87,11 +96,14 @@ public sealed class SettingsViewModel : IDisposable
     /// </summary>
     /// <param name="change">設定の変え方。</param>
     /// <param name="cancellationToken">中断の通知。</param>
-    /// <returns>処理の完了。</returns>
-    private async ValueTask SaveAsync(Func<AppSettings, AppSettings> change, CancellationToken cancellationToken)
+    /// <returns>保存できたら <see langword="true"/>。</returns>
+    private async ValueTask<bool> SaveAsync(Func<AppSettings, AppSettings> change, CancellationToken cancellationToken)
     {
-        var current = await _mediator.QueryAsync(new GetSettingsQuery(), cancellationToken);
-        var saved = await _mediator.SendAsync(new SaveSettingsCommand(change(current)), cancellationToken);
-        Message.Value = saved ? string.Empty : "設定を保存できませんでした。settings.json に書き込めるかを確かめてください。";
+        var saved = await _mediator.SendAsync(new SaveSettingsCommand(change), cancellationToken);
+        Message.Value = saved ? string.Empty : SaveFailedMessage;
+        return saved;
     }
+
+    /// <summary>保存できなかったときのお知らせ。</summary>
+    public const string SaveFailedMessage = "設定を保存できませんでした。settings.json に書き込めるかを確かめてください。";
 }

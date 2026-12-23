@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using StashLaunch.Shell;
 using System.Windows;
 using System.Windows.Threading;
 
@@ -8,7 +9,8 @@ namespace StashLaunch.Features.Settings;
 /// 設定の窓を作って開く。窓は 1 つだけにし、閉じたら ViewModel を破棄する。
 /// </summary>
 /// <param name="services">ViewModel を作るためのサービス。</param>
-public sealed class SettingsWindowService(IServiceProvider services) : ISettingsWindow
+/// <param name="tray">閉じた後に保存できなかったことを知らせる、トレイのアイコン。</param>
+public sealed class SettingsWindowService(IServiceProvider services, TrayIconService tray) : ISettingsWindow
 {
     /// <summary>開いている窓。開いていなければ <see langword="null"/>。</summary>
     private SettingsWindow? _window;
@@ -33,9 +35,17 @@ public sealed class SettingsWindowService(IServiceProvider services) : ISettings
         {
             _window = null;
 
-            // 入力の途中で閉じても、打ち終えたホットキーを保存してから破棄する
-            await viewModel.FlushAsync();
-            viewModel.Dispose();
+            // 入力の途中で閉じても、打ち終えたホットキーを保存してから破棄する。保存で例外が出ても破棄する。
+            // 窓はもう無いので、保存できなかったことはトレイのお知らせで伝える
+            try
+            {
+                if (!await viewModel.FlushAsync())
+                    tray.ShowWarning("設定を保存できませんでした", SettingsViewModel.SaveFailedMessage);
+            }
+            finally
+            {
+                viewModel.Dispose();
+            }
         };
         _window = window;
         window.Show();
