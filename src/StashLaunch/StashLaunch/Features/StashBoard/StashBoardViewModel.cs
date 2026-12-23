@@ -98,10 +98,10 @@ public sealed class StashBoardViewModel : IDisposable
     private long? _selectTabAfterLoad;
 
     /// <summary>
-    /// 自動のタブの項目に振った負の ID。種類と対象ごとに固定し、読み直しても変えない。
+    /// 自動のタブの項目に振った負の ID。種類と対象ごとに固定し、読み直しても変えない。鍵は <see cref="AutoTabCatalog.KeyOf"/>(URL は大文字と小文字を区別する)。
     /// ドラッグや起動を受け付けた後に読み直しても、受け付けた項目を ID で探せるようにするため。
     /// </summary>
-    private readonly Dictionary<string, long> _autoIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _autoIds = new(StringComparer.Ordinal);
 
     /// <summary>次の読み込みで、名前を変え始めるタブの ID(足したタブ)。無ければ <see langword="null"/>。</summary>
     private long? _renameTabAfterLoad;
@@ -646,7 +646,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// <returns>負の ID。</returns>
     private long AutoIdOf(StashItemKind kind, string target)
     {
-        var key = $"{(int)kind}|{target}";
+        var key = $"{(int)kind}|{AutoTabCatalog.KeyOf(kind, target)}";
         if (!_autoIds.TryGetValue(key, out var id))
         {
             id = -(_autoIds.Count + 1);

@@ -164,7 +164,9 @@ public class StashBoardTabTests
 
         Execute(board.MoveTabRightCommand, first);
         Execute(board.MoveTabRightCommand, first);
-        var tabs = await WaitForTabsAsync(context, tabs => tabs[^1].Id == first.Id);
+        // 操作は 1 つずつ順に行うので、後ろに入れた登録が終われば、動かした後の読み込みも終わっている
+        await StashAsync(context, board, "x.txt");
+        var tabs = await context.Mediator.QueryAsync(new GetTabsQuery());
 
         tabs.Select(t => t.Id).Should().HaveCount(3).And.EndWith(first.Id);
     }
@@ -217,13 +219,45 @@ public class StashBoardTabTests
         Execute(board.SelectTabCommand, board.Tabs.Single(t => t.Kind == TabKind.Frequent));
         await WaitUntilAsync(() => TargetsOf(board).Count == 1);
 
-        Execute(board.LaunchCommand, board.Tiles[0]);
+        // 起動の後に読み直してマスを作り直すので、マスは先に取っておく(自動の項目の ID は読み直しても変わらない)
+        var tile = board.Tiles[0];
+        Execute(board.LaunchCommand, tile);
         await WaitUntilAsync(() => context.Launcher.Launched.Count == 1);
-        Execute(board.Tabs[0].SendHereCommand, board.Tiles[0]);
-        await WaitUntilAsync(() => board.Tiles[0].IsPinned);
+        Execute(board.Tabs[0].SendHereCommand, tile);
+        // マスは作り直している間に空になることがあるので、数も確かめる
+        await WaitUntilAsync(() => board.Tiles.Count > 0 && board.Tiles[0].IsPinned);
 
         context.Launcher.Launched.Should().Equal(@"shell:AppsFolder\One");
         (await context.TargetsAsync()).Should().Equal(@"shell:AppsFolder\One");
+    }
+
+    /// <summary>大文字と小文字だけが違う URL は別の項目として ID を振り、見出しへ落とした方を登録する。</summary>
+    [Fact]
+    public async Task Recent_大文字と小文字だけが違う_URL_を見分ける()
+    {
+        using var context = new StashTestContext();
+        var now = DateTimeOffset.UtcNow;
+        using (var connection = context.Database.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText =
+                "INSERT INTO launch_log (target, launched_at, succeeded, kind, display_name) VALUES ('https://example.com/A', $older, 1, $kind, 'A'), ('https://example.com/a', $newer, 1, $kind, 'a');";
+            command.Parameters.AddWithValue("$older", now.AddMinutes(-2).ToString("O"));
+            command.Parameters.AddWithValue("$newer", now.AddMinutes(-1).ToString("O"));
+            command.Parameters.AddWithValue("$kind", (int)StashItemKind.Url);
+            command.ExecuteNonQuery();
+        }
+
+        using var board = await CreateLoadedBoardAsync(context);
+        Execute(board.SelectTabCommand, board.Tabs.Single(t => t.Kind == TabKind.Recent));
+        await WaitUntilAsync(() => TargetsOf(board).Count == 2);
+        var lower = board.Tiles.Single(t => t.Item?.Target == "https://example.com/a").Item!;
+        var upper = board.Tiles.Single(t => t.Item?.Target == "https://example.com/A").Item!;
+        Execute(board.TabDropCommand, new TabDrop(board.Tabs[0], [], lower.Id, null));
+        await WaitUntilAsync(() => board.Message.Value.Length > 0);
+
+        lower.Id.Should().NotBe(upper.Id);
+        (await context.TargetsAsync()).Should().Equal("https://example.com/a");
     }
 
     /// <summary>「カテゴリ」は種類ごとに見出しを付け、行の終わりまで空きのマスで埋める。上下の矢印は空きのマスを飛ばす。</summary>
@@ -364,7 +398,7 @@ public class StashBoardTabTests
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (!condition())
+        while (!Check(condition))
         {
             if (DateTime.UtcNow > deadline)
                 throw new TimeoutException("条件が満たされませんでした。");
@@ -373,5 +407,22 @@ public class StashBoardTabTests
 
         // 続きの処理(リンク切れの確認など)が終わるのを少し待つ
         await Task.Delay(30);
+    }
+
+    /// <summary>
+    /// 条件を確かめる。マスやタブの一覧を作り直している最中に読んで失敗したときは、まだ満たされていないと見なす。
+    /// </summary>
+    /// <param name="condition">条件。</param>
+    /// <returns>満たされていれば true。</returns>
+    private static bool Check(Func<bool> condition)
+    {
+        try
+        {
+            return condition();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentOutOfRangeException)
+        {
+            return false;
+        }
     }
 }
