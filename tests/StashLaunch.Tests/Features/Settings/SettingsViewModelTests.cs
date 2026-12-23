@@ -100,6 +100,27 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.ShowHotkey.Should().Be(previous);
     }
 
+    /// <summary>戻されたホットキーでも、打ち直した直後に閉じたら、打ち直したものとして保存を試みる。</summary>
+    [Fact]
+    public async Task FlushAsync_打ち直した直後なら戻されたホットキーも保存する()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var previous = _store.Current.ShowHotkey;
+        var viewModel = new SettingsViewModel(Mediator);
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
+        await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+K");
+        _store.Save(_store.Current with { ShowHotkey = previous });
+
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+";
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
+        var saved = await viewModel.FlushAsync();
+        viewModel.Dispose();
+
+        saved.Should().BeTrue();
+        _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+K");
+    }
+
     /// <summary>正しくないホットキーは保存せず、お知らせを出す。</summary>
     [Fact]
     public async Task ShowHotkey_正しくないホットキーは保存しない()
