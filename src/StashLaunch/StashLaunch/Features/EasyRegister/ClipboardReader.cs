@@ -81,9 +81,10 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
         for (var attempt = 1; getData() is { } data; attempt++)
         {
             var isComplete = TryCopy(data, out var copy);
-            var targets = ReadTargets(copy);
-            if (targets.Count > 0 || isComplete || attempt == MaxAttempts)
-                return targets;
+
+            // ファイルの一覧を取れていないと、文字列から読めたものがあっても、一部だけのことがある
+            if (isComplete || attempt == MaxAttempts)
+                return ReadTargets(copy);
             Thread.Sleep(RetryInterval);
         }
 

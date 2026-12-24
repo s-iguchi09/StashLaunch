@@ -7,7 +7,8 @@ namespace StashLaunch.Tests.Features.EasyRegister;
 /// </summary>
 /// <param name="format">あることにする形式。</param>
 /// <param name="converted">自動変換を許したときに返す中身。</param>
-public sealed class BusyDataObject(string format, object? converted = null) : IDataObject
+/// <param name="text">文字列。これは取れる。</param>
+public sealed class BusyDataObject(string format, object? converted = null, string? text = null) : IDataObject
 {
     /// <summary>自動変換した中身を返す。</summary>
     /// <param name="value">形式。</param>
@@ -22,13 +23,13 @@ public sealed class BusyDataObject(string format, object? converted = null) : ID
     /// <summary>自動変換を許したときだけ、中身を返す。</summary>
     /// <param name="value">形式。</param>
     /// <param name="autoConvert">変換するかどうか。</param>
-    /// <returns>決めた形式で、変換を許すなら、自動変換した中身。</returns>
-    public object? GetData(string value, bool autoConvert) => autoConvert && value == format ? converted : null;
+    /// <returns>決めた形式で、変換を許すなら、自動変換した中身。文字列なら、その文字列。</returns>
+    public object? GetData(string value, bool autoConvert) => value == format ? (autoConvert ? converted : null) : value == DataFormats.UnicodeText ? text : null;
 
     /// <summary>形式があるかを返す。</summary>
     /// <param name="value">形式。</param>
     /// <returns>決めた形式なら <see langword="true"/>。</returns>
-    public bool GetDataPresent(string value) => value == format;
+    public bool GetDataPresent(string value) => GetDataPresent(value, autoConvert: true);
 
     /// <summary>形式があるかを返す。</summary>
     /// <param name="value">形式。</param>
@@ -38,8 +39,8 @@ public sealed class BusyDataObject(string format, object? converted = null) : ID
     /// <summary>形式があるかを返す。</summary>
     /// <param name="value">形式。</param>
     /// <param name="autoConvert">変換するかどうか。</param>
-    /// <returns>決めた形式なら <see langword="true"/>。</returns>
-    public bool GetDataPresent(string value, bool autoConvert) => value == format;
+    /// <returns>決めた形式か、文字列があるときの文字列なら <see langword="true"/>。</returns>
+    public bool GetDataPresent(string value, bool autoConvert) => value == format || (text is not null && value == DataFormats.UnicodeText);
 
     /// <summary>ある形式を返す。</summary>
     /// <returns>決めた形式。</returns>

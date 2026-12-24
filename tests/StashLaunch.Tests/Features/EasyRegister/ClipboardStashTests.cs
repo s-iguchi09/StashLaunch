@@ -68,6 +68,50 @@ public class ClipboardStashTests
         (await context.Mediator.QueryAsync(new GetTabItemsQuery(StashDatabase.DefaultTabId))).Select(item => item.Target).Should().Equal(a);
     }
 
+    /// <summary>登録するものを読んでいる間にタブを変えても、選んだときのタブに登録する。自動のタブを開いているときは、最初の手動のタブに登録する。</summary>
+    [Fact]
+    public async Task StashCommand_選んだときのタブに登録する()
+    {
+        SynchronizationContext.SetSynchronizationContext(new SerialSynchronizationContext());
+        using var context = new StashTestContext();
+        var second = await context.Mediator.SendAsync(new AddTabCommand("2"));
+        var (a, b) = (context.CreateFile("a.txt"), context.CreateFile("b.txt"));
+        using var viewModel = new MainWindowViewModel(context.Mediator);
+        await Task.Yield();
+        await viewModel.Board.LoadAsync();
+
+        await StashFromAsync(tab => tab.Id == second.Id, a, tab => tab.Id == StashDatabase.DefaultTabId);
+        (await context.Mediator.QueryAsync(new GetTabItemsQuery(second.Id))).Select(item => item.Target).Should().Equal(a);
+
+        await StashFromAsync(tab => tab.Kind == TabKind.Recent, b, tab => tab.Id == second.Id);
+        (await context.TargetsAsync()).Should().Equal(b);
+
+        // 開いているタブで登録を選び、読み終わる前にほかのタブへ切り替える
+        async Task StashFromAsync(Func<TabViewModel, bool> opened, string target, Func<TabViewModel, bool> next)
+        {
+            await SelectAsync(opened);
+            context.Clipboard.Targets = [target];
+            viewModel.Clipboard.Detect();
+            await WaitUntilAsync(() => viewModel.Clipboard.IsVisible.Value);
+
+            var gate = new TaskCompletionSource();
+            context.Clipboard.Gate = gate.Task;
+            viewModel.Board.Message.Value = string.Empty;
+            viewModel.Clipboard.StashCommand.Execute(Unit.Default);
+            context.Clipboard.Gate = Task.CompletedTask;
+            await SelectAsync(next);
+            gate.SetResult();
+            await WaitUntilAsync(() => viewModel.Board.Message.Value.Length > 0 && viewModel.Board.IsIdle);
+        }
+
+        // タブを切り替え、読み込みが終わるまで待つ
+        async Task SelectAsync(Func<TabViewModel, bool> isTarget)
+        {
+            viewModel.Board.SelectTabCommand.Execute(viewModel.Board.Tabs.Single(isTarget));
+            await WaitUntilAsync(() => isTarget(viewModel.Board.CurrentTab.Value) && viewModel.Board.IsIdle);
+        }
+    }
+
     /// <summary>調べた後に別のものをコピーしたら、登録するときに読み直し、今コピーされているものを登録する。</summary>
     [Fact]
     public async Task StashCommand_今コピーされているものを登録する()

@@ -16,6 +16,9 @@ public sealed class PathInspector(Func<string, string?>? readLink = null)
     /// <summary>短い名前の印の「~」の代わりに置く、ファイル名に使えない文字。</summary>
     private const char TildeStandIn = '|';
 
+    /// <summary>Windows にそのまま渡すパスの、先頭に付く印。</summary>
+    private const string DevicePrefix = @"\\?\";
+
     /// <summary>リンクの先を読む処理。読む権限が無いときも、リンクではないとみなす。</summary>
     private readonly Func<string, string?> _readLink = readLink ?? (path => IsDriveRoot(path) ? Kernel32.GetSubstTarget(path[..2]) : new FileInfo(path).LinkTarget);
 
@@ -90,7 +93,7 @@ public sealed class PathInspector(Func<string, string?>? readLink = null)
     }
 
     /// <summary>
-    /// パスの根元の、実際の場所を調べる。サーバーの根元は、読みに行くと接続するので、文字だけで見分ける。
+    /// パスの根元の、実際の場所を調べる。サーバーの根元は、読みに行くと接続するので、文字だけで見分ける。ディスクの名前なら、この PC の中とわかる。
     /// </summary>
     /// <param name="root">根元。</param>
     /// <param name="links">ここまでにたどったリンクの数。</param>
@@ -100,8 +103,8 @@ public sealed class PathInspector(Func<string, string?>? readLink = null)
         // ドライブの種類を調べるだけでも、割り当て先へ接続することがあるので、割り当てが無いとわかってから調べる。
         // 「\\?\C:\」の形でも、同じドライブの割り当てが効く
         if (root.EndsWith(@":\", StringComparison.Ordinal) && _readLink(root[^3..]) is { } target)
-            return FollowTarget(target, root, root, links);
-        return StashTarget.IsRemotePath(root) ? null : root;
+            return FollowTarget(target, root, links);
+        return !(root.StartsWith(DevicePrefix, StringComparison.Ordinal) && IsVolume(root[DevicePrefix.Length..])) && StashTarget.IsRemotePath(root) ? null : root;
     }
 
     /// <summary>
@@ -112,6 +115,14 @@ public sealed class PathInspector(Func<string, string?>? readLink = null)
     private static bool IsDriveRoot(string path) => path.Length == 3 && path[1] == ':';
 
     /// <summary>
+    /// 「\\?\」を除いたパスが、ディスクの名前(<c>Volume{GUID}\</c>)で始まるかを調べる。
+    /// </summary>
+    /// <param name="path">パス。</param>
+    /// <returns>ディスクの名前で始まれば <see langword="true"/>。</returns>
+    private static bool IsVolume(string path) =>
+        path.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase) && Guid.TryParseExact(path[6..].Split('\\')[0], "B", out _);
+
+    /// <summary>
     /// フォルダがリンクなら、先の実際の場所を調べる。
     /// </summary>
     /// <param name="path">フォルダ。</param>
@@ -119,22 +130,20 @@ public sealed class PathInspector(Func<string, string?>? readLink = null)
     /// <param name="links">ここまでにたどったリンクの数。</param>
     /// <returns>実際の場所。ネットワークに着くときは <see langword="null"/>。</returns>
     private string? Follow(string path, string parent, int links) =>
-        _readLink(path) is { } target ? FollowTarget(target, path, parent, links) : path;
+        _readLink(path) is { } target ? FollowTarget(target, parent, links) : path;
 
     /// <summary>
     /// リンクか割り当ての先の、実際の場所を調べる。
     /// </summary>
     /// <param name="target">先。</param>
-    /// <param name="path">リンクのあるフォルダか、割り当てたドライブ。</param>
     /// <param name="parent">親のフォルダの、実際の場所。</param>
     /// <param name="links">ここまでにたどったリンクの数。</param>
     /// <returns>実際の場所。ネットワークに着くときは <see langword="null"/>。</returns>
-    private string? FollowTarget(string target, string path, string parent, int links)
+    private string? FollowTarget(string target, string parent, int links)
     {
-        // フォルダに割り当てたディスクは、この PC の中なので、そのままのパスで続ける。
-        // 同じ名前で始まる相対のリンクと見分けられないので、相対のリンクだとしてもネットワークに着かないことを確かめる
-        if (target.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase))
-            return Resolve(Tidy(target, parent), links + 1) is null ? null : path;
+        // ディスクの名前は、先頭の「\\?\」が無い形で届く
+        if (IsVolume(target))
+            target = DevicePrefix + target;
 
         // 「\??\UNC\」の大文字と小文字が違うと、先頭が「\\」にならずに届く
         return target.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase) ? null : Resolve(Tidy(target, parent), links + 1);

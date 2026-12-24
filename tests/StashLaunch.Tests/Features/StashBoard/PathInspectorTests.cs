@@ -16,11 +16,16 @@ public class PathInspectorTests
         [@"C:\root"] = @"\work",
         [@"C:\loop"] = @"C:\loop",
         [@"C:\disk"] = @"Volume{01234567-89ab-cdef-0123-456789abcdef}\",
-        [@"C:\disk\far"] = @"\\server\share",
+        [@"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\far"] = @"\\server\share",
+        [@"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\data\up"] = @"..\far",
+        [@"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\data\root"] = @"\data",
+        [@"C:\volume"] = @"Volume{01234567-89ab-cdef-0123-456789abcdef}\far",
+        [@"C:\back"] = @"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\data",
         [@"C:\unc"] = @"unc\server\share",
         [@"V:\"] = @"C:\far",
         [@"W:\"] = @"UNC\server\share",
         [@"X:\"] = @"C:\work",
+        [@"Y:\"] = @"Volume{01234567-89ab-cdef-0123-456789abcdef}\data",
         [@"C:\alias"] = @"Volume{local}\remote",
         [@"C:\Volume{local}\remote"] = @"\\server\share",
     };
@@ -51,6 +56,13 @@ public class PathInspectorTests
     [InlineData(@"W:\a.txt", true)]
     [InlineData(@"X:\a.txt", false)]
     [InlineData(@"X:\deep\up\a.txt", true)]
+    [InlineData(@"Y:\a.txt", false)]
+    [InlineData(@"Y:\up\a.txt", true)]
+    [InlineData(@"Y:\root\a.txt", false)]
+    [InlineData(@"Y:\root\up\a.txt", true)]
+    [InlineData(@"C:\volume\a.txt", true)]
+    [InlineData(@"C:\back\a.txt", false)]
+    [InlineData(@"C:\back\up\a.txt", true)]
     [InlineData(@"\\?\V:\a.txt", true)]
     [InlineData(@"\\?\X:\a.txt", false)]
     [InlineData(@"\\server\share", true)]

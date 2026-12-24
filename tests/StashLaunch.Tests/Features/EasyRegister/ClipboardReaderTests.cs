@@ -29,8 +29,8 @@ public class ClipboardReaderTests
         string[] files = [Environment.SystemDirectory, Environment.GetFolderPath(Environment.SpecialFolder.Windows)];
         var reads = 0;
 
-        // 一覧を取れないときに、自動変換で先頭の 1 つだけが返っても、それで済ませない
-        ClipboardReader.ReadTargets(() => ++reads < 3 ? new BusyDataObject(DataFormats.FileDrop, files[..1]) : new DataObject(DataFormats.FileDrop, files))
+        // 一覧を取れないときに、自動変換や文字列で先頭の 1 つだけが読めても、それで済ませない
+        ClipboardReader.ReadTargets(() => ++reads < 3 ? new BusyDataObject(DataFormats.FileDrop, files[..1], files[0]) : new DataObject(DataFormats.FileDrop, files))
             .Should().Equal(files);
         reads.Should().Be(3);
 
