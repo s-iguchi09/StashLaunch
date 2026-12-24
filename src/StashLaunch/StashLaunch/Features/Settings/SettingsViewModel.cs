@@ -82,6 +82,7 @@ public sealed class SettingsViewModel : IDisposable
         InitialTab = Bind(current.InitialTab, (settings, value) => settings with { InitialTab = value });
         WindowPosition = Bind(current.WindowPosition, (settings, value) => settings with { WindowPosition = value });
         AutoHide = Bind(current.AutoHide, (settings, value) => settings with { AutoHide = value });
+        DetectClipboard = Bind(current.DetectClipboard, (settings, value) => settings with { DetectClipboard = value });
         ShowFrequentTab = Bind(current.ShowFrequentTab, (settings, value) => settings with { ShowFrequentTab = value });
         ShowRecentTab = Bind(current.ShowRecentTab, (settings, value) => settings with { ShowRecentTab = value });
         ShowCategoryTab = Bind(current.ShowCategoryTab, (settings, value) => settings with { ShowCategoryTab = value });
@@ -169,6 +170,9 @@ public sealed class SettingsViewModel : IDisposable
 
     /// <summary>ほかの窓を選んだら自動で隠すかどうか。</summary>
     public BindableReactiveProperty<bool> AutoHide { get; }
+
+    /// <summary>コピーした項目を登録するボタンを出すかどうか。</summary>
+    public BindableReactiveProperty<bool> DetectClipboard { get; }
 
     /// <summary>「よく使う」のタブを出すかどうか。</summary>
     public BindableReactiveProperty<bool> ShowFrequentTab { get; }

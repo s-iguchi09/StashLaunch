@@ -24,7 +24,7 @@ public static class StashDropBehavior
     internal static long? DraggingItemId { get; set; }
 
     /// <summary>ブラウザが URL を渡すときのデータ形式。</summary>
-    private const string UrlFormat = "UniformResourceLocatorW";
+    internal const string UrlFormat = "UniformResourceLocatorW";
 
     /// <summary>落としたときに <see cref="StashDrop"/> を受け取るコマンド。</summary>
     public static readonly DependencyProperty DropCommandProperty = DependencyProperty.RegisterAttached(
@@ -206,11 +206,12 @@ public static class StashDropBehavior
 
     /// <summary>
     /// 文字列が http か https の URL かを調べる。
+    /// <see cref="Uri"/> は途中の空白や改行も受け入れるので、URL で始まる文章を通さないよう、空白を含むものは除く。
     /// </summary>
     /// <param name="text">調べる文字列。</param>
     /// <returns>http か https の URL なら <see langword="true"/>。</returns>
-    private static bool IsWebUrl(string text) =>
-        Uri.TryCreate(text, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+    internal static bool IsWebUrl(string text) =>
+        !text.Any(char.IsWhiteSpace) && Uri.TryCreate(text, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
     /// <summary>
     /// カーソルの下にあるマスの位置を求める。マスの間の隙間なら -1。

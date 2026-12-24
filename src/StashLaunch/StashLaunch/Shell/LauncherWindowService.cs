@@ -66,6 +66,14 @@ public sealed class LauncherWindowService(
                 Close();
         };
 
+        // 窓を出したままほかのアプリでコピーして戻ってくることがあるので、前面に出るたびにクリップボードを調べる。
+        // 別のスレッドで調べるので、表示は待たせない
+        window.Activated += (_, _) =>
+        {
+            if (IsOpen)
+                viewModel.Clipboard.Detect();
+        };
+
         // Alt+F4 などで閉じられても、窓は捨てずに隠すだけにする。
         // アプリの終了やログオフでは WPF が取り消しを無視して閉じるので、ここで止めても終了は妨げない。
         // WM_CLOSE を窓のフックで握りつぶすと、終了時に WPF が WM_CLOSE を送り続けて終われなくなる
@@ -100,6 +108,7 @@ public sealed class LauncherWindowService(
             // 前の呼び出しで cloak を外せなかったときのため、見せる処理もやり直す
             Reveal();
             Activate();
+            viewModel.Clipboard.Detect();
             return;
         }
 
@@ -132,6 +141,10 @@ public sealed class LauncherWindowService(
         else
             Reveal();
 
+        // 前面に出せなかったときは Activated が届かないので、ここで調べる
+        if (!window.IsActive)
+            viewModel.Clipboard.Detect();
+
         logger.LogDebug(
             "表示の処理 開始={Started} 所要={Elapsed:F1}ms 内訳: デスクトップ={Desktop:F1} 位置={Move:F1} 前面={Activate:F1} 見せる={Reveal:F1}",
             started,
@@ -152,6 +165,7 @@ public sealed class LauncherWindowService(
         if (!settings.AutoHide)
             viewModel.IsPinned.Value = false;
         viewModel.AutoHide.Value = settings.AutoHide;
+        viewModel.Clipboard.IsEnabled = settings.DetectClipboard;
     }
 
     /// <summary>

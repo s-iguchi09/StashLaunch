@@ -439,6 +439,9 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>待ち行列の操作(保存や読み込み)が残っていないかどうか。</summary>
     public bool IsIdle => _isIdle.Value;
 
+    /// <summary>待ち行列の操作(保存や読み込み)がすべて終わった。</summary>
+    public Observable<Unit> Settled => _isIdle.Skip(1).Where(isIdle => isIdle).AsUnitObservable();
+
     /// <summary>窓を出したときに開くタブ。設定で変わる。</summary>
     public InitialTab InitialTab { get; set; } = InitialTab.FirstTab;
 
@@ -728,6 +731,16 @@ public sealed class StashBoardViewModel : IDisposable
         expansion?.Dispose();
         _isExpanded.Value = false;
         return true;
+    }
+
+    /// <summary>
+    /// 開いているタブを登録先に決める。自動のタブを開いているときは、最初のタブにする。UI スレッドで呼ぶ。
+    /// </summary>
+    /// <returns>ファイル、フォルダ、URL の一覧を、決めたタブの末尾に登録する処理。UI スレッドで呼ぶ。</returns>
+    public Action<IReadOnlyList<string>> BeginStashToCurrentTab()
+    {
+        var tab = CurrentTab.Value.IsManual ? CurrentTab.Value : Tabs.First(t => t.IsManual);
+        return targets => TabDropCommand.Execute(new TabDrop(tab, targets, null, null));
     }
 
     /// <summary>

@@ -11,7 +11,21 @@ internal sealed class TemporaryDirectory : IDisposable
     public string Path { get; } = Directory.CreateTempSubdirectory("StashLaunch.Tests-").FullName;
 
     /// <summary>
-    /// フォルダを中身ごと消す。
+    /// フォルダを中身ごと消す。裏で動いている読み取りがファイルを開いていることがあるので、閉じるまで少し待つ。
     /// </summary>
-    public void Dispose() => Directory.Delete(Path, recursive: true);
+    public void Dispose()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(Path, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 40)
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
 }

@@ -93,6 +93,25 @@ public static class StashTarget
     }
 
     /// <summary>
+    /// 末尾の区切りや「/」の違いで、同じ場所を別のものとみなさないよう、パスの書き方をそろえる。URL はそのまま返す。
+    /// </summary>
+    /// <remarks>
+    /// 文字だけを見て、ファイルには触れない。ネットワークの場所でも、接続しない。
+    /// 短い名前(<c>LONGFO~1</c> の形)は、ファイルを見ないと長い名前とわからないので、直さず、長い名前とは別のものとして扱う。
+    /// </remarks>
+    /// <param name="target">パスか URL。</param>
+    /// <returns>そろえたパスか、そのままの URL。</returns>
+    public static string Normalize(string target)
+    {
+        if (!Path.IsPathFullyQualified(target))
+            return target;
+
+        // 「~」があると、GetFullPath が短い名前を直そうとしてファイルを見るので、ファイル名に使えない文字に変えておく
+        var full = Path.GetFullPath(target.Replace('~', '|'));
+        return Path.TrimEndingDirectorySeparator(full.Replace('|', '~'));
+    }
+
+    /// <summary>
     /// 登録する対象の種類と表示名を決める。
     /// </summary>
     /// <param name="target">パスか URL。</param>

@@ -111,6 +111,7 @@
                 <KeyBinding Key="D9" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab8}" Modifiers="Control" />
                 <KeyBinding Key="NumPad9" Command="{Binding Board.SelectTabAtCommand}" CommandParameter="{StaticResource Tab8}" Modifiers="Control" />
                 <KeyBinding Key="T" Command="{Binding Board.AddTabByKeyCommand}" Modifiers="Control" />
+                <KeyBinding Key="V" Command="{Binding Clipboard.StashCommand}" Modifiers="Control+Shift" />
                 <KeyBinding Key="F2" Command="{Binding Board.RenameCurrentTabCommand}" />
                 <KeyBinding Key="Left" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource MinusOne}" />
                 <KeyBinding Key="Right" Command="{Binding Board.MoveSelectionCommand}" CommandParameter="{StaticResource PlusOne}" />
@@ -130,6 +131,53 @@
                 <KeyBinding Key="P" Command="{Binding Search.ToggleStashSelectedCommand}" Modifiers="Control" />
             </shell:GuardedKeyBindings.Bindings>
         </TextBox>
+
+        <!--
+            コピーした項目を登録するボタン。📌の左に重ねる。検索欄に文字があるときは出さない。
+            IME の変換中は、文字が見えていても ViewModel の値はまだ空なので、入力欄に出ている文字も見て隠す。
+            窓の幅が狭いときは、文字を省略する。
+        -->
+        <Border
+            Margin="24,6,76,0"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding Clipboard.IsVisible.Value}" Value="True" />
+                                <Condition Binding="{Binding Text, ElementName=SearchBox}" Value="" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Visible" />
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <Button
+                Height="32"
+                Padding="8,0"
+                AutomationProperties.AutomationId="StashClipboard"
+                AutomationProperties.Name="コピーした項目を Stash"
+                Command="{Binding Clipboard.StashCommand}"
+                Focusable="False"
+                ToolTip="{Binding Clipboard.Description.Value}">
+                <DockPanel>
+                    <TextBlock
+                        Margin="0,0,6,0"
+                        VerticalAlignment="Center"
+                        FontFamily="Segoe Fluent Icons"
+                        FontSize="14"
+                        Text="&#xE77F;" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        Text="コピーした項目を Stash"
+                        TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </Button>
+        </Border>
 
         <!--
             フォーカスが外れても隠さないようにする📌のロック。歯車の左に重ねる。自動で隠す設定のときだけ出す。
