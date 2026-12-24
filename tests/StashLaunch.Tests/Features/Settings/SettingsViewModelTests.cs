@@ -173,6 +173,28 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+J");
     }
 
+    /// <summary>前のキーへ戻したと知らされる前に、ほかのキーを保存していたら、そのキーを入力欄に残す。</summary>
+    [Fact]
+    public async Task FellBack_後から保存したキーは戻さない()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var previous = _store.Current.ShowHotkey;
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
+        await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+K");
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+J";
+        await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+J");
+
+        // K の登録に失敗した知らせが、J を保存した後に届いたとする
+        _fallback.Report("Ctrl+Alt+K", previous);
+        await Task.Delay(100);
+        viewModel.Dispose();
+
+        viewModel.ShowHotkey.Value.Should().Be("Ctrl+Alt+J");
+        viewModel.HotkeyError.Value.Should().BeEmpty();
+    }
+
     /// <summary>正しくないホットキーは保存せず、お知らせを出す。</summary>
     [Fact]
     public async Task ShowHotkey_正しくないホットキーは保存しない()
