@@ -37,12 +37,7 @@ public sealed class DetectClipboardQueryHandler(IClipboardReader clipboard, Stas
             () =>
             {
                 var remaining = ExcludeStashed(targets);
-                if (!query.ForStash)
-                    return remaining;
-
-                // 短い名前(「~」を含む名前)は、ファイルを見ないと直せないので、ここで直して、もう一度除く
-                var existing = remaining.Where(Exists).ToList();
-                return existing.Exists(HasShortName) ? ExcludeStashed(existing.ConvertAll(target => HasShortName(target) ? Path.GetFullPath(target) : target)) : existing;
+                return query.ForStash ? remaining.Where(Exists).ToList() : remaining;
             },
             cancellationToken).ConfigureAwait(false);
     }
@@ -66,13 +61,6 @@ public sealed class DetectClipboardQueryHandler(IClipboardReader clipboard, Stas
         var files = items[false].ToHashSet(StringComparer.OrdinalIgnoreCase);
         return targets.Where(target => !(StashDropBehavior.IsWebUrl(target) ? urls : files).Contains(target)).ToList();
     }
-
-    /// <summary>
-    /// 短い名前を含むかもしれないパスかを調べる。
-    /// </summary>
-    /// <param name="target">パスか URL。</param>
-    /// <returns>含むかもしれなければ <see langword="true"/>。</returns>
-    private static bool HasShortName(string target) => target.Contains('~') && !StashDropBehavior.IsWebUrl(target);
 
     /// <summary>
     /// 今あるものかを調べる。URL は調べない。

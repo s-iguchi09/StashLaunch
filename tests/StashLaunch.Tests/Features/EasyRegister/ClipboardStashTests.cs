@@ -53,6 +53,21 @@ public class ClipboardStashTests
         (await handler.HandleAsync(new DetectClipboardQuery(ForStash: true), default)).Should().Equal(a, "https://example.com/");
     }
 
+    /// <summary>「~」を含むパスは、書かれたまま返し、登録した後は登録済みとして除く。</summary>
+    [Fact]
+    public async Task Detect_短い名前の形のものも登録したら除く()
+    {
+        using var context = new StashTestContext();
+        var a = context.CreateFile("LONGFO~1.txt");
+        var handler = new DetectClipboardQueryHandler(new FakeClipboard([a]), context.Database);
+
+        var stashed = await handler.HandleAsync(new DetectClipboardQuery(ForStash: true), default);
+        stashed.Should().Equal(a);
+        await context.Mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, stashed, 0));
+
+        (await handler.HandleAsync(new DetectClipboardQuery(), default)).Should().BeEmpty();
+    }
+
     /// <summary>消えたものだけのときは、押すと案内を出し、何も登録しない。</summary>
     [Fact]
     public async Task StashCommand_消えたものだけなら案内を出す()

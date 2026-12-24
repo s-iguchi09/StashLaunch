@@ -97,6 +97,7 @@ public static class StashTarget
     /// </summary>
     /// <remarks>
     /// 文字だけを見て、ファイルには触れない。ネットワークの場所でも、接続しない。
+    /// 短い名前(<c>LONGFO~1</c> の形)は、ファイルを見ないと長い名前とわからないので、直さず、長い名前とは別のものとして扱う。
     /// </remarks>
     /// <param name="target">パスか URL。</param>
     /// <returns>そろえたパスか、そのままの URL。</returns>
