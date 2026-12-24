@@ -84,7 +84,7 @@ public class ClipboardStashTests
     {
         SynchronizationContext.SetSynchronizationContext(new SerialSynchronizationContext());
         using var context = new StashTestContext();
-        var (a, b) = (context.CreateFile("a.txt"), context.CreateFile("b.txt"));
+        var (a, b, c) = (context.CreateFile("a.txt"), context.CreateFile("b.txt"), context.CreateFile("c.txt"));
         using var viewModel = new MainWindowViewModel(context.Mediator);
         var clipboard = viewModel.Clipboard;
         await Task.Yield();
@@ -109,17 +109,16 @@ public class ClipboardStashTests
         // 前の登録が終わっていなくても、次の登録を始められる
         context.Clipboard.Gate = second.Task;
         clipboard.StashCommand.Execute(Unit.Default);
-        var reads = context.Clipboard.ReadCount;
+        context.Clipboard.Targets = [c];
         context.Clipboard.Gate = Task.CompletedTask;
         clipboard.Detect();
         await WaitUntilAsync(() => clipboard.IsVisible.Value);
         clipboard.StashCommand.Execute(Unit.Default);
-        await WaitUntilAsync(() => context.Clipboard.ReadCount >= reads + 2 && viewModel.Board.IsIdle && !clipboard.IsVisible.Value);
+        await WaitUntilAsync(() => viewModel.Board.Tiles.Any(tile => tile.Item?.Target == c));
         second.SetResult();
-        await Task.Delay(50);
-        await WaitUntilAsync(() => viewModel.Board.IsIdle);
+        await WaitUntilAsync(() => viewModel.Board.Tiles.Any(tile => tile.Item?.Target == b));
 
-        (await context.TargetsAsync()).Should().Equal(a, b);
+        (await context.TargetsAsync()).Should().Equal(a, c, b);
     }
 
     /// <summary>ボタンのほかの方法で登録したらボタンを消し、外したらまた出す。窓を隠した後は調べない。</summary>
@@ -176,7 +175,7 @@ public class ClipboardStashTests
         (await reader.ReadTargetsAsync(new CancellationToken(canceled: true))).Should().BeEmpty();
     }
 
-    /// <summary>調べている間に窓を隠したら、後から届いた結果でボタンを出さない。</summary>
+    /// <summary>調べている間に窓を隠したら、後から届いた結果でボタンを出さない。次に窓を出したときは、また調べる。</summary>
     [Fact]
     public async Task Reset_調べている途中の結果を使わない()
     {
@@ -195,6 +194,9 @@ public class ClipboardStashTests
 
         context.Clipboard.ReadCount.Should().Be(1);
         viewModel.Clipboard.IsVisible.Value.Should().BeFalse();
+
+        viewModel.Clipboard.Detect();
+        await WaitUntilAsync(() => viewModel.Clipboard.IsVisible.Value);
     }
 
     /// <summary>設定で止めているときは、クリップボードを読まない。</summary>
