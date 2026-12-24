@@ -26,6 +26,9 @@ public sealed class SettingsViewModelTests : IDisposable
     /// <summary>選んだことにするフォルダを返す偽物。</summary>
     private readonly FakeFolderPicker _picker = new();
 
+    /// <summary>前のキーへ戻したことの知らせ。</summary>
+    private readonly HotkeyFallbackNotifier _fallback = new();
+
     /// <summary>サービス。</summary>
     private readonly ServiceProvider _services;
 
@@ -56,7 +59,7 @@ public sealed class SettingsViewModelTests : IDisposable
     {
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
-        using var viewModel = new SettingsViewModel(Mediator, _picker);
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
         var changed = new List<AppSettings>();
         using var subscription = _store.Changed.Subscribe(s => changed.Add(s));
 
@@ -74,7 +77,7 @@ public sealed class SettingsViewModelTests : IDisposable
     {
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
-        var viewModel = new SettingsViewModel(Mediator, _picker);
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
 
         viewModel.ShowHotkey.Value = "Ctrl+Alt+J";
         viewModel.ShowRecentTab.Value = false;
@@ -92,7 +95,7 @@ public sealed class SettingsViewModelTests : IDisposable
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
         var previous = _store.Current.ShowHotkey;
-        var viewModel = new SettingsViewModel(Mediator, _picker);
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
         viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
         await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+K");
 
@@ -112,7 +115,7 @@ public sealed class SettingsViewModelTests : IDisposable
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
         var previous = _store.Current.ShowHotkey;
-        var viewModel = new SettingsViewModel(Mediator, _picker);
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
         viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
         await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+K");
         _store.Save(_store.Current with { ShowHotkey = previous });
@@ -126,13 +129,57 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+K");
     }
 
+    /// <summary>前のキーへ戻したと知らされたら、入力欄を前のキーにしてお知らせを出し、保存し直さない。</summary>
+    [Fact]
+    public async Task FellBack_入力欄を前のキーに戻す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var previous = _store.Current.ShowHotkey;
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
+        await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+K");
+
+        // 常駐の処理が、登録できなかったキーを前のキーに戻し、ファイルには別のキーを残したとする
+        _store.Save(_store.Current with { ShowHotkey = "Ctrl+Alt+L" });
+        _fallback.Report("Ctrl+Alt+K", previous);
+        await WaitUntilAsync(() => viewModel.ShowHotkey.Value == previous);
+        var saved = await viewModel.FlushAsync();
+        viewModel.Dispose();
+
+        saved.Should().BeTrue();
+        viewModel.HotkeyError.Value.Should().Contain("Ctrl+Alt+K");
+        _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+L");
+    }
+
+    /// <summary>前のキーへ戻したと知らされる前に打ち直していたら、打ち直したものを消さない。</summary>
+    [Fact]
+    public async Task FellBack_打ち直した入力は消さない()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var previous = _store.Current.ShowHotkey;
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
+        await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+K");
+
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+J";
+        _fallback.Report("Ctrl+Alt+K", previous);
+        await WaitUntilAsync(() => viewModel.HotkeyError.Value.Length > 0);
+        await viewModel.FlushAsync();
+        viewModel.Dispose();
+
+        viewModel.ShowHotkey.Value.Should().Be("Ctrl+Alt+J");
+        _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+J");
+    }
+
     /// <summary>正しくないホットキーは保存せず、お知らせを出す。</summary>
     [Fact]
     public async Task ShowHotkey_正しくないホットキーは保存しない()
     {
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
-        using var viewModel = new SettingsViewModel(Mediator, _picker);
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
 
         viewModel.ShowHotkey.Value = "K";
         await WaitUntilAsync(() => viewModel.HotkeyError.Value.Length > 0);
@@ -146,7 +193,7 @@ public sealed class SettingsViewModelTests : IDisposable
     {
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
-        using var viewModel = new SettingsViewModel(Mediator, _picker);
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
 
         viewModel.Columns.Value = 8;
         viewModel.TileSize.Value = TileSize.Large;
@@ -165,7 +212,7 @@ public sealed class SettingsViewModelTests : IDisposable
     {
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
-        using var viewModel = new SettingsViewModel(Mediator, _picker);
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
         var folder = Path.Combine(_directory.Path, "Docs");
 
         _picker.Next = folder;
@@ -200,6 +247,7 @@ public sealed class SettingsViewModelTests : IDisposable
     {
         _services.Dispose();
         _store.Dispose();
+        _fallback.Dispose();
         _directory.Dispose();
     }
 
