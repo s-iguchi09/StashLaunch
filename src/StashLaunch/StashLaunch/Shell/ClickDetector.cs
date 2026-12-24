@@ -5,8 +5,9 @@ namespace StashLaunch.Shell;
 /// </summary>
 /// <param name="count">知らせるまでのクリックの回数。</param>
 /// <param name="maxGap">続けてクリックしたとみなす、押してから次に押すまでの長さの上限(ミリ秒)。</param>
-/// <param name="tolerance">同じ場所とみなす、動きの幅(物理ピクセル)。</param>
-internal sealed class ClickDetector(int count, int maxGap, int tolerance)
+/// <param name="gapTolerance">続けてクリックしたとみなす、押した位置どうしのずれの上限(物理ピクセル)。</param>
+/// <param name="dragTolerance">ドラッグとみなさない、押している間の動きの上限(物理ピクセル)。</param>
+internal sealed class ClickDetector(int count, int maxGap, int gapTolerance, int dragTolerance)
 {
     /// <summary>1 回のクリックとみなす、押してから放すまでの長さの上限(ミリ秒)。</summary>
     private const int MaxHold = 500;
@@ -31,7 +32,11 @@ internal sealed class ClickDetector(int count, int maxGap, int tolerance)
     /// <param name="y">カーソルの位置(縦)。</param>
     public void Press(int time, int x, int y)
     {
-        var continues = _clicks > 0 && unchecked((uint)(time - _downAt)) <= (uint)maxGap && IsNear(x, y);
+        // 2 台のマウスを使うなどして、放す前にもう一度押したときは、続けてクリックしたとみなさない
+        var continues = !IsPressed
+            && _clicks > 0
+            && unchecked((uint)(time - _downAt)) <= (uint)maxGap
+            && IsNear(x, y, gapTolerance);
         _clicks = continues ? _clicks + 1 : 1;
         _downAt = time;
         _origin = (x, y);
@@ -45,7 +50,7 @@ internal sealed class ClickDetector(int count, int maxGap, int tolerance)
     /// <param name="y">カーソルの位置(縦)。</param>
     public void Move(int x, int y)
     {
-        if (IsPressed && !IsNear(x, y))
+        if (IsPressed && !IsNear(x, y, dragTolerance))
             Cancel();
     }
 
@@ -62,7 +67,7 @@ internal sealed class ClickDetector(int count, int maxGap, int tolerance)
         if (_clicks == 0)
             return false;
 
-        if (unchecked((uint)(time - _downAt)) > MaxHold || !IsNear(x, y))
+        if (unchecked((uint)(time - _downAt)) > MaxHold || !IsNear(x, y, dragTolerance))
         {
             _clicks = 0;
             return false;
@@ -89,7 +94,8 @@ internal sealed class ClickDetector(int count, int maxGap, int tolerance)
     /// </summary>
     /// <param name="x">カーソルの位置(横)。</param>
     /// <param name="y">カーソルの位置(縦)。</param>
+    /// <param name="tolerance">近いとみなす長さ。</param>
     /// <returns>近ければ <see langword="true"/>。</returns>
-    private bool IsNear(int x, int y) =>
+    private bool IsNear(int x, int y, int tolerance) =>
         Math.Abs(x - _origin.X) <= tolerance && Math.Abs(y - _origin.Y) <= tolerance;
 }

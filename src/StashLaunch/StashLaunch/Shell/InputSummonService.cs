@@ -23,10 +23,11 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     private const int WheelClickTolerance = 8;
 
     /// <summary>
-    /// 入力してから処理するまでに、これより長くかかったら呼び出さない(ミリ秒)。
-    /// 応えないエクスプローラーを待った後で、溜まっていた操作の窓が急に出るのを防ぐ。
+    /// 入力してから処理するまでに、これより長くかかった入力は数えない(ミリ秒)。
+    /// 押しているキーやカーソルの位置は今のものしか読めず、遅れると入力したときのものと違ってしまうため。
+    /// 応えないエクスプローラーを待った後で、溜まっていた操作の窓が急に出るのも防ぐ。
     /// </summary>
-    private const int MaxDelay = 1000;
+    private const int MaxDelay = 100;
 
     /// <summary>マウスのボタン。</summary>
     private static readonly int[] MouseButtons =
@@ -42,13 +43,14 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     private readonly HeldKeys _heldKeys = new(IsPressed);
 
     /// <summary>ホイールクリックの判断。</summary>
-    private readonly ClickDetector _wheelClick = new(count: 1, maxGap: 0, WheelClickTolerance);
+    private readonly ClickDetector _wheelClick = new(count: 1, maxGap: 0, gapTolerance: 0, WheelClickTolerance);
 
     /// <summary>デスクトップのダブルクリックの判断。速さと位置のずれは、Windows の設定に合わせる。設定は範囲の幅と高さなので、中心からの長さに直す。</summary>
     private readonly ClickDetector _desktopClick = new(
         count: 2,
         (int)User32.GetDoubleClickTime(),
-        Math.Max(User32.GetSystemMetrics(User32.SM_CXDOUBLECLK), User32.GetSystemMetrics(User32.SM_CYDOUBLECLK)) / 2);
+        Math.Max(User32.GetSystemMetrics(User32.SM_CXDOUBLECLK), User32.GetSystemMetrics(User32.SM_CYDOUBLECLK)) / 2,
+        Math.Max(User32.GetSystemMetrics(User32.SM_CXDRAG), User32.GetSystemMetrics(User32.SM_CYDRAG)));
 
     /// <summary>入力を受け取るスレッド。使う設定に初めてなったときに作る。</summary>
     private Dispatcher? _dispatcher;
@@ -185,12 +187,13 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
                 return 0;
 
             var time = User32.GetMessageTime();
+            var isLate = unchecked(Environment.TickCount - time) > MaxDelay;
             if (input.Header.Type == User32.RIM_TYPEKEYBOARD)
-                OnKey(input.Data.Keyboard, time);
+                OnKey(input.Data.Keyboard, time, isLate);
             else if (input.Header.Type == User32.RIM_TYPEMOUSE && input.Data.Mouse.ButtonFlags != 0)
-                OnMouseButton(input.Data.Mouse.ButtonFlags, time);
+                OnMouseButton(input.Data.Mouse.ButtonFlags, time, isLate);
             else if (_wheelClick.IsPressed || _desktopClick.IsPressed)
-                OnMouseMove();
+                OnMouseMove(isLate);
         }
         catch (Exception ex)
         {
@@ -205,7 +208,8 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     /// </summary>
     /// <param name="key">キーの入力。</param>
     /// <param name="time">入力の時刻(ミリ秒)。</param>
-    private void OnKey(RawKeyboard key, int time)
+    /// <param name="isLate">入力してから時間が経っているかどうか。</param>
+    private void OnKey(RawKeyboard key, int time, bool isLate)
     {
         // 0xFF は、特別なキーの前に Windows が足す、対応するキーの無い入力
         if (key.VirtualKey == 0xFF)
@@ -227,21 +231,25 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
         else if (isDown)
         {
             // ドラッグしながらコピーと移動を切り替えるときなど、前から押しているものがあれば数えない
-            _doubleTap.Press(time, isAlone: !_heldKeys.Any() && !IsModifierPressed() && !IsMouseButtonPressed(except: 0));
+            _doubleTap.Press(time, isAlone: !isLate && !_heldKeys.Any() && !IsModifierPressed() && !IsMouseButtonPressed(except: 0));
         }
-        else if (_doubleTap.Release(time))
+        else if (_doubleTap.Release(time) && !isLate)
         {
-            Summon(SummonMethod.DoubleTap, time);
+            Summon(SummonMethod.DoubleTap);
         }
     }
 
     /// <summary>
     /// ボタンを押している間のカーソルの動きを、クリックの判断に渡す。
     /// </summary>
-    private void OnMouseMove()
+    /// <param name="isLate">入力してから時間が経っているかどうか。</param>
+    private void OnMouseMove(bool isLate)
     {
-        if (!User32.GetCursorPos(out var cursor))
+        if (isLate || !User32.GetCursorPos(out var cursor))
+        {
+            CancelClicks();
             return;
+        }
 
         _wheelClick.Move(cursor.X, cursor.Y);
         _desktopClick.Move(cursor.X, cursor.Y);
@@ -252,53 +260,60 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     /// </summary>
     /// <param name="flags">押したか放したボタンの種類。</param>
     /// <param name="time">入力の時刻(ミリ秒)。</param>
-    private void OnMouseButton(ushort flags, int time)
+    /// <param name="isLate">入力してから時間が経っているかどうか。</param>
+    private void OnMouseButton(ushort flags, int time, bool isLate)
     {
         _doubleTap.Cancel();
-        if (!User32.GetCursorPos(out var cursor))
+        if (isLate || !User32.GetCursorPos(out var cursor))
+        {
+            CancelClicks();
             return;
+        }
 
         // Raw Input は、左右のボタンを入れ替える設定をしていても、実際に押したほうのボタンを伝える
         var isSwapped = User32.GetSystemMetrics(User32.SM_SWAPBUTTON) != 0;
         var primaryDown = isSwapped ? User32.RI_MOUSE_RIGHT_BUTTON_DOWN : User32.RI_MOUSE_LEFT_BUTTON_DOWN;
         var primaryUp = isSwapped ? User32.RI_MOUSE_RIGHT_BUTTON_UP : User32.RI_MOUSE_LEFT_BUTTON_UP;
 
+        // 1 つの入力に、ほかのボタンやホイールの操作も入っていることがある。そのときは数えないよう、全体が一致するかを見る
         if (_gestures.WheelClick)
         {
-            if ((flags & User32.RI_MOUSE_MIDDLE_BUTTON_DOWN) != 0 && !IsMouseButtonPressed(except: User32.VK_MBUTTON))
+            if (flags == User32.RI_MOUSE_MIDDLE_BUTTON_DOWN && !IsMouseButtonPressed(except: User32.VK_MBUTTON))
                 _wheelClick.Press(time, cursor.X, cursor.Y);
-            else if ((flags & User32.RI_MOUSE_MIDDLE_BUTTON_UP) == 0)
+            else if (flags != User32.RI_MOUSE_MIDDLE_BUTTON_UP)
                 _wheelClick.Cancel();
             else if (_wheelClick.Release(time, cursor.X, cursor.Y))
-                Summon(SummonMethod.Mouse, time);
+                Summon(SummonMethod.Mouse);
         }
 
         if (_gestures.DesktopDoubleClick)
         {
             // アイコンのダブルクリックで開いた窓に隠れる前に調べられるよう、放したときではなく押したときに調べる
             var primaryKey = isSwapped ? User32.VK_RBUTTON : User32.VK_LBUTTON;
-            if ((flags & primaryDown) != 0 && !IsMouseButtonPressed(primaryKey) && DesktopHitTest.IsEmpty(cursor))
+            if (flags == primaryDown && !IsMouseButtonPressed(primaryKey) && DesktopHitTest.IsEmpty(cursor))
                 _desktopClick.Press(time, cursor.X, cursor.Y);
-            else if ((flags & primaryUp) == 0)
+            else if (flags != primaryUp)
                 _desktopClick.Cancel();
             else if (_desktopClick.Release(time, cursor.X, cursor.Y))
-                Summon(SummonMethod.Mouse, time);
+                Summon(SummonMethod.Mouse);
         }
     }
 
     /// <summary>
-    /// 呼び出しの操作をしたことを知らせる。操作してから時間が経っていれば知らせない。
+    /// ホイールクリックとデスクトップのダブルクリックを、初めから数え直す。
+    /// </summary>
+    private void CancelClicks()
+    {
+        _wheelClick.Cancel();
+        _desktopClick.Cancel();
+    }
+
+    /// <summary>
+    /// 呼び出しの操作をしたことを知らせる。
     /// </summary>
     /// <param name="method">呼び出した方法。</param>
-    /// <param name="time">操作の時刻(ミリ秒)。</param>
-    private void Summon(SummonMethod method, int time)
+    private void Summon(SummonMethod method)
     {
-        if (unchecked(Environment.TickCount - time) > MaxDelay)
-        {
-            logger.LogDebug("操作してから時間が経っているので、呼び出しませんでした。{Method}", method);
-            return;
-        }
-
         logger.LogDebug("キーかマウスの操作で呼び出します。{Method}", method);
         _summoned.OnNext(method);
     }

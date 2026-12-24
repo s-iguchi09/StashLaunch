@@ -8,10 +8,10 @@ namespace StashLaunch.Tests.Shell;
 public class ClickDetectorTests
 {
     /// <summary>1 回のクリックで知らせるもの。</summary>
-    private readonly ClickDetector _single = new(count: 1, maxGap: 0, tolerance: 8);
+    private readonly ClickDetector _single = new(count: 1, maxGap: 0, gapTolerance: 0, dragTolerance: 8);
 
     /// <summary>ダブルクリックで知らせるもの。</summary>
-    private readonly ClickDetector _double = new(count: 2, maxGap: 500, tolerance: 4);
+    private readonly ClickDetector _double = new(count: 2, maxGap: 500, gapTolerance: 2, dragTolerance: 4);
 
     /// <summary>クリックするたびに知らせる。</summary>
     [Fact]
@@ -66,6 +66,32 @@ public class ClickDetectorTests
         Click(_double, 1600).Should().BeFalse();
         Click(_double, 1700, x: 110).Should().BeFalse();
         Click(_double, 1800, x: 110).Should().BeTrue();
+    }
+
+    /// <summary>押している間のぶれは、押した位置どうしのずれより広く許す。</summary>
+    [Theory]
+    [InlineData(104, 100, true)]
+    [InlineData(105, 100, false)]
+    [InlineData(100, 102, true)]
+    [InlineData(100, 103, false)]
+    public void Release_押している間のぶれと押した位置のずれを分けて見る(int movedTo, int secondX, bool expected)
+    {
+        _double.Press(1000, 100, 100);
+        _double.Move(movedTo, 100);
+        _double.Release(1050, movedTo, 100).Should().BeFalse();
+
+        Click(_double, 1200, secondX).Should().Be(expected);
+    }
+
+    /// <summary>放す前にもう一度押しても、2 回のクリックとみなさない。</summary>
+    [Fact]
+    public void Press_放す前に押しても続けたとみなさない()
+    {
+        _double.Press(1000, 100, 100);
+        _double.Press(1100, 100, 100);
+        _double.Release(1150, 100, 100).Should().BeFalse();
+
+        Click(_double, 1200).Should().BeTrue();
     }
 
     /// <summary>2 回目がドラッグなら知らせず、次のクリックは 1 回目になる。</summary>

@@ -136,6 +136,12 @@ internal static class User32
     /// <summary>GetSystemMetrics: 左右のボタンを入れ替えているか。</summary>
     public const int SM_SWAPBUTTON = 23;
 
+    /// <summary>GetSystemMetrics: ドラッグとみなすまでに横へ動く長さ。</summary>
+    public const int SM_CXDRAG = 68;
+
+    /// <summary>GetSystemMetrics: ドラッグとみなすまでに縦へ動く長さ。</summary>
+    public const int SM_CYDRAG = 69;
+
     /// <summary>GetSystemMetrics: ダブルクリックとみなす幅。</summary>
     public const int SM_CXDOUBLECLK = 36;
 
