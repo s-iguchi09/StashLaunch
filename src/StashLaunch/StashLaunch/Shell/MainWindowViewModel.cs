@@ -98,7 +98,7 @@ public sealed class MainWindowViewModel : IDisposable
     /// <summary>フォーカスが外れたら窓を隠すかどうか。設定で変わる。</summary>
     public BindableReactiveProperty<bool> AutoHide { get; }
 
-    /// <summary>📌のロックを切り替えるコマンド(<c>Ctrl + P</c>)。自動で隠す設定のときだけ使える。</summary>
+    /// <summary>📌のロックを切り替えるコマンド(<c>Ctrl + Shift + P</c>)。<c>Ctrl + P</c> は検索の結果を Stash するのに使う。自動で隠す設定のときだけ使える。</summary>
     public ReactiveCommand<Unit> TogglePinCommand { get; }
 
     /// <summary>📌のロック。ロック中は、フォーカスが外れても隠さない。窓を隠すと外れる。</summary>

@@ -49,7 +49,7 @@
     <Window.InputBindings>
         <KeyBinding Key="Escape" Command="{Binding EscapeCommand}" />
         <KeyBinding Key="OemComma" Command="{Binding OpenSettingsCommand}" Modifiers="Control" />
-        <KeyBinding Key="P" Command="{Binding TogglePinCommand}" Modifiers="Control" />
+        <KeyBinding Key="P" Command="{Binding TogglePinCommand}" Modifiers="Control+Shift" />
     </Window.InputBindings>
 
     <Grid Margin="16">
@@ -151,7 +151,7 @@
             FontFamily="Segoe Fluent Icons"
             FontSize="14"
             IsChecked="{Binding IsPinned.Value}"
-            ToolTip="表示したままにする (Ctrl+P)"
+            ToolTip="表示したままにする (Ctrl+Shift+P)"
             Visibility="{Binding AutoHide.Value, Converter={StaticResource BoolToVisibility}}" />
 
         <!--  設定の窓を開く歯車。検索欄の右端に重ねる。  -->
