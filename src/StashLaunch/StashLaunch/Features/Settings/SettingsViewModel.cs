@@ -73,6 +73,11 @@ public sealed class SettingsViewModel : IDisposable
     private int _handledVersion;
 
     /// <summary>
+    /// 最後に保存を試みたホットキー。前のキーへ戻した知らせが、それより後に入れたキーのものでないかを確かめるのに使う。
+    /// </summary>
+    private string _handledText = string.Empty;
+
+    /// <summary>
     /// 前のキーへ戻したことを入力欄に出している途中かどうか。この間に書き換えた入力欄は、利用者の入力として扱わず、保存しない。
     /// </summary>
     private bool _showingFallback;
@@ -80,10 +85,14 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>
     /// 入れたホットキーを登録できず、前のキーへ戻したことを知らせ、入力欄を登録しているキーに戻す。
     /// 戻した後に利用者が打ち直していれば、その入力を消さないよう、入力欄はそのままにする。
+    /// 知らせが届く前に、ほかのキーの保存を試みていたら、そのキーを上書きしないよう、何もしない。
     /// </summary>
     /// <param name="fallback">登録できなかったキーと、登録し直した前のキー。</param>
     private void ShowFallback(HotkeyFallback fallback)
     {
+        if (fallback.Failed != _handledText)
+            return;
+
         HotkeyError.Value = $"{fallback.Failed} はほかのアプリが使っているようです。{fallback.Restored} のままにしました。";
         if (_handledVersion != _inputVersion)
             return;
@@ -122,6 +131,7 @@ public sealed class SettingsViewModel : IDisposable
     {
         var hotkey = text.Trim();
         _handledVersion = version;
+        _handledText = hotkey;
         if (!HotkeyGesture.TryParse(text, out _))
         {
             HotkeyError.Value = "「Ctrl+Alt+S」のように、修飾キーとキーを + でつないで書いてください。";
