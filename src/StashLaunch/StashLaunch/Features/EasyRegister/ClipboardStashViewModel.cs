@@ -88,15 +88,19 @@ public sealed class ClipboardStashViewModel : IDisposable
         }
     }
 
-    /// <summary>クリップボードを調べるかどうか。設定で変わる。止めたら、出しているボタンも消し、調べている途中の結果も使わない。</summary>
+    /// <summary>
+    /// クリップボードを調べるかどうか。設定で変わる。UI スレッドで変える。
+    /// 窓を出している間に変わったら、すぐに合わせる。止めたら、出しているボタンも消し、調べている途中の結果も使わない。
+    /// </summary>
     public bool IsEnabled
     {
         get => _isEnabled;
         set
         {
+            if (_isEnabled == value)
+                return;
             _isEnabled = value;
-            if (!value)
-                _requests.OnNext(false);
+            Refresh();
         }
     }
 
@@ -119,7 +123,7 @@ public sealed class ClipboardStashViewModel : IDisposable
     }
 
     /// <summary>
-    /// グリッドの項目が変わったときに、登録済みになったものを除くため、調べ直す。窓を隠しているときは調べない。UI スレッドで呼ぶ。
+    /// グリッドの項目や設定が変わったときに、調べ直す。窓を隠しているときは調べない。UI スレッドで呼ぶ。
     /// </summary>
     public void Refresh()
     {

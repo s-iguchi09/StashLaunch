@@ -6,23 +6,24 @@ namespace StashLaunch.Tests.Features.EasyRegister;
 /// 形式はあるのに中身を取れない <see cref="IDataObject"/>。ほかのアプリがクリップボードを開いているときの代わり。
 /// </summary>
 /// <param name="format">あることにする形式。</param>
-public sealed class BusyDataObject(string format) : IDataObject
+/// <param name="converted">自動変換を許したときに返す中身。</param>
+public sealed class BusyDataObject(string format, object? converted = null) : IDataObject
 {
-    /// <summary>中身は取れない。</summary>
-    /// <param name="format">形式。</param>
-    /// <returns>常に <see langword="null"/>。</returns>
-    public object? GetData(string format) => null;
+    /// <summary>自動変換した中身を返す。</summary>
+    /// <param name="value">形式。</param>
+    /// <returns>決めた形式なら、自動変換した中身。</returns>
+    public object? GetData(string value) => GetData(value, autoConvert: true);
 
     /// <summary>中身は取れない。</summary>
     /// <param name="format">形式。</param>
     /// <returns>常に <see langword="null"/>。</returns>
     public object? GetData(Type format) => null;
 
-    /// <summary>中身は取れない。</summary>
-    /// <param name="format">形式。</param>
+    /// <summary>自動変換を許したときだけ、中身を返す。</summary>
+    /// <param name="value">形式。</param>
     /// <param name="autoConvert">変換するかどうか。</param>
-    /// <returns>常に <see langword="null"/>。</returns>
-    public object? GetData(string format, bool autoConvert) => null;
+    /// <returns>決めた形式で、変換を許すなら、自動変換した中身。</returns>
+    public object? GetData(string value, bool autoConvert) => autoConvert && value == format ? converted : null;
 
     /// <summary>形式があるかを返す。</summary>
     /// <param name="value">形式。</param>

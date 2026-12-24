@@ -162,9 +162,9 @@ public class ClipboardStashTests
         context.Clipboard.ReadCount.Should().Be(reads);
     }
 
-    /// <summary>ボタンを出している間に設定で止めたら、すぐに消す。</summary>
+    /// <summary>窓を出している間に設定を変えたら、すぐにボタンを消すか、調べて出す。同じ値なら調べ直さず、窓を隠している間も調べない。</summary>
     [Fact]
-    public async Task IsEnabled_止めたらボタンを消す()
+    public async Task IsEnabled_変えたらすぐに合わせる()
     {
         SynchronizationContext.SetSynchronizationContext(new SerialSynchronizationContext());
         using var context = new StashTestContext();
@@ -177,6 +177,17 @@ public class ClipboardStashTests
         viewModel.Clipboard.IsEnabled = false;
 
         viewModel.Clipboard.IsVisible.Value.Should().BeFalse();
+
+        viewModel.Clipboard.IsEnabled = true;
+        await WaitUntilAsync(() => viewModel.Clipboard.IsVisible.Value);
+
+        var reads = context.Clipboard.ReadCount;
+        viewModel.Clipboard.IsEnabled = true;
+        viewModel.Reset();
+        viewModel.Clipboard.IsEnabled = false;
+        viewModel.Clipboard.IsEnabled = true;
+        await WaitUntilAsync(() => viewModel.Board.IsIdle);
+        context.Clipboard.ReadCount.Should().Be(reads);
     }
 
     /// <summary>順番を待つ間に中断されたら、クリップボードを読まずに終わる。</summary>

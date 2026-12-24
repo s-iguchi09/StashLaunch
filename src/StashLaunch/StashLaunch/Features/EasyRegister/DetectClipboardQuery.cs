@@ -29,7 +29,17 @@ public sealed class DetectClipboardQueryHandler(IClipboardReader clipboard, Stas
     public async ValueTask<IReadOnlyList<string>> HandleAsync(DetectClipboardQuery query, CancellationToken cancellationToken)
     {
         var targets = await clipboard.ReadTargetsAsync(cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);
-        return targets.Count == 0 ? targets : await Task.Run(() => ExcludeStashed(query.ForStash ? targets.Where(Exists).ToList() : targets), cancellationToken).ConfigureAwait(false);
+        if (targets.Count == 0)
+            return targets;
+
+        // 登録済みの、応答の遅い場所のものを待たないよう、除いてからあるかを調べる
+        return await Task.Run(
+            () =>
+            {
+                var remaining = ExcludeStashed(targets);
+                return query.ForStash ? remaining.Where(Exists).ToList() : remaining;
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

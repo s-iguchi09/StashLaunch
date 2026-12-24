@@ -1,4 +1,5 @@
 using System.IO;
+using StashLaunch.Shared.Interop;
 
 namespace StashLaunch.Features.StashBoard;
 
@@ -6,7 +7,7 @@ namespace StashLaunch.Features.StashBoard;
 /// ネットワークへ接続せずに、パスの行き先を見分け、書き方をそろえる。
 /// 同じフォルダを何度も調べないよう、読んだリンクを覚えておくので、1 回の処理の間だけ使う。
 /// </summary>
-/// <param name="readLink">リンクの先を、たどらずに読む処理。リンクでなければ <see langword="null"/> を返す。省くと Windows から読む。</param>
+/// <param name="readLink">リンクの先を、たどらずに読む処理。ドライブの根元(<c>C:\</c> の形)を渡したら、<c>subst</c> の割り当て先を返す。どちらでもなければ <see langword="null"/> を返す。省くと Windows から読む。</param>
 public sealed class PathInspector(Func<string, string?>? readLink = null)
 {
     /// <summary>リンクからリンクへたどる数の上限。輪になっていても終わるようにするため。</summary>
@@ -16,7 +17,7 @@ public sealed class PathInspector(Func<string, string?>? readLink = null)
     private const char TildeStandIn = '|';
 
     /// <summary>リンクの先を読む処理。読む権限が無いときも、リンクではないとみなす。</summary>
-    private readonly Func<string, string?> _readLink = readLink ?? (path => new FileInfo(path).LinkTarget);
+    private readonly Func<string, string?> _readLink = readLink ?? (path => IsDriveRoot(path) ? Kernel32.GetSubstTarget(path[..2]) : new FileInfo(path).LinkTarget);
 
     /// <summary>調べたフォルダと、リンクをたどった実際の場所。ネットワークに着くものは <see langword="null"/>。</summary>
     private readonly Dictionary<string, string?> _resolved = new(StringComparer.OrdinalIgnoreCase);
@@ -30,7 +31,7 @@ public sealed class PathInspector(Func<string, string?>? readLink = null)
     {
         // 最後の名前がリンクでも、あるかを調べるだけなら先へは行かないので、親のフォルダまでを見る
         var full = Tidy(path);
-        return StashTarget.IsRemotePath(full) || (Path.GetDirectoryName(full) is { } parent && Resolve(parent, 0) is null);
+        return Resolve(Path.GetDirectoryName(full) ?? full, 0) is null;
     }
 
     /// <summary>
@@ -69,22 +70,46 @@ public sealed class PathInspector(Func<string, string?>? readLink = null)
     /// <returns>実際の場所。ネットワークに着くときと、リンクが多すぎるときは <see langword="null"/>。</returns>
     private string? Resolve(string folder, int links)
     {
-        if (links > MaxLinks || StashTarget.IsRemotePath(folder))
+        if (links > MaxLinks)
             return null;
 
-        var real = Path.GetPathRoot(folder)!;
-        foreach (var name in folder[real.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries))
+        var root = Path.GetPathRoot(folder)!;
+        if (!_resolved.TryGetValue(root, out var real))
+            _resolved[root] = real = ResolveRoot(root, links);
+        foreach (var name in folder[root.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries))
         {
+            if (real is null)
+                return null;
             var next = Path.Join(real, name);
             if (!_resolved.TryGetValue(next, out var resolved))
                 _resolved[next] = resolved = Follow(next, real, links);
-            if (resolved is null)
-                return null;
             real = resolved;
         }
 
         return real;
     }
+
+    /// <summary>
+    /// パスの根元の、実際の場所を調べる。サーバーの根元は、読みに行くと接続するので、文字だけで見分ける。
+    /// </summary>
+    /// <param name="root">根元。</param>
+    /// <param name="links">ここまでにたどったリンクの数。</param>
+    /// <returns>実際の場所。ネットワークに着くときは <see langword="null"/>。</returns>
+    private string? ResolveRoot(string root, int links)
+    {
+        // ドライブの種類を調べるだけでも、割り当て先へ接続することがあるので、割り当てが無いとわかってから調べる。
+        // 「\\?\C:\」の形でも、同じドライブの割り当てが効く
+        if (root.EndsWith(@":\", StringComparison.Ordinal) && _readLink(root[^3..]) is { } target)
+            return FollowTarget(target, root, root, links);
+        return StashTarget.IsRemotePath(root) ? null : root;
+    }
+
+    /// <summary>
+    /// ドライブの根元(<c>C:\</c> の形)かを調べる。
+    /// </summary>
+    /// <param name="path">パス。</param>
+    /// <returns>根元なら <see langword="true"/>。</returns>
+    private static bool IsDriveRoot(string path) => path.Length == 3 && path[1] == ':';
 
     /// <summary>
     /// フォルダがリンクなら、先の実際の場所を調べる。
@@ -93,13 +118,19 @@ public sealed class PathInspector(Func<string, string?>? readLink = null)
     /// <param name="parent">親のフォルダの、実際の場所。</param>
     /// <param name="links">ここまでにたどったリンクの数。</param>
     /// <returns>実際の場所。ネットワークに着くときは <see langword="null"/>。</returns>
-    private string? Follow(string path, string parent, int links)
+    private string? Follow(string path, string parent, int links) =>
+        _readLink(path) is { } target ? FollowTarget(target, path, parent, links) : path;
+
+    /// <summary>
+    /// リンクか割り当ての先の、実際の場所を調べる。
+    /// </summary>
+    /// <param name="target">先。</param>
+    /// <param name="path">リンクのあるフォルダか、割り当てたドライブ。</param>
+    /// <param name="parent">親のフォルダの、実際の場所。</param>
+    /// <param name="links">ここまでにたどったリンクの数。</param>
+    /// <returns>実際の場所。ネットワークに着くときは <see langword="null"/>。</returns>
+    private string? FollowTarget(string target, string path, string parent, int links)
     {
-        var target = _readLink(path);
-
-        if (target is null)
-            return path;
-
         // フォルダに割り当てたディスクは、この PC の中なので、そのままのパスで続ける。
         // 同じ名前で始まる相対のリンクと見分けられないので、相対のリンクだとしてもネットワークに着かないことを確かめる
         if (target.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase))

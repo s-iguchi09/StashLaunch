@@ -91,7 +91,7 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     }
 
     /// <summary>
-    /// 登録に使う形式の中身を写し取る。同じ形式を 2 回読むと、取れたり取れなかったりするので、1 回だけ読む。
+    /// 登録に使う形式の中身を写し取る。同じ形式を 2 回読むと、取れたり取れなかったりするので、1 回だけ読む。長すぎる文字列は写さない。
     /// </summary>
     /// <param name="data">クリップボードのデータ。</param>
     /// <param name="copy">写し。取れなかった形式は入らない。</param>
@@ -104,10 +104,18 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
         {
             if (!data.GetDataPresent(format))
                 continue;
-            if (data.GetData(format) is { } value)
-                copy.SetData(format, value);
+
+            // 自動変換を許すと、ファイルの一覧を取れなかったときに、先頭の 1 つだけの形式から作った一覧が返る。
+            // 残りが抜けたことに気づけないので、元の形式があるときは変換しない
+            if (data.GetData(format, autoConvert: !data.GetDataPresent(format, autoConvert: false)) is { } value)
+            {
+                if (format != DataFormats.UnicodeText || value is not string { Length: > MaxTextLength })
+                    copy.SetData(format, value);
+            }
             else
+            {
                 isComplete = false;
+            }
         }
 
         return isComplete;
@@ -145,7 +153,7 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     /// <returns>パスか URL の一覧。1 行でも違うものがあれば空。</returns>
     private static IReadOnlyList<string> ReadText(string? text, PathInspector paths)
     {
-        if (string.IsNullOrWhiteSpace(text) || text.Length > MaxTextLength)
+        if (string.IsNullOrWhiteSpace(text))
             return [];
 
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

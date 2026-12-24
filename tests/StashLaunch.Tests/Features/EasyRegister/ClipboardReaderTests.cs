@@ -26,10 +26,11 @@ public class ClipboardReaderTests
     [Fact]
     public void ReadTargets_中身を取れなければ読み直す()
     {
-        string[] files = [Environment.SystemDirectory];
+        string[] files = [Environment.SystemDirectory, Environment.GetFolderPath(Environment.SpecialFolder.Windows)];
         var reads = 0;
 
-        ClipboardReader.ReadTargets(() => ++reads < 3 ? new BusyDataObject(DataFormats.FileDrop) : new DataObject(DataFormats.FileDrop, files))
+        // 一覧を取れないときに、自動変換で先頭の 1 つだけが返っても、それで済ませない
+        ClipboardReader.ReadTargets(() => ++reads < 3 ? new BusyDataObject(DataFormats.FileDrop, files[..1]) : new DataObject(DataFormats.FileDrop, files))
             .Should().Equal(files);
         reads.Should().Be(3);
 
@@ -40,6 +41,17 @@ public class ClipboardReaderTests
         reads = 0;
         ClipboardReader.ReadTargets(() => ++reads > 0 ? new DataObject(DataFormats.UnicodeText, "ただの文章") : null).Should().BeEmpty();
         reads.Should().Be(1);
+    }
+
+    /// <summary>長すぎる文字列は、URL の形でも読まない。</summary>
+    [Fact]
+    public void ReadTargets_長すぎる文字列は読まない()
+    {
+        const int maxLength = 32 * 1024;
+        var url = "https://example.com/".PadRight(maxLength, 'a');
+
+        ClipboardReader.ReadTargets(() => new DataObject(DataFormats.UnicodeText, url)).Should().Equal(url);
+        ClipboardReader.ReadTargets(() => new DataObject(DataFormats.UnicodeText, url + "a")).Should().BeEmpty();
     }
 
     /// <summary>文字列は、すべての行が、あるパスか URL のときだけ読む。引用符は外す。</summary>

@@ -18,6 +18,9 @@ public class PathInspectorTests
         [@"C:\disk"] = @"Volume{01234567-89ab-cdef-0123-456789abcdef}\",
         [@"C:\disk\far"] = @"\\server\share",
         [@"C:\unc"] = @"unc\server\share",
+        [@"V:\"] = @"C:\far",
+        [@"W:\"] = @"UNC\server\share",
+        [@"X:\"] = @"C:\work",
         [@"C:\alias"] = @"Volume{local}\remote",
         [@"C:\Volume{local}\remote"] = @"\\server\share",
     };
@@ -43,6 +46,14 @@ public class PathInspectorTests
     [InlineData(@"C:\disk\far\a.txt", true)]
     [InlineData(@"C:\unc\a.txt", true)]
     [InlineData(@"C:\alias\a.txt", true)]
+    [InlineData(@"V:\", true)]
+    [InlineData(@"V:\a.txt", true)]
+    [InlineData(@"W:\a.txt", true)]
+    [InlineData(@"X:\a.txt", false)]
+    [InlineData(@"X:\deep\up\a.txt", true)]
+    [InlineData(@"\\?\V:\a.txt", true)]
+    [InlineData(@"\\?\X:\a.txt", false)]
+    [InlineData(@"\\server\share", true)]
     public void ReachesNetwork_リンクの先を見分ける(string path, bool expected) =>
         new PathInspector(Links.GetValueOrDefault).ReachesNetwork(path).Should().Be(expected);
 
@@ -60,7 +71,11 @@ public class PathInspectorTests
         paths.ReachesNetwork(@"C:\work\deep\a.txt");
         paths.ReachesNetwork(@"C:\work\deep\b.txt");
 
-        reads.Should().Equal(@"C:\work", @"C:\work\deep");
+        // サーバーの場所は、読みに行くだけで接続するので、リンクかどうかも調べない
+        paths.ReachesNetwork(@"\\server\share\deep\a.txt");
+        paths.ReachesNetwork(@"\\?\UNC\server\share\a.txt");
+
+        reads.Should().Equal(@"C:\", @"C:\work", @"C:\work\deep");
     }
 
     /// <summary>パスの書き方をそろえる。URL はそのまま返し、ネットワークの場所の短い名前は直さない。</summary>
