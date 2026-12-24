@@ -18,6 +18,7 @@ namespace StashLaunch.Shell;
 /// <param name="window">ランチャーの窓。</param>
 /// <param name="messageWindow">通知を受け取る窓。</param>
 /// <param name="hotkey">ホットキー。</param>
+/// <param name="mouseSummon">画面の隅と端での呼び出し。</param>
 /// <param name="tray">トレイのアイコン。</param>
 /// <param name="singleInstance">多重起動の防止。</param>
 /// <param name="settings">設定。</param>
@@ -33,6 +34,7 @@ public sealed class ShellController(
     LauncherWindowService window,
     ShellMessageWindow messageWindow,
     GlobalHotkeyService hotkey,
+    MouseSummonService mouseSummon,
     TrayIconService tray,
     SingleInstanceGuard singleInstance,
     SettingsStore settings,
@@ -88,6 +90,10 @@ public sealed class ShellController(
         hotkey.Pressed
             .Where(action => action == HotkeyAction.StashSelection)
             .Subscribe(action => _ = StashExplorerSelectionAsync(User32.GetForegroundWindow()))
+            .AddTo(ref _disposables);
+        mouseSummon.Summoned
+            .ObserveOn(SynchronizationContext.Current!)
+            .Subscribe(_ => Send(new ShowLauncherCommand(ByMouse: true)))
             .AddTo(ref _disposables);
         tray.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _disposables);
         tray.ExitRequested.Subscribe(_ => Send(new ExitApplicationCommand())).AddTo(ref _disposables);
@@ -152,12 +158,13 @@ public sealed class ShellController(
     }
 
     /// <summary>
-    /// 表示の設定(窓の大きさと位置、自動で隠すか、初期のタブ、自動のタブ)を、窓とグリッドに渡す。
+    /// 表示の設定(窓の大きさと位置、画面の隅と端での呼び出し、自動で隠すか、初期のタブ、自動のタブ)を、窓とグリッドに渡す。
     /// </summary>
     /// <param name="current">設定。</param>
     private void ApplyDisplaySettings(AppSettings current)
     {
         window.ApplySettings(current);
+        mouseSummon.Apply(current);
         viewModel.Board.InitialTab = current.InitialTab;
         viewModel.Board.ApplyAutoTabs(current.ShowFrequentTab, current.ShowRecentTab, current.ShowCategoryTab);
 

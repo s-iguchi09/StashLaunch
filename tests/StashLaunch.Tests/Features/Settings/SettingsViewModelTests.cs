@@ -130,6 +130,24 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.StashHotkey.Should().Be("shift+alt+space");
     }
 
+    /// <summary>画面の隅と端を選ぶか外すと、ほかの場所を残して保存する。</summary>
+    [Fact]
+    public async Task SummonPlaces_選んだ場所を足し外した場所を除いて保存する()
+    {
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+        viewModel.SummonPlaces.Where(choice => choice.IsSelected.Value).Select(choice => choice.Label).Should().Equal("左上の隅");
+
+        viewModel.SummonByMouse.Value = true;
+        viewModel.SummonPlaces.Single(choice => choice.Label == "右の端").IsSelected.Value = true;
+        await viewModel.FlushAsync();
+        _store.Current.SummonByMouse.Should().BeTrue();
+        _store.Current.SummonPlaces.Should().Equal(ScreenPlace.TopLeft, ScreenPlace.Right);
+
+        viewModel.SummonPlaces.Single(choice => choice.Label == "左上の隅").IsSelected.Value = false;
+        await viewModel.FlushAsync();
+        _store.Current.SummonPlaces.Should().Equal(ScreenPlace.Right);
+    }
+
     /// <summary>窓を出すホットキーの設定を読み取れないときは、代わりに使っている既定のキーと同じキーを断る。直して空いたら保存する。</summary>
     [Fact]
     public async Task StashHotkey_窓を出すホットキーを読み取れなければ既定のキーと比べる()
@@ -533,7 +551,8 @@ public sealed class SettingsViewModelTests : IDisposable
         /// <summary>
         /// 出したことにする。
         /// </summary>
-        public void Open() => IsOpen = true;
+        /// <param name="byMouse">マウスで呼び出したかどうか。</param>
+        public void Open(bool byMouse = false) => IsOpen = true;
 
         /// <summary>
         /// 隠した回数を数える。

@@ -85,6 +85,48 @@
                 SelectedValue="{Binding WindowPosition.Value}"
                 Style="{StaticResource ChoiceBox}" />
 
+            <CheckBox
+                Margin="0,16,0,0"
+                AutomationProperties.AutomationId="SummonByMouse"
+                Content="カーソルを画面の隅や端で止めたら窓を出す"
+                IsChecked="{Binding SummonByMouse.Value}" />
+            <ItemsControl
+                Margin="28,4,0,0"
+                AutomationProperties.AutomationId="SummonPlaces"
+                AutomationProperties.Name="窓を出す隅と端"
+                Focusable="False"
+                IsEnabled="{Binding SummonByMouse.Value}"
+                ItemsSource="{Binding SummonPlaces}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <Grid HorizontalAlignment="Left">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="128" />
+                                <ColumnDefinition Width="128" />
+                                <ColumnDefinition Width="128" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                        </Grid>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemContainerStyle>
+                    <Style TargetType="ContentPresenter">
+                        <Setter Property="Grid.Row" Value="{Binding Row}" />
+                        <Setter Property="Grid.Column" Value="{Binding Column}" />
+                    </Style>
+                </ItemsControl.ItemContainerStyle>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected.Value}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Style="{StaticResource Note}" Text="窓はカーソルの近くに出します。全画面のアプリを使っている間と、マウスのボタンを押している間は出しません。隣の画面へ続く端では出しません。" />
+
             <TextBlock Style="{StaticResource ItemLabel}" Text="窓を出したときに開くタブ" />
             <ComboBox
                 AutomationProperties.AutomationId="InitialTab"

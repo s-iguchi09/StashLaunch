@@ -49,6 +49,21 @@ internal static class User32
     /// <summary>MonitorFromPoint: 該当する画面が無ければプライマリ画面を返す。</summary>
     public const uint MONITOR_DEFAULTTOPRIMARY = 1;
 
+    /// <summary>MonitorFromPoint: 該当する画面が無ければ 0 を返す。</summary>
+    public const uint MONITOR_DEFAULTTONULL = 0;
+
+    /// <summary>マウスの左ボタン。</summary>
+    public const int VK_LBUTTON = 0x01;
+
+    /// <summary>マウスの右ボタン。</summary>
+    public const int VK_RBUTTON = 0x02;
+
+    /// <summary>マウスの中ボタン。</summary>
+    public const int VK_MBUTTON = 0x04;
+
+    /// <summary>GetAncestor: 親をたどった、いちばん外の窓。</summary>
+    public const uint GA_ROOT = 2;
+
     /// <summary>TrackPopupMenuEx: 選ばれた項目の番号を戻り値で返す。</summary>
     public const uint TPM_RETURNCMD = 0x0100;
 
@@ -63,6 +78,15 @@ internal static class User32
 
     /// <summary>AppendMenuW: 区切りの線。</summary>
     public const uint MF_SEPARATOR = 0x0800;
+
+    /// <summary>GetWindowLongPtr: スタイル。</summary>
+    public const int GWL_STYLE = -16;
+
+    /// <summary>スタイル: 最大化している窓。</summary>
+    public const long WS_MAXIMIZE = 0x01000000;
+
+    /// <summary>スタイル: タイトルバーのある窓。</summary>
+    public const long WS_CAPTION = 0x00C00000;
 
     /// <summary>GetWindowLongPtr: 拡張スタイル。</summary>
     public const int GWL_EXSTYLE = -20;
@@ -140,6 +164,22 @@ internal static class User32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetCursorPos(out NativePoint point);
 
+    /// <summary>キーやマウスのボタンが押されているかと、前に調べてから押されたかを返す。</summary>
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int virtualKey);
+
+    /// <summary>座標にある窓を返す。</summary>
+    [DllImport("user32.dll")]
+    public static extern nint WindowFromPoint(NativePoint point);
+
+    /// <summary>窓の親をたどる。</summary>
+    [DllImport("user32.dll")]
+    public static extern nint GetAncestor(nint window, uint flags);
+
+    /// <summary>入力を送る。送れた数を返す。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern uint SendInput(uint count, [In] MouseInput[] inputs, int size);
+
     /// <summary>窓の範囲を画面の座標で読む。</summary>
     [DllImport("user32.dll")]
     public static extern bool GetWindowRect(nint window, out NativeRect rect);
@@ -204,6 +244,37 @@ internal struct NativePoint
 
     /// <summary>縦の位置。</summary>
     public int Y;
+}
+
+/// <summary>
+/// SendInput に渡すマウスの入力(INPUT 構造体のうち、マウスのもの)。
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct MouseInput
+{
+    /// <summary>入力の種類。マウスは 0。</summary>
+    public uint Type;
+
+    /// <summary>64 ビットの INPUT で、種類の後ろに入る空き。</summary>
+    public uint Padding;
+
+    /// <summary>横の動き。</summary>
+    public int X;
+
+    /// <summary>縦の動き。</summary>
+    public int Y;
+
+    /// <summary>ホイールの回転など。</summary>
+    public uint Data;
+
+    /// <summary>動きやボタンの種類。</summary>
+    public uint Flags;
+
+    /// <summary>時刻。0 なら Windows が決める。</summary>
+    public uint Time;
+
+    /// <summary>追加の情報。</summary>
+    public nint ExtraInfo;
 }
 
 /// <summary>

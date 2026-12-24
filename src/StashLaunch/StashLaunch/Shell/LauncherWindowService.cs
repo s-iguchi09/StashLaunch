@@ -98,11 +98,14 @@ public sealed class LauncherWindowService(
     }
 
     /// <summary>
-    /// 窓をカーソルのある画面の中央に表示し、検索欄にフォーカスを移す。
+    /// 窓を設定した位置に表示し、検索欄にフォーカスを移す。
     /// </summary>
-    public void Open()
+    /// <param name="byMouse">マウスで呼び出したかどうか。マウスのときは、カーソルの近くに出す。前面に出せないときは出さない。</param>
+    public void Open(bool byMouse = false)
     {
         var started = Stopwatch.GetTimestamp();
+        if (byMouse)
+            AcquireForegroundRight();
         if (IsOpen)
         {
             // 前の呼び出しで cloak を外せなかったときのため、見せる処理もやり直す
@@ -127,13 +130,20 @@ public sealed class LauncherWindowService(
         }
 
         var desktopChecked = Stopwatch.GetTimestamp();
-        var isDpiChanged = MoveToMonitor();
+        var isDpiChanged = MoveToMonitor(byMouse ? WindowPosition.NearCursor : _settings.WindowPosition);
         var moved = Stopwatch.GetTimestamp();
 
         // 呼び出し直後の入力を受け取れるよう、見せるより先にフォーカスを移す。
         // 見せるのを先にしても速くならず、計測では入力の取りこぼしが増えた
         Activate();
         var activated = Stopwatch.GetTimestamp();
+
+        // 前面に出せないまま見せると、ほかの窓をクリックしても隠れず、邪魔になる。キーと違い、出すつもりが無かったこともある
+        if (byMouse && User32.GetForegroundWindow() != _handle)
+        {
+            Close();
+            return;
+        }
 
         // DPI の違う画面へ移したときは、新しい DPI で描き直してから見せる
         if (isDpiChanged)
@@ -203,6 +213,13 @@ public sealed class LauncherWindowService(
     }
 
     /// <summary>
+    /// 窓を前面に出す権利を得る。Windows は、最後に入力を受け取ったアプリなどにしか、窓を前面に出させない。
+    /// ホットキーでは権利が付いてくるが、カーソルの位置を読むだけでは付かないので、動きの無いマウスの入力を自分で送る。
+    /// </summary>
+    private static void AcquireForegroundRight() =>
+        User32.SendInput(1, [default], Marshal.SizeOf<MouseInput>());
+
+    /// <summary>
     /// 窓を前面に出し、検索欄へフォーカスを移す。
     /// </summary>
     private void Activate()
@@ -214,13 +231,14 @@ public sealed class LauncherWindowService(
     }
 
     /// <summary>
-    /// 設定の位置(カーソルのある画面の中央、プライマリ画面の中央、カーソルの近く)へ移し、設定と画面の大きさに合わせて窓の大きさを決める。
+    /// 指定した位置(カーソルのある画面の中央、プライマリ画面の中央、カーソルの近く)へ移し、設定と画面の大きさに合わせて窓の大きさを決める。
     /// </summary>
+    /// <param name="position">窓を出す位置。</param>
     /// <returns>移したことで窓の DPI が変わったら <see langword="true"/>。</returns>
-    private bool MoveToMonitor()
+    private bool MoveToMonitor(WindowPosition position)
     {
         User32.GetCursorPos(out var cursor);
-        var monitor = _settings.WindowPosition == WindowPosition.PrimaryMonitorCenter
+        var monitor = position == WindowPosition.PrimaryMonitorCenter
             ? User32.MonitorFromPoint(default, User32.MONITOR_DEFAULTTOPRIMARY)
             : User32.MonitorFromPoint(cursor, User32.MONITOR_DEFAULTTONEAREST);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
@@ -240,7 +258,7 @@ public sealed class LauncherWindowService(
         viewModel.Board.ApplyLayout(metrics, _settings.ShowLabels);
         _size = new(metrics.WindowWidth, metrics.WindowHeight);
 
-        var bounds = _settings.WindowPosition == WindowPosition.NearCursor
+        var bounds = position == WindowPosition.NearCursor
             ? WindowPlacement.NearCursor(workArea, cursor.X, cursor.Y, _size, dpi)
             : WindowPlacement.CenterIn(workArea, _size, dpi);
 

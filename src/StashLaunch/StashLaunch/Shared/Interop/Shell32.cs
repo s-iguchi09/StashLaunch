@@ -7,6 +7,22 @@ namespace StashLaunch.Shared.Interop;
 /// </summary>
 internal static class Shell32
 {
+    /// <summary>SHQueryUserNotificationState: 画面のロックやスクリーンセーバーなどで、利用者が操作していない。</summary>
+    public const int QUNS_NOT_PRESENT = 1;
+
+    /// <summary>SHQueryUserNotificationState: 全画面のアプリを使っている。</summary>
+    public const int QUNS_BUSY = 2;
+
+    /// <summary>SHQueryUserNotificationState: 全画面の Direct3D のアプリを使っている。</summary>
+    public const int QUNS_RUNNING_D3D_FULL_SCREEN = 3;
+
+    /// <summary>SHQueryUserNotificationState: 発表の設定にしている。</summary>
+    public const int QUNS_PRESENTATION_MODE = 4;
+
+    /// <summary>お知らせを出してよい状態かを調べる。全画面のアプリを使っているかが分かる。</summary>
+    [DllImport("shell32.dll")]
+    public static extern int SHQueryUserNotificationState(out int state);
+
     /// <summary>アイコンを足す。</summary>
     public const uint NIM_ADD = 0;
 
