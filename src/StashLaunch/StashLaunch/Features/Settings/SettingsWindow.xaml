@@ -144,7 +144,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Style="{StaticResource Note}" Text="マウスで出すときは、カーソルの近くに出します。どの方法でも、全画面のアプリを使っている間は出しません。隅や端では、マウスのボタンを押している間と、隣の画面へ続く端でも出しません。" />
+            <TextBlock Style="{StaticResource Note}" Text="マウスで出すときは、カーソルの近くに出します。Ctrl の 2 回押しとマウスでは、全画面のアプリを使っている間は出しません。隅や端では、マウスのボタンを押している間と、隣の画面へ続く端でも出しません。" />
 
             <TextBlock Style="{StaticResource ItemLabel}" Text="窓を出したときに開くタブ" />
             <ComboBox

@@ -8,10 +8,39 @@ namespace StashLaunch.Tests.Shell;
 public class ClickDetectorTests
 {
     /// <summary>1 回のクリックで知らせるもの。</summary>
-    private readonly ClickDetector _single = new(count: 1, maxGap: 0, gapTolerance: 0, dragTolerance: 8);
+    private readonly ClickDetector _single = new(count: 1, () => new ClickLimits(0, (0, 0), (8, 8)));
 
     /// <summary>ダブルクリックで知らせるもの。</summary>
-    private readonly ClickDetector _double = new(count: 2, maxGap: 500, gapTolerance: 2, dragTolerance: 4);
+    private readonly ClickDetector _double;
+
+    /// <summary>ダブルクリックとみなす範囲。</summary>
+    private ClickLimits _limits = new(500, (2, 10), (4, 4));
+
+    /// <summary>
+    /// 試すものを作る。
+    /// </summary>
+    public ClickDetectorTests() => _double = new ClickDetector(count: 2, () => _limits);
+
+    /// <summary>押した位置のずれは、横と縦を別々に見る。</summary>
+    [Theory]
+    [InlineData(100, 108, true)]
+    [InlineData(108, 100, false)]
+    public void Release_横と縦のずれを別々に見る(int x, int y, bool expected)
+    {
+        Click(_double, 1000);
+        _double.Press(1200, x, y);
+        _double.Release(1250, x, y).Should().Be(expected);
+    }
+
+    /// <summary>範囲の設定が変わったら、次の 1 回目から使う。</summary>
+    [Fact]
+    public void Press_範囲の設定を1回目を押すたびに読む()
+    {
+        Click(_double, 1000);
+        _limits = _limits with { MaxGap = 900 };
+        Click(_double, 1700).Should().BeFalse();
+        Click(_double, 2400).Should().BeTrue();
+    }
 
     /// <summary>クリックするたびに知らせる。</summary>
     [Fact]

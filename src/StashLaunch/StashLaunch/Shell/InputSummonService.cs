@@ -34,7 +34,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
         [User32.VK_LBUTTON, User32.VK_RBUTTON, User32.VK_MBUTTON, User32.VK_XBUTTON1, User32.VK_XBUTTON2];
 
     /// <summary>呼び出しの操作をしたことの通知元。</summary>
-    private readonly Subject<SummonMethod> _summoned = new();
+    private readonly Subject<InputSummon> _summoned = new();
 
     /// <summary>Ctrl の 2 回押しの判断。</summary>
     private readonly DoubleTapDetector _doubleTap = new();
@@ -43,14 +43,12 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     private readonly HeldKeys _heldKeys = new(IsPressed);
 
     /// <summary>ホイールクリックの判断。</summary>
-    private readonly ClickDetector _wheelClick = new(count: 1, maxGap: 0, gapTolerance: 0, WheelClickTolerance);
+    private readonly ClickDetector _wheelClick = new(
+        count: 1,
+        () => new ClickLimits(MaxGap: 0, Gap: default, Drag: (WheelClickTolerance, WheelClickTolerance)));
 
-    /// <summary>デスクトップのダブルクリックの判断。速さと位置のずれは、Windows の設定に合わせる。設定は範囲の幅と高さなので、中心からの長さに直す。</summary>
-    private readonly ClickDetector _desktopClick = new(
-        count: 2,
-        (int)User32.GetDoubleClickTime(),
-        Math.Max(User32.GetSystemMetrics(User32.SM_CXDOUBLECLK), User32.GetSystemMetrics(User32.SM_CYDOUBLECLK)) / 2,
-        Math.Max(User32.GetSystemMetrics(User32.SM_CXDRAG), User32.GetSystemMetrics(User32.SM_CYDRAG)));
+    /// <summary>デスクトップのダブルクリックの判断。</summary>
+    private readonly ClickDetector _desktopClick = new(count: 2, ReadDoubleClickLimits);
 
     /// <summary>入力を受け取るスレッド。使う設定に初めてなったときに作る。</summary>
     private Dispatcher? _dispatcher;
@@ -65,7 +63,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     private Gestures _applied;
 
     /// <summary>呼び出しの操作をした。受け取るスレッドで流れる。</summary>
-    public Observable<SummonMethod> Summoned => _summoned;
+    public Observable<InputSummon> Summoned => _summoned;
 
     /// <summary>
     /// 設定に合わせて、受け取る操作を変える。変わらなければ何もしない。UI スレッドで呼ぶ。
@@ -235,7 +233,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
         }
         else if (_doubleTap.Release(time) && !isLate)
         {
-            Summon(SummonMethod.DoubleTap);
+            Summon(SummonMethod.DoubleTap, time);
         }
     }
 
@@ -283,7 +281,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
             else if (flags != User32.RI_MOUSE_MIDDLE_BUTTON_UP)
                 _wheelClick.Cancel();
             else if (_wheelClick.Release(time, cursor.X, cursor.Y))
-                Summon(SummonMethod.Mouse);
+                Summon(SummonMethod.Mouse, time);
         }
 
         if (_gestures.DesktopDoubleClick)
@@ -295,7 +293,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
             else if (flags != primaryUp)
                 _desktopClick.Cancel();
             else if (_desktopClick.Release(time, cursor.X, cursor.Y))
-                Summon(SummonMethod.Mouse);
+                Summon(SummonMethod.Mouse, time);
         }
     }
 
@@ -312,11 +310,21 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     /// 呼び出しの操作をしたことを知らせる。
     /// </summary>
     /// <param name="method">呼び出した方法。</param>
-    private void Summon(SummonMethod method)
+    /// <param name="time">操作の時刻(ミリ秒)。</param>
+    private void Summon(SummonMethod method, int time)
     {
         logger.LogDebug("キーかマウスの操作で呼び出します。{Method}", method);
-        _summoned.OnNext(method);
+        _summoned.OnNext(new InputSummon(method, time));
     }
+
+    /// <summary>
+    /// ダブルクリックとみなす範囲を、Windows の設定から読む。設定は範囲の幅と高さなので、中心からの長さに直す。
+    /// </summary>
+    /// <returns>ダブルクリックとみなす範囲。</returns>
+    private static ClickLimits ReadDoubleClickLimits() => new(
+        (int)User32.GetDoubleClickTime(),
+        (User32.GetSystemMetrics(User32.SM_CXDOUBLECLK) / 2, User32.GetSystemMetrics(User32.SM_CYDOUBLECLK) / 2),
+        (User32.GetSystemMetrics(User32.SM_CXDRAG), User32.GetSystemMetrics(User32.SM_CYDRAG)));
 
     /// <summary>
     /// Shift、Alt、Windows キーのどれかを押しているかどうかを返す。
@@ -348,3 +356,10 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     /// <param name="DesktopDoubleClick">デスクトップのダブルクリック。</param>
     private readonly record struct Gestures(bool DoubleTap, bool WheelClick, bool DesktopDoubleClick);
 }
+
+/// <summary>
+/// キーやマウスでの呼び出しの操作。
+/// </summary>
+/// <param name="Method">呼び出した方法。</param>
+/// <param name="Time">操作の時刻(ミリ秒)。<see cref="Environment.TickCount"/> と比べられる。</param>
+public readonly record struct InputSummon(SummonMethod Method, int Time);

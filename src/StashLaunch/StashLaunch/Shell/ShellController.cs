@@ -165,10 +165,19 @@ public sealed class ShellController(
 
     /// <summary>
     /// Ctrl の 2 回押しでは窓を出し入れし、マウスの操作では窓を出す。全画面のアプリを使っている間は出さない。
+    /// UI スレッドが長く塞がっていた間の操作では、後から急に出し入れしないよう、何もしない。
     /// </summary>
-    /// <param name="method">呼び出した方法。</param>
-    private void OnInputSummoned(SummonMethod method)
+    /// <param name="summon">呼び出しの操作。</param>
+    private void OnInputSummoned(InputSummon summon)
     {
+        const int MaxDelay = 1000;
+        var method = summon.Method;
+        if (unchecked(Environment.TickCount - summon.Time) > MaxDelay)
+        {
+            logger.LogDebug("操作してから時間が経っているので、窓を出し入れしませんでした。{Method}", method);
+            return;
+        }
+
         // 隠すのは、全画面のアプリの上でも行う
         var hides = method == SummonMethod.DoubleTap && window.IsOpen;
         if (!hides && FullScreenDetector.IsFullScreenAtCursor())

@@ -4,10 +4,8 @@ namespace StashLaunch.Shell;
 /// 決まった回数のクリックをしたかどうかを判断する。ドラッグや長押しは数えない。
 /// </summary>
 /// <param name="count">知らせるまでのクリックの回数。</param>
-/// <param name="maxGap">続けてクリックしたとみなす、押してから次に押すまでの長さの上限(ミリ秒)。</param>
-/// <param name="gapTolerance">続けてクリックしたとみなす、押した位置どうしのずれの上限(物理ピクセル)。</param>
-/// <param name="dragTolerance">ドラッグとみなさない、押している間の動きの上限(物理ピクセル)。</param>
-internal sealed class ClickDetector(int count, int maxGap, int gapTolerance, int dragTolerance)
+/// <param name="readLimits">クリックとみなす範囲を読む処理。Windows の設定は使っている間に変わるので、1 回目を押すたびに読む。</param>
+internal sealed class ClickDetector(int count, Func<ClickLimits> readLimits)
 {
     /// <summary>1 回のクリックとみなす、押してから放すまでの長さの上限(ミリ秒)。</summary>
     private const int MaxHold = 500;
@@ -17,6 +15,9 @@ internal sealed class ClickDetector(int count, int maxGap, int gapTolerance, int
 
     /// <summary>続けてクリックした回数。押している途中のものも含む。</summary>
     private int _clicks;
+
+    /// <summary>いま数えているクリックに使う範囲。</summary>
+    private ClickLimits _limits;
 
     /// <summary>最後に押した時刻。</summary>
     private int _downAt;
@@ -35,8 +36,11 @@ internal sealed class ClickDetector(int count, int maxGap, int gapTolerance, int
         // 2 台のマウスを使うなどして、放す前にもう一度押したときは、続けてクリックしたとみなさない
         var continues = !IsPressed
             && _clicks > 0
-            && unchecked((uint)(time - _downAt)) <= (uint)maxGap
-            && IsNear(x, y, gapTolerance);
+            && unchecked((uint)(time - _downAt)) <= (uint)_limits.MaxGap
+            && IsNear(x, y, _limits.Gap);
+        if (!continues)
+            _limits = readLimits();
+
         _clicks = continues ? _clicks + 1 : 1;
         _downAt = time;
         _origin = (x, y);
@@ -50,7 +54,7 @@ internal sealed class ClickDetector(int count, int maxGap, int gapTolerance, int
     /// <param name="y">カーソルの位置(縦)。</param>
     public void Move(int x, int y)
     {
-        if (IsPressed && !IsNear(x, y, dragTolerance))
+        if (IsPressed && !IsNear(x, y, _limits.Drag))
             Cancel();
     }
 
@@ -67,7 +71,7 @@ internal sealed class ClickDetector(int count, int maxGap, int gapTolerance, int
         if (_clicks == 0)
             return false;
 
-        if (unchecked((uint)(time - _downAt)) > MaxHold || !IsNear(x, y, dragTolerance))
+        if (unchecked((uint)(time - _downAt)) > MaxHold || !IsNear(x, y, _limits.Drag))
         {
             _clicks = 0;
             return false;
@@ -94,8 +98,16 @@ internal sealed class ClickDetector(int count, int maxGap, int gapTolerance, int
     /// </summary>
     /// <param name="x">カーソルの位置(横)。</param>
     /// <param name="y">カーソルの位置(縦)。</param>
-    /// <param name="tolerance">近いとみなす長さ。</param>
+    /// <param name="tolerance">近いとみなす、横と縦の長さ。</param>
     /// <returns>近ければ <see langword="true"/>。</returns>
-    private bool IsNear(int x, int y, int tolerance) =>
-        Math.Abs(x - _origin.X) <= tolerance && Math.Abs(y - _origin.Y) <= tolerance;
+    private bool IsNear(int x, int y, (int X, int Y) tolerance) =>
+        Math.Abs(x - _origin.X) <= tolerance.X && Math.Abs(y - _origin.Y) <= tolerance.Y;
 }
+
+/// <summary>
+/// クリックとみなす範囲。
+/// </summary>
+/// <param name="MaxGap">続けてクリックしたとみなす、押してから次に押すまでの長さの上限(ミリ秒)。</param>
+/// <param name="Gap">続けてクリックしたとみなす、押した位置どうしの横と縦のずれの上限(物理ピクセル)。</param>
+/// <param name="Drag">ドラッグとみなさない、押している間の横と縦の動きの上限(物理ピクセル)。</param>
+internal readonly record struct ClickLimits(int MaxGap, (int X, int Y) Gap, (int X, int Y) Drag);

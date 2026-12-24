@@ -25,15 +25,16 @@ public class HeldKeysTests
         keys.Any().Should().BeFalse();
     }
 
-    /// <summary>放した通知が届かなくても、今の状態で放されていれば忘れる。</summary>
+    /// <summary>放した通知が届かなくても、今の状態で放されていれば、次からは押しているとみなさない。</summary>
     [Fact]
-    public void Any_放した通知が届かなくても忘れる()
+    public void Any_放した通知が届かなければ次から忘れる()
     {
         var keys = new HeldKeys(_pressed.Contains);
         _pressed.Add('W');
         keys.Press('W');
         _pressed.Remove('W');
 
+        keys.Any().Should().BeTrue();
         keys.Any().Should().BeFalse();
         _pressed.Add('W');
         keys.Any().Should().BeFalse();

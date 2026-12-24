@@ -5,7 +5,7 @@ namespace StashLaunch.Shell;
 /// </summary>
 /// <remarks>
 /// 管理者として動くアプリを使っている間などは、放した通知が届かないことがある。
-/// 押したままだと思い込まないよう、確かめるときに今の状態も読み、放されていたものは忘れる。
+/// 押したままだと思い込み続けないよう、確かめるたびに今の状態も読み、放されていたものは次から忘れる。
 /// </remarks>
 /// <param name="isPressedNow">キーをいま押しているかを読む処理。</param>
 internal sealed class HeldKeys(Func<int, bool> isPressedNow)
@@ -32,12 +32,14 @@ internal sealed class HeldKeys(Func<int, bool> isPressedNow)
 
     /// <summary>
     /// 押しているキーがあるかどうかを返す。
+    /// 放されていても、その通知をまだ受け取っていなければ、今回だけは押しているとみなす。通知の処理が遅れているだけのことがあるため。
     /// </summary>
     /// <returns>あれば <see langword="true"/>。</returns>
     public bool Any()
     {
+        var hasKeys = _keys.Count > 0;
         _keys.RemoveWhere(key => !isPressedNow(key));
-        return _keys.Count > 0;
+        return hasKeys;
     }
 
     /// <summary>
