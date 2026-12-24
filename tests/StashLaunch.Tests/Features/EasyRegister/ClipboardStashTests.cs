@@ -78,6 +78,50 @@ public class ClipboardStashTests
         viewModel.Clipboard.IsVisible.Value.Should().BeFalse();
     }
 
+    /// <summary>登録に時間がかかっている間に別のものをコピーして窓を出し直しても、そのボタンを消さず、続けて登録できる。</summary>
+    [Fact]
+    public async Task StashCommand_前の登録を待つ間にも登録できる()
+    {
+        SynchronizationContext.SetSynchronizationContext(new SerialSynchronizationContext());
+        using var context = new StashTestContext();
+        var (a, b) = (context.CreateFile("a.txt"), context.CreateFile("b.txt"));
+        using var viewModel = new MainWindowViewModel(context.Mediator);
+        var clipboard = viewModel.Clipboard;
+        await Task.Yield();
+        await viewModel.Board.LoadAsync();
+        context.Clipboard.Targets = [a];
+        clipboard.Detect();
+        await WaitUntilAsync(() => clipboard.IsVisible.Value);
+
+        var (first, second) = (new TaskCompletionSource(), new TaskCompletionSource());
+        context.Clipboard.Gate = first.Task;
+        clipboard.StashCommand.Execute(Unit.Default);
+        viewModel.Reset();
+        context.Clipboard.Targets = [b];
+        context.Clipboard.Gate = Task.CompletedTask;
+        clipboard.Detect();
+        await WaitUntilAsync(() => clipboard.IsVisible.Value);
+
+        first.SetResult();
+        await WaitUntilAsync(() => viewModel.Board.Message.Value.Length > 0 && viewModel.Board.IsIdle);
+        clipboard.IsVisible.Value.Should().BeTrue("後からコピーしたものは、まだ登録していないため");
+
+        // 前の登録が終わっていなくても、次の登録を始められる
+        context.Clipboard.Gate = second.Task;
+        clipboard.StashCommand.Execute(Unit.Default);
+        var reads = context.Clipboard.ReadCount;
+        context.Clipboard.Gate = Task.CompletedTask;
+        clipboard.Detect();
+        await WaitUntilAsync(() => clipboard.IsVisible.Value);
+        clipboard.StashCommand.Execute(Unit.Default);
+        await WaitUntilAsync(() => context.Clipboard.ReadCount == reads + 2 && viewModel.Board.IsIdle && !clipboard.IsVisible.Value);
+        second.SetResult();
+        await Task.Delay(50);
+        await WaitUntilAsync(() => viewModel.Board.IsIdle);
+
+        (await context.TargetsAsync()).Should().Equal(a, b);
+    }
+
     /// <summary>順番を待つ間に中断されたら、クリップボードを読まずに終わる。</summary>
     [Fact]
     public async Task ReadTargetsAsync_中断されていれば読まない()

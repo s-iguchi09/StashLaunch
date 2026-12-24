@@ -50,6 +50,8 @@ public sealed class ClipboardStashViewModel : IDisposable
         Description = _targets.Select(Describe).ToReadOnlyBindableReactiveProperty(string.Empty).AddTo(ref _disposables);
 
         StashCommand = IsVisible.AsObservable().ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
+
+        // 応答の遅い場所のものを登録している間に、別のものを登録することがあるので、前の登録の終わりを待たずに始める
         StashCommand.SubscribeAwait(
             async (_, cancellationToken) =>
             {
@@ -57,10 +59,13 @@ public sealed class ClipboardStashViewModel : IDisposable
                 _requests.OnNext(false);
 
                 // 調べた後に別のものをコピーしていることがあるので、読み直して、今コピーされているものを登録する
-                stash(await QueryAsync(new DetectClipboardQuery(ForStash: true), cancellationToken));
-                _requests.OnNext(false);
+                var stashed = await QueryAsync(new DetectClipboardQuery(ForStash: true), cancellationToken);
+                stash(stashed);
+
+                // 読んでいる間に窓を出し直していたら、登録したものだけを除き、後からコピーしたもののボタンは残す
+                _targets.Value = _targets.Value.Except(stashed).ToList();
             },
-            AwaitOperation.Drop).AddTo(ref _disposables);
+            AwaitOperation.Parallel).AddTo(ref _disposables);
 
         // コピーした項目を調べる。失敗したら記録して、空とみなす
         async ValueTask<IReadOnlyList<string>> QueryAsync(DetectClipboardQuery query, CancellationToken cancellationToken)

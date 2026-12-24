@@ -18,14 +18,15 @@ public sealed class FakeClipboard(IReadOnlyList<string> targets) : IClipboardRea
     public int ReadCount { get; private set; }
 
     /// <summary>
-    /// 決めた一覧を返す。
+    /// 呼ばれたときの一覧を返す。
     /// </summary>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>一覧。</returns>
     public async Task<IReadOnlyList<string>> ReadTargetsAsync(CancellationToken cancellationToken)
     {
         ReadCount++;
+        var targets = Targets;
         await Gate;
-        return Targets;
+        return targets;
     }
 }
