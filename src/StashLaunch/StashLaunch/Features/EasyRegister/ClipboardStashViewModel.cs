@@ -5,7 +5,7 @@ using StashLaunch.Shared.Mediator;
 namespace StashLaunch.Features.EasyRegister;
 
 /// <summary>
-/// コピーした項目を Stash するボタンの ViewModel。窓が前面に出たときと登録するときだけクリップボードを調べ、常には見張らない。
+/// コピーした項目を Stash するボタンの ViewModel。窓を出している間に、前面に出たとき、登録するとき、グリッドが変わったときだけクリップボードを調べ、常には見張らない。
 /// </summary>
 public sealed class ClipboardStashViewModel : IDisposable
 {
@@ -14,6 +14,12 @@ public sealed class ClipboardStashViewModel : IDisposable
 
     /// <summary>登録できるもの。無ければ空。</summary>
     private readonly ReactiveProperty<IReadOnlyList<string>> _targets = new([]);
+
+    /// <summary>窓を出しているかどうか。</summary>
+    private bool _isOpen;
+
+    /// <summary>クリップボードを調べるかどうか。</summary>
+    private bool _isEnabled = true;
 
     /// <summary>まとめて破棄するものの一覧。</summary>
     private DisposableBag _disposables;
@@ -82,8 +88,17 @@ public sealed class ClipboardStashViewModel : IDisposable
         }
     }
 
-    /// <summary>クリップボードを調べるかどうか。設定で変わる。</summary>
-    public bool IsEnabled { get; set; } = true;
+    /// <summary>クリップボードを調べるかどうか。設定で変わる。止めたら、出しているボタンも消し、調べている途中の結果も使わない。</summary>
+    public bool IsEnabled
+    {
+        get => _isEnabled;
+        set
+        {
+            _isEnabled = value;
+            if (!value)
+                _requests.OnNext(false);
+        }
+    }
 
     /// <summary>ボタンを出すかどうか。</summary>
     public IReadOnlyBindableReactiveProperty<bool> IsVisible { get; }
@@ -97,12 +112,29 @@ public sealed class ClipboardStashViewModel : IDisposable
     /// <summary>
     /// 窓が前面に出たときに、クリップボードを調べ始める。結果を待たない。UI スレッドで呼ぶ。
     /// </summary>
-    public void Detect() => _requests.OnNext(IsEnabled);
+    public void Detect()
+    {
+        _isOpen = true;
+        _requests.OnNext(IsEnabled);
+    }
+
+    /// <summary>
+    /// グリッドの項目が変わったときに、登録済みになったものを除くため、調べ直す。窓を隠しているときは調べない。UI スレッドで呼ぶ。
+    /// </summary>
+    public void Refresh()
+    {
+        if (_isOpen)
+            _requests.OnNext(IsEnabled);
+    }
 
     /// <summary>
     /// 窓を隠すときに、ボタンを消す。
     /// </summary>
-    public void Reset() => _requests.OnNext(false);
+    public void Reset()
+    {
+        _isOpen = false;
+        _requests.OnNext(false);
+    }
 
     /// <summary>
     /// 購読とプロパティを破棄する。

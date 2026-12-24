@@ -114,12 +114,57 @@ public class ClipboardStashTests
         clipboard.Detect();
         await WaitUntilAsync(() => clipboard.IsVisible.Value);
         clipboard.StashCommand.Execute(Unit.Default);
-        await WaitUntilAsync(() => context.Clipboard.ReadCount == reads + 2 && viewModel.Board.IsIdle && !clipboard.IsVisible.Value);
+        await WaitUntilAsync(() => context.Clipboard.ReadCount >= reads + 2 && viewModel.Board.IsIdle && !clipboard.IsVisible.Value);
         second.SetResult();
         await Task.Delay(50);
         await WaitUntilAsync(() => viewModel.Board.IsIdle);
 
         (await context.TargetsAsync()).Should().Equal(a, b);
+    }
+
+    /// <summary>ボタンのほかの方法で登録したらボタンを消し、外したらまた出す。窓を隠した後は調べない。</summary>
+    [Fact]
+    public async Task Refresh_ほかの方法での登録に合わせる()
+    {
+        SynchronizationContext.SetSynchronizationContext(new SerialSynchronizationContext());
+        using var context = new StashTestContext();
+        var a = context.CreateFile("a.txt");
+        context.Clipboard.Targets = [a];
+        using var viewModel = new MainWindowViewModel(context.Mediator);
+        var clipboard = viewModel.Clipboard;
+        await Task.Yield();
+        await viewModel.Board.LoadAsync();
+        clipboard.Detect();
+        await WaitUntilAsync(() => clipboard.IsVisible.Value);
+
+        viewModel.Board.BeginStashToCurrentTab()([a]);
+        await WaitUntilAsync(() => !clipboard.IsVisible.Value);
+        viewModel.Board.UnstashCommand.Execute(viewModel.Board.Tiles[0]);
+        await WaitUntilAsync(() => clipboard.IsVisible.Value);
+
+        viewModel.Reset();
+        await WaitUntilAsync(() => viewModel.Board.IsIdle);
+        var reads = context.Clipboard.ReadCount;
+        viewModel.Board.BeginStashToCurrentTab()([a]);
+        await WaitUntilAsync(() => viewModel.Board.IsIdle);
+        context.Clipboard.ReadCount.Should().Be(reads);
+    }
+
+    /// <summary>ボタンを出している間に設定で止めたら、すぐに消す。</summary>
+    [Fact]
+    public async Task IsEnabled_止めたらボタンを消す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new SerialSynchronizationContext());
+        using var context = new StashTestContext();
+        context.Clipboard.Targets = [context.CreateFile("a.txt")];
+        using var viewModel = new MainWindowViewModel(context.Mediator);
+        await Task.Yield();
+        viewModel.Clipboard.Detect();
+        await WaitUntilAsync(() => viewModel.Clipboard.IsVisible.Value);
+
+        viewModel.Clipboard.IsEnabled = false;
+
+        viewModel.Clipboard.IsVisible.Value.Should().BeFalse();
     }
 
     /// <summary>順番を待つ間に中断されたら、クリップボードを読まずに終わる。</summary>

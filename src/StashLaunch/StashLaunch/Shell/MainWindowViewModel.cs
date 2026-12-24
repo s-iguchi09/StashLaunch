@@ -59,6 +59,9 @@ public sealed class MainWindowViewModel : IDisposable
             Board.BeginStashToCurrentTab,
             clipboardLogger ?? NullLogger<ClipboardStashViewModel>.Instance).AddTo(ref _disposables);
 
+        // 検索やドラッグなど、ボタンのほかの方法で登録したり外したりしたときも、ボタンを出すかどうかを合わせる
+        Board.Settled.Subscribe(_ => Clipboard.Refresh()).AddTo(ref _disposables);
+
         // Esc は、フォルダの中身を展開していれば閉じ、検索欄に文字があれば消してグリッドに戻り、どちらも無ければ窓を隠す
         EscapeCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
         EscapeCommand

@@ -92,7 +92,7 @@
                 AutomationProperties.AutomationId="DetectClipboard"
                 Content="コピーした項目を Stash するボタンを出す"
                 IsChecked="{Binding DetectClipboard.Value}" />
-            <TextBlock Style="{StaticResource Note}" Text="窓を出したときだけクリップボードを調べ、ファイル、フォルダ、URL があればボタンを出します。" />
+            <TextBlock Style="{StaticResource Note}" Text="窓を出している間だけクリップボードを調べ、まだ登録していないファイル、フォルダ、URL があればボタンを出します。" />
 
             <!--  表示  -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="表示" />

@@ -439,6 +439,9 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>待ち行列の操作(保存や読み込み)が残っていないかどうか。</summary>
     public bool IsIdle => _isIdle.Value;
 
+    /// <summary>待ち行列の操作(保存や読み込み)がすべて終わった。</summary>
+    public Observable<Unit> Settled => _isIdle.Skip(1).Where(isIdle => isIdle).AsUnitObservable();
+
     /// <summary>窓を出したときに開くタブ。設定で変わる。</summary>
     public InitialTab InitialTab { get; set; } = InitialTab.FirstTab;
 
