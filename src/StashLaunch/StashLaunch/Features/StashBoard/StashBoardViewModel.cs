@@ -435,7 +435,25 @@ public sealed class StashBoardViewModel : IDisposable
     /// </summary>
     public void ApplyInitialTab()
     {
-        if (_initialTabApplied && InitialTabIn(Tabs) is { } initial)
+        if (!_initialTabApplied)
+            return;
+
+        SelectInitialTab();
+
+        // 自動のタブを出し直す読み込みが待ち行列にあると、今の見出しには初期のタブが無いことがあるので、その後にもう一度選ぶ
+        Enqueue(_ =>
+        {
+            SelectInitialTab();
+            return ValueTask.CompletedTask;
+        });
+    }
+
+    /// <summary>
+    /// 今の見出しの一覧から初期のタブを選んで開く。「前回開いていたタブ」なら何もしない。
+    /// </summary>
+    private void SelectInitialTab()
+    {
+        if (InitialTabIn(Tabs) is { } initial)
             SelectTab(initial);
     }
 
@@ -934,6 +952,7 @@ public sealed class StashBoardViewModel : IDisposable
         if (tab.IsManual && editingMemo is { } memo && Tiles.FirstOrDefault(tile => tile.Item?.Id == memo.Id) is { } memoTile)
         {
             memoTile.EditingMemo.Value = memo.Text;
+            memoTile.KeepsMemoSelection.Value = true;
             memoTile.IsEditingMemo.Value = true;
         }
 
@@ -1397,14 +1416,27 @@ public sealed class StashBoardViewModel : IDisposable
             return;
 
         tile.IsEditingMemo.Value = false;
-        var memo = SetItemMemoCommandHandler.Normalize(tile.EditingMemo.Value);
-        if (memo == item.Memo)
+        var text = tile.EditingMemo.Value;
+        var memo = SetItemMemoCommandHandler.Normalize(text);
+
+        // 前の保存が待ち行列に残っていると、表示のメモは古いので、同じでも書き込む
+        if (memo == item.Memo && _pendingEdits == 0)
             return;
 
         Enqueue(async ct =>
         {
-            await TryRunAsync(() => _mediator.SendAsync(new SetItemMemoCommand(item.Id, memo), ct), "メモの保存");
+            var saved = await TryRunAsync(() => _mediator.SendAsync(new SetItemMemoCommand(item.Id, memo), ct), "メモの保存");
             await LoadAsync(ct);
+
+            // 保存できなかったら、入力した文のまま編集を続け、書き込めるようになってから確定し直せるようにする
+            if (saved is not { Succeeded: true }
+                && !Tiles.Any(t => t.IsEditingMemo.Value)
+                && Tiles.FirstOrDefault(t => t.Item?.Id == item.Id) is { } again)
+            {
+                again.EditingMemo.Value = text;
+                again.KeepsMemoSelection.Value = true;
+                again.IsEditingMemo.Value = true;
+            }
         });
     }
 

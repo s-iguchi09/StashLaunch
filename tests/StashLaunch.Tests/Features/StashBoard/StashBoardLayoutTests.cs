@@ -182,6 +182,50 @@ public class StashBoardLayoutTests
         var editing = board.Tiles.Single(t => t.IsEditingMemo.Value);
         editing.Item!.Id.Should().Be(second.Item!.Id);
         editing.EditingMemo.Value.Should().Be("途中");
+        editing.KeepsMemoSelection.Value.Should().BeTrue("書いている途中の文を全体選択して、次の入力で消さないため");
+    }
+
+    /// <summary>隠している間に「よく使う」を出し直して初期のタブにしたら、読み込みの後に「よく使う」を開いておく。</summary>
+    [Fact]
+    public async Task ApplyInitialTab_出し直した自動のタブを開く()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        await Task.Yield();
+        board.ApplyAutoTabs(frequent: false, recent: true, category: true);
+        await board.LoadAsync();
+        board.InitialTab = InitialTab.Frequent;
+
+        board.ApplyAutoTabs(frequent: true, recent: true, category: true);
+        board.ApplyInitialTab();
+        await WaitUntilAsync(() => board.CurrentTab.Value.Kind == TabKind.Frequent);
+
+        board.Tabs.Where(t => t.IsSelected.Value).Select(t => t.Kind).Should().Equal(TabKind.Frequent);
+    }
+
+    /// <summary>保存の前に同じ項目のメモを開き直して元に戻したら、最後に確定した値を残す。</summary>
+    [Fact]
+    public async Task CommitMemo_保存の前に元へ戻した値を残す()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        await Task.Yield();
+        await board.LoadAsync();
+        Execute(board.DropCommand, new StashDrop(0, [context.CreateFile("a.txt")], null));
+        await WaitUntilAsync(() => board.Tiles.Any(t => !t.IsEmpty));
+        var tile = board.Tiles[0];
+
+        Execute(board.BeginMemoCommand, tile);
+        tile.EditingMemo.Value = "A";
+        Execute(board.CommitMemoCommand, tile);
+        Execute(board.BeginMemoCommand, tile);
+        tile.EditingMemo.Value = string.Empty;
+        Execute(board.CommitMemoCommand, tile);
+        await board.LoadAsync();
+        await Task.Delay(200);
+
+        var items = await context.Mediator.QueryAsync(new GetTabItemsQuery(StashLaunch.Shared.Persistence.StashDatabase.DefaultTabId));
+        items.Single().Memo.Should().BeEmpty();
     }
 
     /// <summary>

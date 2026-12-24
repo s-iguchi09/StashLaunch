@@ -22,6 +22,10 @@ public static class TabRenameBehavior
     public static readonly DependencyProperty CancelCommandProperty = DependencyProperty.RegisterAttached(
         "CancelCommand", typeof(ICommand), typeof(TabRenameBehavior), new PropertyMetadata(null));
 
+    /// <summary>編集を始めたときに、全体を選ばずにキャレットを末尾に置くかどうか。書いている途中の文を続けるときに使う。</summary>
+    public static readonly DependencyProperty ContinuesProperty = DependencyProperty.RegisterAttached(
+        "Continues", typeof(bool), typeof(TabRenameBehavior), new PropertyMetadata(false));
+
     /// <summary>編集を始める前にフォーカスのあった要素。要素ごとに持つ。</summary>
     private static readonly DependencyProperty PreviousFocusProperty = DependencyProperty.RegisterAttached(
         "PreviousFocus", typeof(IInputElement), typeof(TabRenameBehavior), new PropertyMetadata(null));
@@ -53,6 +57,20 @@ public static class TabRenameBehavior
     /// <param name="element">対象の要素。</param>
     /// <param name="value">コマンド。</param>
     public static void SetCommitCommand(DependencyObject element, ICommand? value) => element.SetValue(CommitCommandProperty, value);
+
+    /// <summary>
+    /// <see cref="ContinuesProperty"/> を読む。
+    /// </summary>
+    /// <param name="element">対象の要素。</param>
+    /// <returns>全体を選ばずにキャレットを末尾に置くかどうか。</returns>
+    public static bool GetContinues(DependencyObject element) => (bool)element.GetValue(ContinuesProperty);
+
+    /// <summary>
+    /// <see cref="ContinuesProperty"/> を設定する。
+    /// </summary>
+    /// <param name="element">対象の要素。</param>
+    /// <param name="value">全体を選ばずにキャレットを末尾に置くかどうか。</param>
+    public static void SetContinues(DependencyObject element, bool value) => element.SetValue(ContinuesProperty, value);
 
     /// <summary>
     /// <see cref="CancelCommandProperty"/> を読む。
@@ -92,7 +110,10 @@ public static class TabRenameBehavior
                 if (!GetIsEditing(box))
                     return;
                 box.Focus();
-                box.SelectAll();
+                if (GetContinues(box))
+                    box.CaretIndex = box.Text.Length;
+                else
+                    box.SelectAll();
             }, System.Windows.Threading.DispatcherPriority.Input);
             return;
         }

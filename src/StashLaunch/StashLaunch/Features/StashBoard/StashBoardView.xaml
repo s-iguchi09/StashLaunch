@@ -478,6 +478,7 @@
                                                             Visibility="Collapsed"
                                                             tabs:TabRenameBehavior.CancelCommand="{Binding DataContext.CancelMemoCommand, ElementName=Root}"
                                                             tabs:TabRenameBehavior.CommitCommand="{Binding DataContext.CommitMemoCommand, ElementName=Root}"
+                                                            tabs:TabRenameBehavior.Continues="{Binding KeepsMemoSelection.Value}"
                                                             tabs:TabRenameBehavior.IsEditing="{Binding IsEditingMemo.Value}">
                                                             <TextBox.Template>
                                                                 <ControlTemplate TargetType="TextBox">
