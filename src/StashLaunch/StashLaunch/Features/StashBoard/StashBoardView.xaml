@@ -463,6 +463,7 @@
                                                         <!--  メモの入力欄。名前の下の文字と同じ場所に、同じ見た目で入力できるよう、枠の無い見た目にする  -->
                                                         <TextBox
                                                             x:Name="MemoEditor"
+                                                            AcceptsReturn="True"
                                                             Margin="0,2,0,0"
                                                             Padding="0"
                                                             AutomationProperties.AutomationId="MemoEditor"
@@ -558,6 +559,7 @@
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsMissing.Value}" Value="True">
                                                 <Setter TargetName="Content" Property="Opacity" Value="0.4" />
+                                                <Setter TargetName="ListContent" Property="Opacity" Value="0.4" />
                                             </DataTrigger>
                                             <Trigger SourceName="Tile" Property="IsMouseOver" Value="True">
                                                 <Setter TargetName="Tile" Property="Background" Value="#18808080" />

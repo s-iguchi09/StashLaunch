@@ -77,6 +77,27 @@ internal static class StashItemRows
     }
 
     /// <summary>
+    /// 同じ対象の項目が先にあって、その項目を残すときに、こちらのメモを引き継ぐ。
+    /// 残す項目にメモが無いときだけ書く。メモがあれば、利用者が後から書いたものとして残す。
+    /// </summary>
+    /// <param name="connection">接続。</param>
+    /// <param name="transaction">トランザクション。</param>
+    /// <param name="existing">残す項目。</param>
+    /// <param name="memo">引き継ぐメモ。</param>
+    public static void KeepMemo(SqliteConnection connection, SqliteTransaction transaction, StashItem existing, string memo)
+    {
+        if (existing.Memo.Length > 0 || memo.Length == 0)
+            return;
+
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "UPDATE items SET memo = $memo WHERE id = $id;";
+        command.Parameters.AddWithValue("$memo", memo);
+        command.Parameters.AddWithValue("$id", existing.Id);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>
     /// 項目の並び順を、渡した順に 0 から振り直す。
     /// </summary>
     /// <param name="connection">接続。</param>

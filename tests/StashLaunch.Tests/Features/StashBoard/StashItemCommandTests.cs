@@ -142,6 +142,32 @@ public class StashItemCommandTests
         (await context.TargetsAsync()).Should().Equal(a, b);
     }
 
+    /// <summary>登録し直した対象にメモが無ければ、元に戻すときに外した項目のメモを引き継ぐ。</summary>
+    [Fact]
+    public async Task Restore_登録し直した対象にメモを引き継ぐ()
+    {
+        using var context = new StashTestContext();
+        var a = context.CreateFile("a.txt");
+        await context.Mediator.SendAsync(new StashItemsCommand(Tab, [a], 0));
+        var first = (await context.Mediator.QueryAsync(new GetTabItemsQuery(Tab))).Single();
+        await context.Mediator.SendAsync(new SetItemMemoCommand(first.Id, "毎朝開く"));
+        var removed = await context.Mediator.SendAsync(new UnstashItemCommand(first.Id));
+        await context.Mediator.SendAsync(new StashItemsCommand(Tab, [a], 0));
+
+        await context.Mediator.SendAsync(new RestoreItemCommand(removed!));
+
+        (await context.Mediator.QueryAsync(new GetTabItemsQuery(Tab))).Single().Memo.Should().Be("毎朝開く");
+    }
+
+    /// <summary>メモを上限で切るときに、絵文字などのサロゲートペアの途中では切らない。</summary>
+    [Fact]
+    public void Normalize_サロゲートペアの途中では切らない()
+    {
+        var memo = SetItemMemoCommandHandler.Normalize(new string('a', SetItemMemoCommandHandler.MaxLength - 1) + "😀");
+
+        memo.Should().Be(new string('a', SetItemMemoCommandHandler.MaxLength - 1));
+    }
+
     /// <summary>外した項目の ID は、後から登録した項目に使い回さない。</summary>
     [Fact]
     public async Task Unstash_した_ID_は使い回さない()

@@ -41,9 +41,10 @@ public sealed class MoveItemToTabCommandHandler(StashDatabase database) : IComma
         using (var update = connection.CreateCommand())
         {
             update.Transaction = transaction;
-            if (destination.Any(i => StashTarget.IsSame(i.Kind, i.Target, item.Kind, item.Target)))
+            if (destination.FirstOrDefault(i => StashTarget.IsSame(i.Kind, i.Target, item.Kind, item.Target)) is { } same)
             {
-                // 同じ対象が 1 つのタブに 2 つ並ばないよう、動かす先にあるものを残す
+                // 同じ対象が 1 つのタブに 2 つ並ばないよう、動かす先にあるものを残す。動かす項目のメモは、残すものにメモが無ければ引き継ぐ
+                StashItemRows.KeepMemo(connection, transaction, same, item.Memo);
                 update.CommandText = "DELETE FROM items WHERE id = $id;";
             }
             else

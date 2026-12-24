@@ -168,6 +168,28 @@ public class TabCommandTests
         (await TargetsAsync(context, tab.Id)).Should().Equal(files[2], files[0]);
     }
 
+    /// <summary>動かす先に同じ対象があり、そちらにメモが無ければ、動かす項目のメモを引き継ぐ。メモがあれば残す。</summary>
+    [Fact]
+    public async Task MoveItemToTab_同じ対象へメモを引き継ぐ()
+    {
+        using var context = new StashTestContext();
+        var tab = await context.Mediator.SendAsync(new AddTabCommand("a"));
+        var files = new[] { context.CreateFile("a.txt"), context.CreateFile("b.txt") };
+        await context.Mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, files, 0));
+        await context.Mediator.SendAsync(new StashItemsCommand(tab.Id, files, 0));
+        var source = await context.Mediator.QueryAsync(new GetTabItemsQuery(StashDatabase.DefaultTabId));
+        var destination = await context.Mediator.QueryAsync(new GetTabItemsQuery(tab.Id));
+        await context.Mediator.SendAsync(new SetItemMemoCommand(source[0].Id, "元のメモ"));
+        await context.Mediator.SendAsync(new SetItemMemoCommand(source[1].Id, "元のメモ"));
+        await context.Mediator.SendAsync(new SetItemMemoCommand(destination[1].Id, "先のメモ"));
+
+        await context.Mediator.SendAsync(new MoveItemToTabCommand(source[0].Id, tab.Id));
+        await context.Mediator.SendAsync(new MoveItemToTabCommand(source[1].Id, tab.Id));
+
+        var memos = (await context.Mediator.QueryAsync(new GetTabItemsQuery(tab.Id))).Select(item => item.Memo);
+        memos.Should().Equal("元のメモ", "先のメモ");
+    }
+
     /// <summary>登録していない対象をタブの末尾に足す。すでにあれば足さない。</summary>
     [Fact]
     public async Task AddToTab_無ければ末尾に足す()

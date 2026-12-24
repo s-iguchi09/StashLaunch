@@ -46,6 +46,8 @@ public sealed class RestoreItemsCommandHandler(StashDatabase database, TimeProvi
         {
             var existing = items.FirstOrDefault(i => StashTarget.IsSame(i.Kind, i.Target, item.Kind, item.Target));
             var id = existing?.Id ?? StashItemRows.Insert(connection, transaction, item with { Id = 0, TabId = command.TabId }, now);
+            if (existing is not null)
+                StashItemRows.KeepMemo(connection, transaction, existing, item.Memo);
             order.Remove(id);
             order.Insert(Math.Clamp(item.Position, 0, order.Count), id);
         }

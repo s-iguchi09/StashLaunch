@@ -29,14 +29,18 @@ public sealed class SetItemMemoCommandHandler(StashDatabase database) : ICommand
         new(Task.Run(() => Write(command.ItemId, Normalize(command.Memo)), cancellationToken));
 
     /// <summary>
-    /// メモの前後の空白を除き、改行を空白にして、長さを上限に収める。
+    /// メモの前後の空白を除き、改行を空白にして、長さを上限に収める。絵文字などのサロゲートペアの途中では切らない。
     /// </summary>
     /// <param name="memo">メモ。</param>
     /// <returns>そろえたメモ。</returns>
     public static string Normalize(string memo)
     {
         var text = memo.ReplaceLineEndings(" ").Trim();
-        return text.Length > MaxLength ? text[..MaxLength] : text;
+        if (text.Length <= MaxLength)
+            return text;
+
+        var length = char.IsHighSurrogate(text[MaxLength - 1]) ? MaxLength - 1 : MaxLength;
+        return text[..length].TrimEnd();
     }
 
     /// <summary>

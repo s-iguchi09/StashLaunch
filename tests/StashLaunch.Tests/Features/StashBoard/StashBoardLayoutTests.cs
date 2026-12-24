@@ -124,6 +124,66 @@ public class StashBoardLayoutTests
         kind.Should().Be(expected);
     }
 
+    /// <summary>起動して初めて読み込むときも、初期のタブを開く。</summary>
+    [Fact]
+    public async Task LoadAsync_初めの読み込みで初期のタブを開く()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        await Task.Yield();
+        board.InitialTab = InitialTab.Frequent;
+
+        await board.LoadAsync();
+
+        board.CurrentTab.Value.Kind.Should().Be(TabKind.Frequent);
+        board.Tabs.Where(t => t.IsSelected.Value).Select(t => t.Kind).Should().Equal(TabKind.Frequent);
+    }
+
+    /// <summary>開いていた自動のタブを隠してから出し直しても、選んだ印は開いているタブだけに付く。</summary>
+    [Fact]
+    public async Task ApplyAutoTabs_出し直したタブに選んだ印を残さない()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        await Task.Yield();
+        await board.LoadAsync();
+        Execute(board.SelectTabCommand, board.Tabs.Single(t => t.Kind == TabKind.Recent));
+        await WaitUntilAsync(() => board.CurrentTab.Value.Kind == TabKind.Recent);
+
+        board.ApplyAutoTabs(frequent: true, recent: false, category: true);
+        await WaitUntilAsync(() => board.Tabs.Count == 3);
+        board.ApplyAutoTabs(frequent: true, recent: true, category: true);
+        await WaitUntilAsync(() => board.Tabs.Count == 4);
+
+        board.Tabs.Where(t => t.IsSelected.Value).Select(t => t.Kind).Should().Equal(TabKind.Manual);
+    }
+
+    /// <summary>別の項目のメモを保存した後の読み直しでも、書いている途中のメモは残す。</summary>
+    [Fact]
+    public async Task CommitMemo_書いている途中の別のメモを残す()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        await Task.Yield();
+        await board.LoadAsync();
+        Execute(board.DropCommand, new StashDrop(0, [context.CreateFile("a.txt"), context.CreateFile("b.txt")], null));
+        await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 2);
+        var first = board.Tiles[0];
+        Execute(board.BeginMemoCommand, first);
+        first.EditingMemo.Value = "A";
+        Execute(board.CommitMemoCommand, first);
+
+        // 保存の後の読み直しより先に、別の項目のメモを書き始める
+        var second = board.Tiles[1];
+        Execute(board.BeginMemoCommand, second);
+        second.EditingMemo.Value = "途中";
+        await WaitUntilAsync(() => board.Tiles[0].Item?.Memo == "A");
+
+        var editing = board.Tiles.Single(t => t.IsEditingMemo.Value);
+        editing.Item!.Id.Should().Be(second.Item!.Id);
+        editing.EditingMemo.Value.Should().Be("途中");
+    }
+
     /// <summary>
     /// 読み込む前のグリッドを作る。この後は、テストもグリッドも 1 つずつ順に動く。
     /// </summary>

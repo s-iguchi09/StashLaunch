@@ -427,6 +427,30 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>窓を出したときに開くタブ。設定で変わる。</summary>
     public InitialTab InitialTab { get; set; } = InitialTab.FirstTab;
 
+    /// <summary>初めの読み込みで、初期のタブを開いたかどうか。開く前に切り替えると、データベースを開く前に読み込んでしまう。</summary>
+    private bool _initialTabApplied;
+
+    /// <summary>
+    /// 窓を隠している間に、初期のタブへ切り替えておく。初めの読み込みの前なら、その読み込みで開くので何もしない。
+    /// </summary>
+    public void ApplyInitialTab()
+    {
+        if (_initialTabApplied && InitialTabIn(Tabs) is { } initial)
+            SelectTab(initial);
+    }
+
+    /// <summary>
+    /// 見出しの一覧から、初期のタブを選ぶ。
+    /// </summary>
+    /// <param name="tabs">見出しの一覧。</param>
+    /// <returns>初期のタブ。「前回開いていたタブ」なら <see langword="null"/>。</returns>
+    private TabViewModel? InitialTabIn(IReadOnlyList<TabViewModel> tabs) => InitialTab switch
+    {
+        InitialTab.FirstTab => tabs.FirstOrDefault(),
+        InitialTab.Frequent => tabs.Contains(_frequentTab) ? _frequentTab : tabs.FirstOrDefault(),
+        _ => null,
+    };
+
     /// <summary>選んでいる項目を外すコマンド(<c>Delete</c>)。</summary>
     public ReactiveCommand<Unit> UnstashSelectedCommand { get; }
 
@@ -592,14 +616,7 @@ public sealed class StashBoardViewModel : IDisposable
             tab.IsEditing.Value = false;
 
         // 次に出したときに開くタブへ切り替えておく。タブが変わるときだけ読み直す
-        var initial = InitialTab switch
-        {
-            InitialTab.FirstTab => Tabs.FirstOrDefault(),
-            InitialTab.Frequent => Tabs.Contains(_frequentTab) ? _frequentTab : Tabs.FirstOrDefault(),
-            _ => null,
-        };
-        if (initial is not null && !ReferenceEquals(initial, CurrentTab.Value))
-            SelectTab(initial);
+        ApplyInitialTab();
 
         if (_loadFailed)
         {
@@ -775,6 +792,14 @@ public sealed class StashBoardViewModel : IDisposable
         }
 
         var current = CurrentTab.Value;
+
+        // 起動して初めて読むときは、初期のタブを開く
+        if (!_initialTabApplied)
+        {
+            _initialTabApplied = true;
+            current = InitialTabIn(next) ?? current;
+        }
+
         if (_selectTabAfterLoad is { } selectId && next.FirstOrDefault(tab => tab.IsManual && tab.Id == selectId) is { } selected)
             current = selected;
         else if (!next.Contains(current))
@@ -790,6 +815,10 @@ public sealed class StashBoardViewModel : IDisposable
         {
             UpdateDestinationTabs();
         }
+
+        // 隠していた自動のタブを出し直したときに、前に選んでいた印が残らないよう、開いているタブだけに印を付ける
+        foreach (var tab in Tabs)
+            tab.IsSelected.Value = ReferenceEquals(tab, CurrentTab.Value);
 
         foreach (var removed in existing.Values)
             removed.Dispose();
@@ -863,6 +892,11 @@ public sealed class StashBoardViewModel : IDisposable
 
         // 展開していた中身は、作り直した後も同じ項目(ID と対象が同じ)のマスがあれば、そのマスへ引き継ぐ。無ければ閉じる
         var expanded = DetachExpansion();
+
+        // 別の項目のメモを保存した後の読み直しなどで、書いている途中のメモを消さないよう、同じ項目のマスへ引き継ぐ
+        var editingMemo = Tiles.FirstOrDefault(tile => tile.IsEditingMemo.Value) is { Item: { } editingItem } editingTile
+            ? (Id: editingItem.Id, Text: editingTile.EditingMemo.Value)
+            : ((long Id, string Text)?)null;
         foreach (var tile in Tiles)
             tile.Dispose();
         Tiles.Clear();
@@ -896,6 +930,12 @@ public sealed class StashBoardViewModel : IDisposable
 
         if (selectedId is { } id)
             SelectedIndex.Value = Tiles.FirstOrDefault(tile => tile.Item?.Id == id)?.Index ?? -1;
+
+        if (tab.IsManual && editingMemo is { } memo && Tiles.FirstOrDefault(tile => tile.Item?.Id == memo.Id) is { } memoTile)
+        {
+            memoTile.EditingMemo.Value = memo.Text;
+            memoTile.IsEditingMemo.Value = true;
+        }
 
         if (expanded is var (parent, expansion))
             AttachExpansion(parent, expansion);

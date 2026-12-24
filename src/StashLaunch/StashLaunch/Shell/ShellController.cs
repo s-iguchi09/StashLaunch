@@ -135,6 +135,10 @@ public sealed class ShellController(
         window.ApplySettings(current);
         viewModel.Board.InitialTab = current.InitialTab;
         viewModel.Board.ApplyAutoTabs(current.ShowFrequentTab, current.ShowRecentTab, current.ShowCategoryTab);
+
+        // 隠している間に初期のタブを変えたら、次に出したときにそのタブが開くよう、切り替えておく
+        if (!window.IsOpen)
+            viewModel.Board.ApplyInitialTab();
     }
 
     /// <summary>

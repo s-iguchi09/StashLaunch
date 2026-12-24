@@ -26,6 +26,10 @@ public sealed class MainWindowViewModel : IDisposable
         SearchText = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
         AutoHide = new BindableReactiveProperty<bool>(true).AddTo(ref _disposables);
         IsPinned = new BindableReactiveProperty<bool>(false).AddTo(ref _disposables);
+
+        // 📌のボタンは検索欄からフォーカスを奪わないよう Tab で移れないので、キーでも切り替えられるようにする
+        TogglePinCommand = AutoHide.ToReactiveCommand<Unit>().AddTo(ref _disposables);
+        TogglePinCommand.Subscribe(_ => IsPinned.Value = !IsPinned.Value).AddTo(ref _disposables);
         HideCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
         HideCommand
             .SubscribeAwait(async (_, cancellationToken) => await mediator.SendAsync(new HideLauncherCommand(), cancellationToken))
@@ -93,6 +97,9 @@ public sealed class MainWindowViewModel : IDisposable
 
     /// <summary>フォーカスが外れたら窓を隠すかどうか。設定で変わる。</summary>
     public BindableReactiveProperty<bool> AutoHide { get; }
+
+    /// <summary>📌のロックを切り替えるコマンド(<c>Ctrl + P</c>)。自動で隠す設定のときだけ使える。</summary>
+    public ReactiveCommand<Unit> TogglePinCommand { get; }
 
     /// <summary>📌のロック。ロック中は、フォーカスが外れても隠さない。窓を隠すと外れる。</summary>
     public BindableReactiveProperty<bool> IsPinned { get; }
