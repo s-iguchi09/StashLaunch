@@ -40,6 +40,39 @@ public class ClipboardStashTests
         (await handler.HandleAsync(new DetectClipboardQuery(), default)).Should().BeEmpty();
     }
 
+    /// <summary>窓を出したときは、ファイルに触れずに消えたものも返す。登録を選んだときに、あるかを確かめて除く。</summary>
+    [Fact]
+    public async Task Detect_登録を選んだときだけあるかを確かめる()
+    {
+        using var context = new StashTestContext();
+        var a = context.CreateFile("a.txt");
+        string[] targets = [a, a + ".消した", "https://example.com/"];
+        var handler = new DetectClipboardQueryHandler(new FakeClipboard(targets), context.Database);
+
+        (await handler.HandleAsync(new DetectClipboardQuery(), default)).Should().Equal(targets);
+        (await handler.HandleAsync(new DetectClipboardQuery(ForStash: true), default)).Should().Equal(a, "https://example.com/");
+    }
+
+    /// <summary>消えたものだけのときは、押すと案内を出し、何も登録しない。</summary>
+    [Fact]
+    public async Task StashCommand_消えたものだけなら案内を出す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new SerialSynchronizationContext());
+        using var context = new StashTestContext();
+        context.Clipboard.Targets = [context.CreateFile("a.txt") + ".消した"];
+        using var viewModel = new MainWindowViewModel(context.Mediator);
+        await Task.Yield();
+        await viewModel.Board.LoadAsync();
+        viewModel.Clipboard.Detect();
+        await WaitUntilAsync(() => viewModel.Clipboard.IsVisible.Value);
+
+        viewModel.Clipboard.StashCommand.Execute(Unit.Default);
+        await WaitUntilAsync(() => viewModel.Board.Message.Value.Length > 0 && viewModel.Board.IsIdle);
+
+        viewModel.Board.Message.Value.Should().Contain("登録できるファイル");
+        (await context.TargetsAsync()).Should().BeEmpty();
+    }
+
     /// <summary>窓を出すとボタンが出て、登録するとボタンが消える。検索欄に文字がある間と、窓を隠した後は出さない。</summary>
     [Fact]
     public async Task StashCommand_登録してボタンを消す()

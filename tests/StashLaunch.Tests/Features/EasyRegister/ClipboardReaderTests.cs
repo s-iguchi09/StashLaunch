@@ -8,15 +8,13 @@ namespace StashLaunch.Tests.Features.EasyRegister;
 /// </summary>
 public class ClipboardReaderTests
 {
-    /// <summary>エクスプローラーでコピーしたファイルは、コピーした後に消したものを除き、パスの書き方をそろえて読む。ネットワークの場所は、調べずに受け取る。</summary>
+    /// <summary>エクスプローラーでコピーしたファイルは、パスの書き方をそろえて読む。あるかは調べない。</summary>
     [Fact]
     public void ReadTargets_コピーしたファイルを読む()
     {
         string[] files = [Environment.SystemDirectory, @"C:\消したフォルダ\a.txt", @"\\server\share\b.txt"];
 
-        ClipboardReader.ReadTargets(new DataObject(DataFormats.FileDrop, files)).Should().Equal(files[0], files[2]);
-
-        ClipboardReader.ReadTargets(new DataObject(DataFormats.FileDrop, new[] { @"\\?\C:\消したフォルダ\a.txt", @"\\?\" + files[0] })).Should().Equal(@"\\?\" + files[0]);
+        ClipboardReader.ReadTargets(new DataObject(DataFormats.FileDrop, files)).Should().Equal(files);
 
         string[] variants = [files[0].Replace('\\', '/'), files[0] + @"\", "//server/share/b~1/"];
         ClipboardReader.ReadTargets(new DataObject(DataFormats.FileDrop, variants)).Should().Equal(files[0], files[0], @"\\server\share\b~1");
@@ -54,7 +52,7 @@ public class ClipboardReaderTests
         ClipboardReader.ReadTargets(() => new DataObject(DataFormats.UnicodeText, url + "a")).Should().BeEmpty();
     }
 
-    /// <summary>文字列は、すべての行が、あるパスか URL のときだけ読む。引用符は外す。</summary>
+    /// <summary>文字列は、すべての行が、ドライブの文字から始まるパスか URL のときだけ読む。引用符は外し、あるかは調べない。</summary>
     [Fact]
     public void ReadTargets_パスとURLの文字列を読む()
     {
@@ -66,16 +64,19 @@ public class ClipboardReaderTests
         var root = System.IO.Path.GetPathRoot(folder)!;
         Read(root).Should().Equal(root);
         Read($"\"{folder}\"\r\nhttps://example.com/a\r\n").Should().Equal(folder, "https://example.com/a");
+        Read(@"C:\存在しないフォルダ\a~1.txt").Should().Equal(@"C:\存在しないフォルダ\a~1.txt");
         Read(" https://example.com/ ").Should().Equal("https://example.com/");
     }
 
-    /// <summary>登録できない文字列は読まない。ネットワークの場所は、接続しに行かないよう読まない。</summary>
+    /// <summary>登録できない文字列は読まない。サーバーの場所の文字列も読まない。</summary>
     /// <param name="text">文字列。</param>
     [Theory]
     [InlineData("")]
     [InlineData("ただの文章")]
     [InlineData("notepad.exe")]
-    [InlineData(@"C:\存在しないフォルダ\a.txt")]
+    [InlineData(@"C:\work\a.cs(12,3): error")]
+    [InlineData(@"C:\work\*.txt")]
+    [InlineData(@"C:\work\a.txt を""開く""")]
     [InlineData(@"\\localhost\C$")]
     [InlineData("//localhost/C$")]
     [InlineData(@"\\?\C:\Windows")]

@@ -10,8 +10,8 @@ namespace StashLaunch.Features.EasyRegister;
 /// コピーされているもののうち、登録できるものを読む要求。
 /// </summary>
 /// <param name="ForStash">
-/// 利用者が登録を選んだかどうか。選んだときだけ、ネットワークの場所にもあるかを確かめる。
-/// 無くなったフォルダを登録すると、ファイルと取り違えるため。
+/// 利用者が登録を選んだかどうか。選んだときだけ、ファイルに触れて、あるかを確かめる。窓を出しただけで、ネットワークへ接続しないため。
+/// 無くなったフォルダを登録すると、ファイルと取り違えるので、登録の前には確かめる。
 /// </param>
 public sealed record DetectClipboardQuery(bool ForStash = false) : IQuery<IReadOnlyList<string>>;
 
@@ -37,7 +37,12 @@ public sealed class DetectClipboardQueryHandler(IClipboardReader clipboard, Stas
             () =>
             {
                 var remaining = ExcludeStashed(targets);
-                return query.ForStash ? remaining.Where(Exists).ToList() : remaining;
+                if (!query.ForStash)
+                    return remaining;
+
+                // 短い名前(「~」を含む名前)は、ファイルを見ないと直せないので、ここで直して、もう一度除く
+                var existing = remaining.Where(Exists).ToList();
+                return existing.Exists(HasShortName) ? ExcludeStashed(existing.ConvertAll(target => HasShortName(target) ? Path.GetFullPath(target) : target)) : existing;
             },
             cancellationToken).ConfigureAwait(false);
     }
@@ -53,15 +58,21 @@ public sealed class DetectClipboardQueryHandler(IClipboardReader clipboard, Stas
         using var transaction = connection.BeginTransaction(deferred: true);
 
         // ドラッグで登録したものは、渡されたときの書き方のまま保存しているので、そろえてから比べる
-        var paths = new PathInspector();
         var items = TabRows.LoadAll(connection, transaction).SelectMany(tab => StashItemRows.LoadTab(connection, transaction, tab.Id))
-            .ToLookup(item => item.Kind == StashItemKind.Url, item => paths.Normalize(item.Target));
+            .ToLookup(item => item.Kind == StashItemKind.Url, item => StashTarget.Normalize(item.Target));
 
         // StashTarget.IsSame と同じく、URL は大文字と小文字を区別し、パスは区別しない。ファイルとフォルダは区別しない
         var urls = items[true].ToHashSet(StringComparer.Ordinal);
         var files = items[false].ToHashSet(StringComparer.OrdinalIgnoreCase);
         return targets.Where(target => !(StashDropBehavior.IsWebUrl(target) ? urls : files).Contains(target)).ToList();
     }
+
+    /// <summary>
+    /// 短い名前を含むかもしれないパスかを調べる。
+    /// </summary>
+    /// <param name="target">パスか URL。</param>
+    /// <returns>含むかもしれなければ <see langword="true"/>。</returns>
+    private static bool HasShortName(string target) => target.Contains('~') && !StashDropBehavior.IsWebUrl(target);
 
     /// <summary>
     /// 今あるものかを調べる。URL は調べない。

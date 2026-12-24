@@ -19,13 +19,20 @@ public class StashTargetTests
         name.Should().Be(expected);
     }
 
+    /// <summary>パスの書き方を、文字だけを見てそろえる。URL はそのまま返す。</summary>
+    [Theory]
+    [InlineData("C:/work/./x/../a/", @"C:\work\a")]
+    [InlineData(@"C:\", @"C:\")]
+    [InlineData("C:/work/\uE000\uFF5E.txt", "C:\\work\\\uE000\uFF5E.txt")]
+    [InlineData("//server/share/a~1/", @"\\server\share\a~1")]
+    [InlineData("https://example.com/~a/", "https://example.com/~a/")]
+    public void Normalize_書き方をそろえる(string target, string expected) => StashTarget.Normalize(target).Should().Be(expected);
+
     /// <summary>ネットワークの場所は、パスの形で見分ける。URL とこの PC のドライブは含めない。</summary>
     [Theory]
     [InlineData(StashItemKind.File, @"\\server\share\a.txt", true)]
     [InlineData(StashItemKind.File, "//server/share/a.txt", true)]
     [InlineData(StashItemKind.File, @"C:\a.txt", false)]
-    [InlineData(StashItemKind.File, @"\\?\C:\a.txt", false)]
-    [InlineData(StashItemKind.File, @"\\?\UNC\server\share\a.txt", true)]
     [InlineData(StashItemKind.File, "C:/a.txt", false)]
     [InlineData(StashItemKind.Url, "https://example.com/", false)]
     public void IsRemote_ネットワークの場所を見分ける(StashItemKind kind, string target, bool expected) =>

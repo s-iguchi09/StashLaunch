@@ -40,7 +40,13 @@ public sealed record StashItem(long Id, long TabId, StashItemKind Kind, string T
     {
         get
         {
-            return Kind is not (StashItemKind.Url or StashItemKind.App) && StashTarget.IsRemotePath(Target);
+            if (Kind is StashItemKind.Url or StashItemKind.App)
+                return false;
+
+            // 「//server/share」のような書き方もあるので、区切りをそろえたルートで見分ける
+            var root = Path.GetPathRoot(Target) ?? string.Empty;
+            return root.StartsWith(@"\\", StringComparison.Ordinal)
+                || (root.Length >= 2 && root[1] == ':' && new DriveInfo(root).DriveType == DriveType.Network);
         }
     }
 
@@ -87,20 +93,21 @@ public static class StashTarget
     }
 
     /// <summary>
-    /// パスがネットワークの場所(割り当てたドライブを含む)かを調べる。ファイルがあるかは見ないので、接続しない。
+    /// 末尾の区切りや「/」の違いで、同じ場所を別のものとみなさないよう、パスの書き方をそろえる。URL はそのまま返す。
     /// </summary>
-    /// <param name="path">パス。</param>
-    /// <returns>ネットワークの場所なら <see langword="true"/>。</returns>
-    public static bool IsRemotePath(string path)
+    /// <remarks>
+    /// 文字だけを見て、ファイルには触れない。ネットワークの場所でも、接続しない。
+    /// </remarks>
+    /// <param name="target">パスか URL。</param>
+    /// <returns>そろえたパスか、そのままの URL。</returns>
+    public static string Normalize(string target)
     {
-        // 「//server/share」のような書き方もあるので、区切りをそろえたルートで見分ける
-        var root = Path.GetPathRoot(path) ?? string.Empty;
+        if (!Path.IsPathFullyQualified(target))
+            return target;
 
-        // 「\\?\C:\」は、長いパスのための書き方で、この PC のドライブを指す
-        if (root.StartsWith(@"\\?\", StringComparison.Ordinal) && root.Length > 5 && root[5] == ':')
-            root = root[4..];
-        return root.StartsWith(@"\\", StringComparison.Ordinal)
-            || (root.Length >= 2 && root[1] == ':' && new DriveInfo(root).DriveType == DriveType.Network);
+        // 「~」があると、GetFullPath が短い名前を直そうとしてファイルを見るので、ファイル名に使えない文字に変えておく
+        var full = Path.GetFullPath(target.Replace('~', '|'));
+        return Path.TrimEndingDirectorySeparator(full.Replace('|', '~'));
     }
 
     /// <summary>

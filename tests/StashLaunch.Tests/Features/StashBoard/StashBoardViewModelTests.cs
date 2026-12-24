@@ -108,8 +108,8 @@ public class StashBoardViewModelTests
         icon.Freeze();
         context.LoadIcon = item => item.IsRemote ? pending.Task : Task.FromResult<ImageSource?>(icon);
 
-        // \\.\ で始まるパスはネットワークの場所として扱うので、本物のネットワークを使わずに試せる
-        Execute(board.DropCommand, new StashDrop(0, [@"\\.\" + context.CreateFile("remote.txt"), context.CreateFile("local.txt")], null));
+        // \\?\ で始まるパスはネットワークの場所として扱うので、本物のネットワークを使わずに試せる
+        Execute(board.DropCommand, new StashDrop(0, [@"\\?\" + context.CreateFile("remote.txt"), context.CreateFile("local.txt")], null));
         await WaitUntilAsync(() => TargetsOf(board).Count == 2 && board.Tiles[1].Icon.Value is not null);
 
         board.Tiles[0].Item!.IsRemote.Should().BeTrue();
