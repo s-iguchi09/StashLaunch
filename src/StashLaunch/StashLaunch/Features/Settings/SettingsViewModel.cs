@@ -74,7 +74,8 @@ public sealed class SettingsViewModel : IDisposable
             .Subscribe(input => OnHotkeyTyped(input.Text, input.Version))
             .AddTo(ref _disposables);
 
-        _acceptedShowHotkey = current.ShowHotkey;
+        // 読み取れない設定のときは、本体が既定のキーを使っている
+        _acceptedShowHotkey = HotkeyGesture.TryParse(current.ShowHotkey, out _) ? current.ShowHotkey : AppSettings.DefaultShowHotkey;
         _acceptedStashHotkey = current.StashHotkey;
         _handledStashText = current.StashHotkey.Trim();
         StashHotkey = new BindableReactiveProperty<string>(current.StashHotkey).AddTo(ref _disposables);

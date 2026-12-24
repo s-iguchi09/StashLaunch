@@ -130,6 +130,27 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.StashHotkey.Should().Be("shift+alt+space");
     }
 
+    /// <summary>窓を出すホットキーの設定を読み取れないときは、代わりに使っている既定のキーと同じキーを断る。直して空いたら保存する。</summary>
+    [Fact]
+    public async Task StashHotkey_窓を出すホットキーを読み取れなければ既定のキーと比べる()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        _store.Save(_store.Current with { ShowHotkey = "foo" });
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        viewModel.StashHotkey.Value = AppSettings.DefaultShowHotkey;
+        await viewModel.FlushAsync();
+        viewModel.StashHotkeyError.Value.Should().NotBeEmpty();
+        _store.Current.StashHotkey.Should().Be("Ctrl+Alt+P");
+
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+F6";
+        await viewModel.FlushAsync();
+
+        viewModel.StashHotkeyError.Value.Should().BeEmpty();
+        _store.Current.StashHotkey.Should().Be(AppSettings.DefaultShowHotkey);
+    }
+
     /// <summary>窓を出すホットキーが前のキーへ戻り、登録するホットキーと同じになったら、本体が登録するほうも前のキーに戻す。それを欄で知らせ、保存し直さない。</summary>
     [Fact]
     public async Task FellBack_登録するホットキーと同じになったら戻す()
