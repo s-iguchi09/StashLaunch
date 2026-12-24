@@ -58,14 +58,14 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>待ち行列に、終わっていない操作が無いかどうか。</summary>
     private readonly ReactiveProperty<bool> _isIdle = new(true);
 
-    /// <summary>項目の ID ごとの、メモを確定した回数。保存に失敗した入力を、後から確定した値より優先して戻さないために数える。</summary>
-    private readonly Dictionary<long, int> _memoCommits = [];
+    /// <summary>メモを確定した回数。確定ごとの番号にして、保存の結果が最後に確定したもののものかを見分ける。</summary>
+    private int _memoCommits;
 
     /// <summary>
-    /// 項目の ID ごとの、確定したがまだ表示に出ていないメモと、それを保存できたかどうか。
+    /// 項目の ID ごとの、確定したがまだ表示に出ていないメモと、確定の番号と、保存が終わったかどうか。
     /// この間に書き直すときは、表示の古いメモではなく、これを元にする。
     /// </summary>
-    private readonly Dictionary<long, (string Memo, bool Saved)> _pendingMemos = [];
+    private readonly Dictionary<long, (string Memo, int Commit, bool Saved)> _pendingMemos = [];
 
     /// <summary>項目の ID ごとの、保存できなかったメモ。項目のマスを次に出したときに、入力した文のまま編集を続ける。読み込みにも失敗してマスが無いときのために、マスとは別に持つ。</summary>
     private readonly Dictionary<long, string> _unsavedMemos = [];
@@ -945,12 +945,10 @@ public sealed class StashBoardViewModel : IDisposable
         Tiles.Clear();
         Groups.Clear();
 
-        // 保存できたメモは、読み直した項目に入っているので、覚えておかなくてよい
-        foreach (var (item, _, _) in rows)
-        {
-            if (_pendingMemos.TryGetValue(item.Id, out var pending) && pending.Saved)
-                _pendingMemos.Remove(item.Id);
-        }
+        // 保存の直後に必ず読み直すので、ここへ来るのは保存より後に読んだ結果だけ。
+        // 保存できたメモは、ほかのタブの項目のものも、次に出すときに読み直すので、覚えておかなくてよい
+        foreach (var savedId in _pendingMemos.Where(pending => pending.Value.Saved).Select(pending => pending.Key).ToList())
+            _pendingMemos.Remove(savedId);
 
         if (tab.IsManual)
         {
@@ -1478,8 +1476,8 @@ public sealed class StashBoardViewModel : IDisposable
         if (memo == LatestMemo(item))
             return;
 
-        var commit = _memoCommits[item.Id] = _memoCommits.GetValueOrDefault(item.Id) + 1;
-        _pendingMemos[item.Id] = (memo, false);
+        var commit = ++_memoCommits;
+        _pendingMemos[item.Id] = (memo, commit, false);
 
         // 保存し直すときに、前の失敗の案内を残さない
         Message.Value = string.Empty;
@@ -1489,12 +1487,18 @@ public sealed class StashBoardViewModel : IDisposable
             var saved = await TryRunAsync(() => _mediator.SendAsync(new SetItemMemoCommand(item.Id, memo), ct), "メモの保存");
 
             // 同じ項目を後から確定していたら、その値を残す
-            if (_memoCommits.GetValueOrDefault(item.Id) == commit)
+            if (_pendingMemos.TryGetValue(item.Id, out var pending) && pending.Commit == commit)
             {
-                if (saved.Succeeded)
+                if (saved is { Succeeded: true, Value: true })
                 {
                     // 読み直して表示に出るまで覚えておく
-                    _pendingMemos[item.Id] = (memo, true);
+                    _pendingMemos[item.Id] = (memo, commit, true);
+                }
+                else if (saved.Succeeded)
+                {
+                    // 保存を待つ間に、外したり、同じ対象のある別のタブへ移したりして、項目が無くなっていた
+                    _pendingMemos.Remove(item.Id);
+                    Message.Value = $"「{item.DisplayName}」が無くなっていたため、メモを保存できませんでした。";
                 }
                 else
                 {

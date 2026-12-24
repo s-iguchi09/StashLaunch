@@ -165,6 +165,21 @@ public class StashBoardMemoTests
         board.Tiles[0].EditingMemo.Value.Should().Be("途中");
     }
 
+    /// <summary>確定する前に項目が無くなっていたら、保存できなかったことを知らせる。</summary>
+    [Fact]
+    public async Task CommitMemo_項目が無くなっていれば知らせる()
+    {
+        using var context = new StashTestContext();
+        using var board = await CreateBoardAsync(context, context.Mediator, "a.txt", "b.txt");
+        await context.Mediator.SendAsync(new UnstashItemCommand(board.Tiles[0].Item!.Id));
+
+        await CommitAsync(board, 0, "A");
+
+        board.Message.Value.Should().Contain("a.txt").And.Contain("保存できませんでした");
+        (await MemosAsync(context)).Should().Equal(string.Empty);
+        board.Tiles.Should().NotContain(t => t.IsEditingMemo.Value);
+    }
+
     /// <summary>検索から外した項目も、メモごと元に戻せる。同じ対象を登録し直していても、メモを戻す。</summary>
     [Theory]
     [InlineData(false)]
