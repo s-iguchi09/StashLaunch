@@ -340,6 +340,7 @@ public sealed class ShellController(
     private void ChangeHotkeys(AppSettings current)
     {
         var registered = _registeredStashHotkey;
+        var previous = _isStashHotkeyActive ? registered! : string.Empty;
         if (current.StashHotkey != registered)
         {
             hotkey.Unregister(HotkeyAction.StashSelection);
@@ -352,8 +353,49 @@ public sealed class ShellController(
         // 窓を出すホットキーと重なって使えなかったものが、空いて使えるようになることがあるので、使えていなければもう一度試す
         // 窓を出すホットキーを戻すときに設定を読み直すので、変わったかは今の設定で確かめ直す
         var stashChanged = settings.Current.StashHotkey != registered;
+        if (stashChanged)
+            RestoreDuplicateStashHotkey(previous);
         if (stashChanged || !_isStashHotkeyActive)
             RegisterStashHotkey(showFailure: stashChanged);
+    }
+
+    /// <summary>
+    /// 選んだ項目を登録するホットキーが、窓を出すホットキーと同じキーに変わっていたら、設定を前のキーに戻して知らせる。
+    /// </summary>
+    /// <remarks>
+    /// 設定の窓でも同じキーは断るが、窓を出すホットキーを登録できずに前のキーへ戻したときや、設定ファイルを手で書き換えたときは、保存した後で同じになる。
+    /// </remarks>
+    /// <param name="previous">変わる前に登録できていたキー。無ければ空。</param>
+    private void RestoreDuplicateStashHotkey(string previous)
+    {
+        var text = settings.Current.StashHotkey;
+        if (!HotkeyGesture.TryParse(text, out var gesture) || gesture != _activeHotkey?.Gesture)
+            return;
+
+        // 前のキーを窓を出すホットキーに使ったときは、使わない設定にする
+        var restored = HotkeyGesture.TryParse(previous, out var fallback) && fallback != gesture ? previous : string.Empty;
+        logger.LogWarning("選んだ項目を登録するホットキーが、窓を出すホットキーと同じなので戻しました。{Hotkey}", text);
+        try
+        {
+            _restoringHotkey = true;
+            settings.Update(current => current.StashHotkey == text ? current with { StashHotkey = restored } : current);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "選んだ項目を登録するホットキーの設定を戻せませんでした。");
+            settings.SetCurrentUnsaved(settings.Current with { StashHotkey = restored });
+        }
+        finally
+        {
+            _restoringHotkey = false;
+        }
+
+        hotkeyFallback.ReportStash(text, restored);
+        tray.ShowWarning(
+            $"{text} を使えません",
+            restored.Length > 0
+                ? $"窓を出すホットキーと同じです。選んだ項目を登録するホットキーは {restored} のままにしました。"
+                : "窓を出すホットキーと同じです。選んだ項目を登録するホットキーは、使わない設定にしました。");
     }
 
     /// <summary>

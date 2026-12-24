@@ -130,7 +130,7 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.StashHotkey.Should().Be("shift+alt+space");
     }
 
-    /// <summary>窓を出すホットキーが前のキーへ戻り、登録するホットキーと同じになったら、登録するほうも前のキーに戻して知らせる。</summary>
+    /// <summary>窓を出すホットキーが前のキーへ戻り、登録するホットキーと同じになったら、本体が登録するほうも前のキーに戻す。それを欄で知らせ、保存し直さない。</summary>
     [Fact]
     public async Task FellBack_登録するホットキーと同じになったら戻す()
     {
@@ -143,6 +143,13 @@ public sealed class SettingsViewModelTests : IDisposable
         {
             _store.Update(s => s with { ShowHotkey = AppSettings.DefaultShowHotkey });
             _fallback.Report("Ctrl+Alt+F5", AppSettings.DefaultShowHotkey);
+        });
+
+        // 常駐の処理が、2 つが同じキーになったので、登録するほうを前のキーに戻したとする
+        using var duplicated = _store.Changed.Where(s => s.ShowHotkey == s.StashHotkey).Subscribe(_ =>
+        {
+            _store.Update(s => s with { StashHotkey = "Ctrl+Alt+P" });
+            _fallback.ReportStash(AppSettings.DefaultShowHotkey, "Ctrl+Alt+P");
         });
         viewModel.StashHotkey.Value = AppSettings.DefaultShowHotkey;
         await viewModel.FlushAsync();

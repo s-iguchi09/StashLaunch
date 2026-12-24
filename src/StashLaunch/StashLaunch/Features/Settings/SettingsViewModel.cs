@@ -109,6 +109,10 @@ public sealed class SettingsViewModel : IDisposable
             .ObserveOnCurrentSynchronizationContext()
             .Subscribe(ShowFallback)
             .AddTo(ref _disposables);
+        hotkeyFallback.StashFellBack
+            .ObserveOnCurrentSynchronizationContext()
+            .Subscribe(ShowStashFallback)
+            .AddTo(ref _disposables);
     }
 
     /// <summary>表示形式の選択肢。</summary>
@@ -264,9 +268,6 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>最後に受け付けた、登録するホットキー。窓を出すホットキーと同じキーを受け付けないために使う。</summary>
     private string _acceptedStashHotkey;
 
-    /// <summary>その前に受け付けていた、登録するホットキー。窓を出すホットキーが前のキーへ戻って同じキーになったときに、戻すのに使う。</summary>
-    private string _previousStashHotkey = string.Empty;
-
     /// <summary>最後に確かめた、登録するホットキー。まだ確かめていない入力があるかを見分けるのに使う。</summary>
     private string? _handledStashText;
 
@@ -284,11 +285,12 @@ public sealed class SettingsViewModel : IDisposable
     /// <param name="fallback">登録できなかったキーと、登録し直した前のキー。</param>
     private void ShowFallback(HotkeyFallback fallback)
     {
+        // 後から断った入力があっても、受け付けたキーが戻ったことは覚えておく
+        if (fallback.Failed == _acceptedShowHotkey)
+            _acceptedShowHotkey = fallback.Restored;
         if (fallback.Failed != _handledText)
             return;
 
-        _acceptedShowHotkey = fallback.Restored;
-        RevertDuplicateStashHotkey();
         HotkeyError.Value = $"{fallback.Failed} はほかのアプリが使っているようです。{fallback.Restored} のままにしました。";
         if (_handledVersion != _inputVersion)
             return;
@@ -393,7 +395,6 @@ public sealed class SettingsViewModel : IDisposable
         }
 
         StashHotkeyError.Value = string.Empty;
-        _previousStashHotkey = _acceptedStashHotkey;
         _acceptedStashHotkey = hotkey;
         Enqueue(settings => settings with { StashHotkey = hotkey });
 
@@ -403,22 +404,22 @@ public sealed class SettingsViewModel : IDisposable
     }
 
     /// <summary>
-    /// 窓を出すホットキーが前のキーへ戻ったために、登録するホットキーと同じキーになったら、登録するほうを前に受け付けたキーに戻して知らせる。
-    /// 窓を出すホットキーを変えて空いたキーを、登録するほうに入れた後で起きる。
+    /// 登録するホットキーが窓を出すホットキーと同じになり、本体が前のキーへ戻したことを知らせる。
+    /// 窓を出すホットキーを変えて空いたキーを登録するほうに入れた後で、窓を出すホットキーが前のキーへ戻ったときなどに起きる。
+    /// 入力欄には断った入力を残し、窓を出すホットキーを変えたら確かめ直す。
     /// </summary>
-    private void RevertDuplicateStashHotkey()
+    /// <param name="fallback">使えなかったキーと、戻したキー。</param>
+    private void ShowStashFallback(HotkeyFallback fallback)
     {
-        if (!IsSameHotkey(_acceptedStashHotkey, _acceptedShowHotkey))
+        if (fallback.Failed != _acceptedStashHotkey)
             return;
 
-        // 前のキーまで同じなら、使わない設定にする
-        var restored = IsSameHotkey(_previousStashHotkey, _acceptedShowHotkey) ? string.Empty : _previousStashHotkey;
-        _acceptedStashHotkey = restored;
+        _acceptedStashHotkey = fallback.Restored;
+        if (fallback.Failed != _handledStashText)
+            return;
 
-        // 入力欄には断った入力を残し、窓を出すホットキーを変えたら確かめ直す
         _isStashHotkeyDuplicate = true;
         StashHotkeyError.Value = DuplicateStashHotkeyMessage;
-        Enqueue(settings => settings with { StashHotkey = restored });
     }
 
     /// <summary>登録するホットキーが、窓を出すホットキーと同じときのお知らせ。</summary>
