@@ -61,11 +61,12 @@ public sealed class MainWindowViewModel : IDisposable
             })
             .AddTo(ref _disposables);
 
-        // 検索で Stash を変えるときは、グリッドの操作と同じ順番待ちに乗せ、終わったらグリッドを読み直す
+        // 検索で Stash を変えるときは、グリッドの操作と同じ順番待ちに乗せ、終わったらグリッドを読み直す。
+        // 外したときは、メモごと元に戻せるよう、グリッドで外したときと同じ履歴に載せる
         Search = new InstantSearchViewModel(
             mediator,
             SearchText,
-            change => Board.EnqueueExternalChangeAsync(change, _ => true),
+            change => Board.EnqueueExternalChangeAsync(change, _ => true, toggled => toggled.Removed),
             searchLogger ?? NullLogger<InstantSearchViewModel>.Instance).AddTo(ref _disposables);
 
         // 検索から起動したら、起動の記録が変わるので、自動のタブを読み直す

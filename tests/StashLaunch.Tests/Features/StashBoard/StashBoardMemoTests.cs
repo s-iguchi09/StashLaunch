@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using R3;
+using StashLaunch.Features.AppIndexing;
+using StashLaunch.Features.InstantSearch;
 using StashLaunch.Features.StashBoard;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shared.Persistence;
@@ -161,6 +163,27 @@ public class StashBoardMemoTests
 
         board.Tiles[0].IsEditingMemo.Value.Should().BeTrue();
         board.Tiles[0].EditingMemo.Value.Should().Be("途中");
+    }
+
+    /// <summary>検索から外した項目も、メモごと元に戻せる。同じ対象を登録し直していても、メモを戻す。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Undo_検索から外した項目をメモごと戻す(bool restash)
+    {
+        using var context = new StashTestContext();
+        using var board = await CreateBoardAsync(context, context.Mediator, "a.txt", "b.txt");
+        await CommitAsync(board, 0, "A");
+        var item = board.Tiles[0].Item!;
+        var toggle = new ToggleStashCommand(StashDatabase.DefaultTabId, new IndexEntry(item.Kind, item.Target, item.DisplayName, string.Empty));
+        for (var i = 0; i < (restash ? 2 : 1); i++)
+            await board.EnqueueExternalChangeAsync(ct => context.Mediator.SendAsync(toggle, ct), _ => true, toggled => toggled.Removed);
+        await WaitUntilAsync(() => board.IsIdle);
+
+        Execute(board.UndoCommand, Unit.Default);
+        await WaitUntilAsync(() => board.IsIdle);
+
+        (await MemosAsync(context)).Should().Equal("A", string.Empty);
     }
 
     /// <summary>

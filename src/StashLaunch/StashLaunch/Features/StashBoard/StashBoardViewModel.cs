@@ -739,8 +739,9 @@ public sealed class StashBoardViewModel : IDisposable
     /// <typeparam name="T">結果の型。</typeparam>
     /// <param name="change">変更の処理。</param>
     /// <param name="isChanged">結果から、内容が変わったかを判断する処理。</param>
+    /// <param name="removed">結果から、元に戻せるようにする外した項目を取り出す処理。省略すると、履歴に載せない。</param>
     /// <returns>変更の結果。変更の処理が投げた例外は、このタスクで投げる。</returns>
-    public Task<T> EnqueueExternalChangeAsync<T>(Func<CancellationToken, ValueTask<T>> change, Func<T, bool> isChanged)
+    public Task<T> EnqueueExternalChangeAsync<T>(Func<CancellationToken, ValueTask<T>> change, Func<T, bool> isChanged, Func<T, StashItem?>? removed = null)
     {
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         Enqueue(async ct =>
@@ -748,6 +749,8 @@ public sealed class StashBoardViewModel : IDisposable
             try
             {
                 var result = await change(ct);
+                if (removed?.Invoke(result) is { } item)
+                    PushUndo(new ItemUndo(item));
                 if (isChanged(result))
                 {
                     try

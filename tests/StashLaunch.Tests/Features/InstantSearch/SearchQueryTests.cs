@@ -91,11 +91,11 @@ public class SearchQueryTests
         await context.Mediator.SendAsync(new StashItemsCommand(Tab, [a], 0));
         var app = new IndexEntry(StashItemKind.App, @"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "電卓", "アプリ");
 
-        (await context.Mediator.SendAsync(new ToggleStashCommand(Tab, app))).Should().BeTrue();
+        (await context.Mediator.SendAsync(new ToggleStashCommand(Tab, app))).IsStashed.Should().BeTrue();
         var items = await context.Mediator.QueryAsync(new GetTabItemsQuery(Tab));
         items.Select(item => (item.Kind, item.DisplayName)).Should().Equal((StashItemKind.File, "a.txt"), (StashItemKind.App, "電卓"));
 
-        (await context.Mediator.SendAsync(new ToggleStashCommand(Tab, app))).Should().BeFalse();
+        (await context.Mediator.SendAsync(new ToggleStashCommand(Tab, app))).IsStashed.Should().BeFalse();
         (await context.TargetsAsync()).Should().Equal(a);
     }
 }

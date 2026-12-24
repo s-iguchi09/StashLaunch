@@ -21,7 +21,7 @@ public sealed class InstantSearchViewModel : IDisposable
     private readonly IMediator _mediator;
 
     /// <summary>Stash を変える処理を、グリッドの操作と同じ順番待ちで行う処理。</summary>
-    private readonly Func<Func<CancellationToken, ValueTask<bool>>, Task<bool>> _runStashChange;
+    private readonly Func<Func<CancellationToken, ValueTask<ToggleStashResult>>, Task<ToggleStashResult>> _runStashChange;
 
     /// <summary>ログの出力先。</summary>
     private readonly ILogger _logger;
@@ -63,7 +63,7 @@ public sealed class InstantSearchViewModel : IDisposable
     public InstantSearchViewModel(
         IMediator mediator,
         Observable<string> searchText,
-        Func<Func<CancellationToken, ValueTask<bool>>, Task<bool>> runStashChange,
+        Func<Func<CancellationToken, ValueTask<ToggleStashResult>>, Task<ToggleStashResult>> runStashChange,
         ILogger logger)
     {
         _mediator = mediator;
@@ -325,7 +325,7 @@ public sealed class InstantSearchViewModel : IDisposable
         var generation = _shownGeneration;
         try
         {
-            var stashed = await _runStashChange(ct => _mediator.SendAsync(new ToggleStashCommand(StashDatabase.DefaultTabId, result.Entry), ct));
+            var (stashed, _) = await _runStashChange(ct => _mediator.SendAsync(new ToggleStashCommand(StashDatabase.DefaultTabId, result.Entry), ct));
 
             // 登録したかどうかと点数が変わるので、次に打ったときに候補を作り直す
             InvalidateContext();
@@ -337,7 +337,7 @@ public sealed class InstantSearchViewModel : IDisposable
                 row.IsStashed.Value = stashed;
             Message.Value = stashed
                 ? $"「{result.Name}」を Stash に追加しました。もう一度 Ctrl + P で外せます。"
-                : $"「{result.Name}」を Stash から外しました。";
+                : $"「{result.Name}」を Stash から外しました。検索欄を空にすると元に戻せます。";
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
