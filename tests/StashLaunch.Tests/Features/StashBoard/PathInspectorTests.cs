@@ -1,0 +1,75 @@
+using StashLaunch.Features.StashBoard;
+
+namespace StashLaunch.Tests.Features.StashBoard;
+
+/// <summary>
+/// <see cref="PathInspector"/> の、ネットワークの場所の見分け方のテスト。
+/// </summary>
+public class PathInspectorTests
+{
+    /// <summary>テストで使うリンクと、その先。先の形は、Windows から読んだときと同じにする。</summary>
+    private static readonly Dictionary<string, string> Links = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [@"C:\far"] = @"\\server\share",
+        [@"C:\near"] = @"C:\work\deep",
+        [@"C:\work\deep\up"] = @"..\..\far",
+        [@"C:\root"] = @"\work",
+        [@"C:\loop"] = @"C:\loop",
+        [@"C:\disk"] = @"Volume{01234567-89ab-cdef-0123-456789abcdef}\",
+        [@"C:\disk\far"] = @"\\server\share",
+        [@"C:\unc"] = @"unc\server\share",
+    };
+
+    /// <summary>途中のリンクの先がネットワークの場所かを見分ける。リンクが輪になっていても終わる。</summary>
+    /// <param name="path">調べるパス。</param>
+    /// <param name="expected">ネットワークへ接続するかどうか。</param>
+    [Theory]
+    [InlineData(@"C:\", false)]
+    [InlineData(@"C:\work\a.txt", false)]
+    [InlineData(@"\\server\share\a.txt", true)]
+    [InlineData(@"C:\far", false)]
+    [InlineData(@"C:\far\a.txt", true)]
+    [InlineData("C:/FAR/a.txt", true)]
+    [InlineData(@"C:\far\..\a.txt", false)]
+    [InlineData(@"C:\near\a.txt", false)]
+    [InlineData(@"C:\near\up\a.txt", true)]
+    [InlineData(@"C:\near\..\far\a.txt", true)]
+    [InlineData(@"C:\root\a.txt", false)]
+    [InlineData(@"C:\root\deep\up\a.txt", true)]
+    [InlineData(@"C:\loop\a.txt", true)]
+    [InlineData(@"C:\disk\a.txt", false)]
+    [InlineData(@"C:\disk\far\a.txt", true)]
+    [InlineData(@"C:\unc\a.txt", true)]
+    public void ReachesNetwork_リンクの先を見分ける(string path, bool expected) =>
+        new PathInspector(Links.GetValueOrDefault).ReachesNetwork(path).Should().Be(expected);
+
+    /// <summary>同じフォルダのものをいくつ調べても、リンクは 1 回だけ読む。</summary>
+    [Fact]
+    public void ReachesNetwork_読んだリンクを覚えておく()
+    {
+        var reads = new List<string>();
+        var paths = new PathInspector(path =>
+        {
+            reads.Add(path);
+            return null;
+        });
+
+        paths.ReachesNetwork(@"C:\work\deep\a.txt");
+        paths.ReachesNetwork(@"C:\work\deep\b.txt");
+
+        reads.Should().Equal(@"C:\work", @"C:\work\deep");
+    }
+
+    /// <summary>パスの書き方をそろえる。URL はそのまま返し、ネットワークの場所の短い名前は直さない。</summary>
+    [Fact]
+    public void Normalize_書き方をそろえる()
+    {
+        var paths = new PathInspector(Links.GetValueOrDefault);
+
+        paths.Normalize("C:/work/./x/../a/").Should().Be(@"C:\work\a");
+        paths.Normalize(@"C:\").Should().Be(@"C:\");
+        paths.Normalize("//server/share/a~1/").Should().Be(@"\\server\share\a~1");
+        paths.Normalize("C:/far/a~1/").Should().Be(@"C:\far\a~1");
+        paths.Normalize("https://example.com/~a/").Should().Be("https://example.com/~a/");
+    }
+}

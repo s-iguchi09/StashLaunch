@@ -71,8 +71,11 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     /// <returns>パスか URL の一覧。</returns>
     internal static IReadOnlyList<string> ReadTargets(IDataObject data)
     {
+        var paths = new PathInspector();
         var targets = StashDropBehavior.ReadTargets(data);
-        return targets.Count > 0 ? targets.Where(Remains).Select(StashTarget.Normalize).ToList() : ReadText(data.GetData(DataFormats.UnicodeText) as string);
+        return targets.Count > 0
+            ? targets.Where(target => Remains(target, paths)).Select(paths.Normalize).ToList()
+            : ReadText(data.GetData(DataFormats.UnicodeText) as string, paths);
     }
 
     /// <summary>
@@ -80,16 +83,18 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     /// ネットワークの場所は、窓を出すだけで接続しないよう調べず、残っているとみなす。
     /// </summary>
     /// <param name="target">パスか URL。</param>
+    /// <param name="paths">パスの行き先を見分けるもの。</param>
     /// <returns>残っていれば <see langword="true"/>。</returns>
-    private static bool Remains(string target) =>
-        StashDropBehavior.IsWebUrl(target) || StashTarget.ReachesNetwork(target) || Path.Exists(target);
+    private static bool Remains(string target, PathInspector paths) =>
+        StashDropBehavior.IsWebUrl(target) || (Path.IsPathFullyQualified(target) && (paths.ReachesNetwork(target) || Path.Exists(target)));
 
     /// <summary>
     /// 文字列の各行が、すべてこの PC にあるパスか URL なら読む。「パスのコピー」が付ける引用符は外す。
     /// </summary>
     /// <param name="text">文字列。</param>
+    /// <param name="paths">パスの行き先を見分けるもの。</param>
     /// <returns>パスか URL の一覧。1 行でも違うものがあれば空。</returns>
-    private static IReadOnlyList<string> ReadText(string? text)
+    private static IReadOnlyList<string> ReadText(string? text, PathInspector paths)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > MaxTextLength)
             return [];
@@ -97,10 +102,10 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(line => line.Length > 2 && line[0] == '"' && line[^1] == '"' ? line[1..^1] : line)
             .ToList();
-        if (!lines.TrueForAll(line => StashDropBehavior.IsWebUrl(line) || IsLocalPath(line)))
+        if (!lines.TrueForAll(line => StashDropBehavior.IsWebUrl(line) || IsLocalPath(line, paths)))
             return [];
 
-        return lines.Select(StashTarget.Normalize).ToList();
+        return lines.Select(paths.Normalize).ToList();
     }
 
     /// <summary>
@@ -111,8 +116,9 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     /// 利用者の資格情報を送ることがあるため。窓を出すたびに調べるので、利用者の操作の無いまま接続することになる。
     /// </remarks>
     /// <param name="text">調べる文字列。</param>
+    /// <param name="paths">パスの行き先を見分けるもの。</param>
     /// <returns>あるパスなら <see langword="true"/>。</returns>
-    private static bool IsLocalPath(string text) =>
+    private static bool IsLocalPath(string text, PathInspector paths) =>
         text.Length >= 3 && char.IsAsciiLetter(text[0]) && text[1] == ':' && Path.IsPathFullyQualified(text)
-        && !StashTarget.ReachesNetwork(text) && Path.Exists(text);
+        && !paths.ReachesNetwork(text) && Path.Exists(text);
 }

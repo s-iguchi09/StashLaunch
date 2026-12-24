@@ -1,5 +1,4 @@
 using StashLaunch.Features.EasyRegister;
-using StashLaunch.Features.StashBoard;
 using System.Windows;
 
 namespace StashLaunch.Tests.Features.EasyRegister;
@@ -19,29 +18,6 @@ public class ClipboardReaderTests
 
         string[] variants = [files[0].Replace('\\', '/'), files[0] + @"\", "//server/share/b~1/"];
         ClipboardReader.ReadTargets(new DataObject(DataFormats.FileDrop, variants)).Should().Equal(files[0], files[0], @"\\server\share\b~1");
-    }
-
-    /// <summary>途中のリンクの先がネットワークの場所なら、その先を調べる前に見分ける。リンクが輪になっていても終わる。</summary>
-    [Theory]
-    [InlineData(@"C:\work\a.txt", false)]
-    [InlineData(@"C:\", false)]
-    [InlineData(@"\\server\share\a.txt", true)]
-    [InlineData(@"C:\far\a.txt", true)]
-    [InlineData("C:/far/a.txt", true)]
-    [InlineData(@"C:\near\a.txt", false)]
-    [InlineData(@"C:\near\up\a.txt", true)]
-    [InlineData(@"C:\loop\a.txt", true)]
-    public void ReachesNetwork_リンクの先を見分ける(string path, bool expected)
-    {
-        var links = new Dictionary<string, string>
-        {
-            [@"C:\far"] = @"\\server\share",
-            [@"C:\near"] = @"C:\work",
-            [@"C:\work\up"] = @"..\far",
-            [@"C:\loop"] = @"C:\loop",
-        };
-
-        StashTarget.ReachesNetwork(path, link => links.GetValueOrDefault(System.IO.Path.GetFullPath(link))).Should().Be(expected);
     }
 
     /// <summary>文字列は、すべての行が、あるパスか URL のときだけ読む。引用符は外す。</summary>

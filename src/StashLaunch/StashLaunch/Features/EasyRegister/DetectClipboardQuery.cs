@@ -43,8 +43,9 @@ public sealed class DetectClipboardQueryHandler(IClipboardReader clipboard, Stas
         using var transaction = connection.BeginTransaction(deferred: true);
 
         // ドラッグで登録したものは、渡されたときの書き方のまま保存しているので、そろえてから比べる
+        var paths = new PathInspector();
         var items = TabRows.LoadAll(connection, transaction).SelectMany(tab => StashItemRows.LoadTab(connection, transaction, tab.Id))
-            .Select(item => (item.Kind, Target: StashTarget.Normalize(item.Target))).ToList();
+            .Select(item => (item.Kind, Target: paths.Normalize(item.Target))).ToList();
         return targets.Where(target => !items.Exists(item => StashTarget.IsSame(item.Kind, item.Target, KindOf(target), target))).ToList();
     }
 
