@@ -11,6 +11,9 @@ internal sealed class ClickDetector(int count, int maxGap, int tolerance)
     /// <summary>1 回のクリックとみなす、押してから放すまでの長さの上限(ミリ秒)。</summary>
     private const int MaxHold = 500;
 
+    /// <summary>ボタンを押していて、クリックになるかもしれないかどうか。この間だけ、カーソルの動きを渡す。</summary>
+    public bool IsPressed { get; private set; }
+
     /// <summary>続けてクリックした回数。押している途中のものも含む。</summary>
     private int _clicks;
 
@@ -28,10 +31,22 @@ internal sealed class ClickDetector(int count, int maxGap, int tolerance)
     /// <param name="y">カーソルの位置(縦)。</param>
     public void Press(int time, int x, int y)
     {
-        var continues = _clicks > 0 && unchecked(time - _downAt) <= maxGap && IsNear(x, y);
+        var continues = _clicks > 0 && unchecked((uint)(time - _downAt)) <= (uint)maxGap && IsNear(x, y);
         _clicks = continues ? _clicks + 1 : 1;
         _downAt = time;
         _origin = (x, y);
+        IsPressed = true;
+    }
+
+    /// <summary>
+    /// ボタンを押している間にカーソルが動いたときに呼ぶ。一度でも離れたら、元の位置に戻って放してもクリックとみなさない。
+    /// </summary>
+    /// <param name="x">カーソルの位置(横)。</param>
+    /// <param name="y">カーソルの位置(縦)。</param>
+    public void Move(int x, int y)
+    {
+        if (IsPressed && !IsNear(x, y))
+            Cancel();
     }
 
     /// <summary>
@@ -43,10 +58,11 @@ internal sealed class ClickDetector(int count, int maxGap, int tolerance)
     /// <returns>済んだら <see langword="true"/>。</returns>
     public bool Release(int time, int x, int y)
     {
+        IsPressed = false;
         if (_clicks == 0)
             return false;
 
-        if (unchecked(time - _downAt) > MaxHold || !IsNear(x, y))
+        if (unchecked((uint)(time - _downAt)) > MaxHold || !IsNear(x, y))
         {
             _clicks = 0;
             return false;
@@ -62,7 +78,11 @@ internal sealed class ClickDetector(int count, int maxGap, int tolerance)
     /// <summary>
     /// ほかのボタンを押したときや、対象ではない場所で押したときに呼び、数え直す。
     /// </summary>
-    public void Cancel() => _clicks = 0;
+    public void Cancel()
+    {
+        _clicks = 0;
+        IsPressed = false;
+    }
 
     /// <summary>
     /// 最後に押した位置の近くかどうかを返す。

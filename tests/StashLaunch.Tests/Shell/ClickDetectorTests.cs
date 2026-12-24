@@ -34,6 +34,21 @@ public class ClickDetectorTests
         _single.Release(3050, 100, 100).Should().BeFalse();
     }
 
+    /// <summary>途中で離れたら、押した位置に戻って放しても知らせない。少しの動きなら知らせる。</summary>
+    [Theory]
+    [InlineData(120, false)]
+    [InlineData(105, true)]
+    public void Release_途中で離れたら知らせない(int movedTo, bool expected)
+    {
+        _single.Press(1000, 100, 100);
+        _single.IsPressed.Should().BeTrue();
+        _single.Move(movedTo, 100);
+        _single.Move(100, 100);
+
+        _single.Release(1200, 100, 100).Should().Be(expected);
+        _single.IsPressed.Should().BeFalse();
+    }
+
     /// <summary>ダブルクリックで 1 度だけ知らせ、続けた 3 回目では知らせない。</summary>
     [Fact]
     public void Release_ダブルクリックで1度だけ知らせる()

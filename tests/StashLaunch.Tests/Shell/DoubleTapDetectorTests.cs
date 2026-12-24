@@ -28,6 +28,36 @@ public class DoubleTapDetectorTests
         Tap(unchecked(int.MaxValue + 100)).Should().BeTrue();
     }
 
+    /// <summary>ほかのキーなどを押している間の 1 回は数えない。</summary>
+    [Fact]
+    public void Release_ほかに押しているものがあれば数えない()
+    {
+        _detector.Press(1000, isAlone: false);
+        _detector.Release(1050).Should().BeFalse();
+        Tap(1200).Should().BeFalse();
+        _detector.Press(1400, isAlone: false);
+        _detector.Release(1450).Should().BeFalse();
+    }
+
+    /// <summary>時刻の差が符号付きの範囲を超えるほど間が空いても、続けて押したとみなさない。</summary>
+    [Fact]
+    public void Release_とても長く空いたら数え直す()
+    {
+        Tap(1000).Should().BeFalse();
+        Tap(unchecked(1050 + int.MinValue)).Should().BeFalse();
+    }
+
+    /// <summary>押したまま初めの状態に戻すと、次の押し下げから数える。</summary>
+    [Fact]
+    public void Reset_押していたことも忘れる()
+    {
+        _detector.Press(1000);
+        _detector.Reset();
+
+        Tap(5000).Should().BeFalse();
+        Tap(5200).Should().BeTrue();
+    }
+
     /// <summary>間が空いたら、後のほうを 1 回目として数え直す。</summary>
     [Fact]
     public void Release_間が空いたら数え直す()

@@ -31,15 +31,16 @@ internal sealed class DoubleTapDetector
     /// Ctrl を押したときに呼ぶ。
     /// </summary>
     /// <param name="time">時刻(ミリ秒)。桁あふれで負の値に戻ってもよい。</param>
-    public void Press(int time)
+    /// <param name="isAlone">ほかのキーやマウスのボタンを押していないかどうか。押していれば、数えない。</param>
+    public void Press(int time, bool isAlone = true)
     {
         if (_isDown)
             return;
 
         _isDown = true;
-        _isClean = true;
+        _isClean = isAlone;
         _downAt = time;
-        if (_firstUpAt is { } firstUpAt && unchecked(time - firstUpAt) > MaxGap)
+        if (_firstUpAt is { } firstUpAt && unchecked((uint)(time - firstUpAt)) > MaxGap)
             _firstUpAt = null;
     }
 
@@ -54,7 +55,7 @@ internal sealed class DoubleTapDetector
             return false;
 
         _isDown = false;
-        if (!_isClean || unchecked(time - _downAt) > MaxHold)
+        if (!_isClean || unchecked((uint)(time - _downAt)) > MaxHold)
         {
             _firstUpAt = null;
             return false;
@@ -77,5 +78,14 @@ internal sealed class DoubleTapDetector
     {
         _isClean = false;
         _firstUpAt = null;
+    }
+
+    /// <summary>
+    /// 押しているかどうかも含めて、初めの状態に戻す。通知を受け取っていなかった間に、放されているかもしれないときに呼ぶ。
+    /// </summary>
+    public void Reset()
+    {
+        _isDown = false;
+        Cancel();
     }
 }

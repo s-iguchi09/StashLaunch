@@ -99,7 +99,7 @@ public sealed class ShellController(
             .AddTo(ref _disposables);
         inputSummon.Summoned
             .ObserveOn(SynchronizationContext.Current!)
-            .Subscribe(method => Send(method == SummonMethod.DoubleTap ? new ToggleLauncherCommand(method) : new ShowLauncherCommand(method)))
+            .Subscribe(OnInputSummoned)
             .AddTo(ref _disposables);
         tray.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _disposables);
         tray.ExitRequested.Subscribe(_ => Send(new ExitApplicationCommand())).AddTo(ref _disposables);
@@ -161,6 +161,26 @@ public sealed class ShellController(
         _indexFolders = settings.Current.IndexFolders;
         indexer.Start(_indexFolders);
         _ = RefreshContextMenuStateAsync();
+    }
+
+    /// <summary>
+    /// Ctrl の 2 回押しでは窓を出し入れし、マウスの操作では窓を出す。全画面のアプリを使っている間は出さない。
+    /// </summary>
+    /// <param name="method">呼び出した方法。</param>
+    private void OnInputSummoned(SummonMethod method)
+    {
+        // 隠すのは、全画面のアプリの上でも行う
+        var hides = method == SummonMethod.DoubleTap && window.IsOpen;
+        if (!hides && FullScreenDetector.IsFullScreenAtCursor())
+        {
+            logger.LogDebug("全画面のアプリを使っているので、窓を出しませんでした。{Method}", method);
+            return;
+        }
+
+        if (method == SummonMethod.DoubleTap)
+            Send(new ToggleLauncherCommand(method));
+        else
+            Send(new ShowLauncherCommand(method));
     }
 
     /// <summary>
