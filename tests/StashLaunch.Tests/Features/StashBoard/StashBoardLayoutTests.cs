@@ -203,6 +203,28 @@ public class StashBoardLayoutTests
         board.Tabs.Where(t => t.IsSelected.Value).Select(t => t.Kind).Should().Equal(TabKind.Frequent);
     }
 
+    /// <summary>初期のタブの選び直しを待っている間に利用者がタブを選んだら、その選択を残す。</summary>
+    [Fact]
+    public async Task ApplyInitialTab_待つ間に選んだタブを残す()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        await Task.Yield();
+        board.ApplyAutoTabs(frequent: false, recent: true, category: true);
+        await board.LoadAsync();
+        board.InitialTab = InitialTab.Frequent;
+
+        // 見出しを読み直す前に、窓を出して「履歴」を選ぶ
+        board.ApplyAutoTabs(frequent: true, recent: true, category: true);
+        board.ApplyInitialTab();
+        Execute(board.SelectTabCommand, board.Tabs.Single(t => t.Kind == TabKind.Recent));
+        await WaitUntilAsync(() => board.Tabs.Count == 4);
+        await board.LoadAsync();
+        await Task.Delay(200);
+
+        board.CurrentTab.Value.Kind.Should().Be(TabKind.Recent);
+    }
+
     /// <summary>保存の前に同じ項目のメモを開き直して元に戻したら、最後に確定した値を残す。</summary>
     [Fact]
     public async Task CommitMemo_保存の前に元へ戻した値を残す()

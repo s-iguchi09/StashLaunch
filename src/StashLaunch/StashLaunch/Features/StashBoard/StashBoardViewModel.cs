@@ -427,6 +427,9 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>窓を出したときに開くタブ。設定で変わる。</summary>
     public InitialTab InitialTab { get; set; } = InitialTab.FirstTab;
 
+    /// <summary>タブを切り替えた回数。待ち行列に積んだ初期のタブの選び直しより後に、利用者が選んだタブを上書きしないために数える。</summary>
+    private int _tabSelections;
+
     /// <summary>初めの読み込みで、初期のタブを開いたかどうか。開く前に切り替えると、データベースを開く前に読み込んでしまう。</summary>
     private bool _initialTabApplied;
 
@@ -440,10 +443,13 @@ public sealed class StashBoardViewModel : IDisposable
 
         SelectInitialTab();
 
-        // 自動のタブを出し直す読み込みが待ち行列にあると、今の見出しには初期のタブが無いことがあるので、その後にもう一度選ぶ
+        // 自動のタブを出し直す読み込みが待ち行列にあると、今の見出しには初期のタブが無いことがあるので、その後にもう一度選ぶ。
+        // それまでに窓を出してタブを選んでいたら、その選択を残す
+        var selections = _tabSelections;
         Enqueue(_ =>
         {
-            SelectInitialTab();
+            if (_tabSelections == selections)
+                SelectInitialTab();
             return ValueTask.CompletedTask;
         });
     }
@@ -1346,6 +1352,7 @@ public sealed class StashBoardViewModel : IDisposable
         if (ReferenceEquals(tab, CurrentTab.Value) || !Tabs.Contains(tab))
             return;
 
+        _tabSelections++;
         CollapseExpansion();
         SelectedIndex.Value = -1;
         Message.Value = string.Empty;
