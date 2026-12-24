@@ -56,7 +56,7 @@ public sealed class MainWindowViewModel : IDisposable
         Clipboard = new ClipboardStashViewModel(
             mediator,
             SearchText.Select(string.IsNullOrEmpty),
-            Board.StashToCurrentTab,
+            Board.BeginStashToCurrentTab,
             clipboardLogger ?? NullLogger<ClipboardStashViewModel>.Instance).AddTo(ref _disposables);
 
         // Esc は、フォルダの中身を展開していれば閉じ、検索欄に文字があれば消してグリッドに戻り、どちらも無ければ窓を隠す

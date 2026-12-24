@@ -5,7 +5,7 @@ using StashLaunch.Shared.Mediator;
 namespace StashLaunch.Features.EasyRegister;
 
 /// <summary>
-/// コピーした項目を Stash するボタンの ViewModel。窓を出したときだけクリップボードを調べ、常には見張らない。
+/// コピーした項目を Stash するボタンの ViewModel。窓が前面に出たときと登録するときだけクリップボードを調べ、常には見張らない。
 /// </summary>
 public sealed class ClipboardStashViewModel : IDisposable
 {
@@ -23,12 +23,12 @@ public sealed class ClipboardStashViewModel : IDisposable
     /// </summary>
     /// <param name="mediator">要求の送り先。</param>
     /// <param name="isSearchEmpty">検索欄が空かどうか。文字があるときは、文字に重ならないようボタンを出さない。</param>
-    /// <param name="stash">パスか URL の一覧を登録する処理。</param>
+    /// <param name="beginStash">登録先を決め、パスか URL の一覧を登録する処理を返す処理。読んでいる間にタブを変えても、選んだときのタブに登録するため。</param>
     /// <param name="logger">ログの出力先。</param>
     public ClipboardStashViewModel(
         IMediator mediator,
         Observable<bool> isSearchEmpty,
-        Action<IReadOnlyList<string>> stash,
+        Func<Action<IReadOnlyList<string>>> beginStash,
         ILogger<ClipboardStashViewModel> logger)
     {
         _requests.AddTo(ref _disposables);
@@ -38,20 +38,10 @@ public sealed class ClipboardStashViewModel : IDisposable
         _requests.SubscribeAwait(
             async (detects, cancellationToken) =>
             {
-                _targets.Value = [];
-                if (!detects)
-                    return;
-
-                try
-                {
-                    var targets = await mediator.QueryAsync(new DetectClipboardQuery(), cancellationToken);
-                    if (!cancellationToken.IsCancellationRequested)
-                        _targets.Value = targets;
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    logger.LogError("コピーした項目を調べられませんでした。{Type} 0x{HResult:X8}", ex.GetType().Name, ex.HResult);
-                }
+                // 前面に戻ったときに調べ直す間は、押そうとしているボタンを消さない。登録するときに読み直すので、古いものは登録しない
+                var targets = detects ? await QueryAsync(new DetectClipboardQuery(), cancellationToken) : [];
+                if (!cancellationToken.IsCancellationRequested)
+                    _targets.Value = targets;
             },
             AwaitOperation.Switch).AddTo(ref _disposables);
 
@@ -60,12 +50,31 @@ public sealed class ClipboardStashViewModel : IDisposable
         Description = _targets.Select(Describe).ToReadOnlyBindableReactiveProperty(string.Empty).AddTo(ref _disposables);
 
         StashCommand = IsVisible.AsObservable().ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
-        StashCommand.Subscribe(_ =>
+        StashCommand.SubscribeAwait(
+            async (_, cancellationToken) =>
+            {
+                var stash = beginStash();
+                _requests.OnNext(false);
+
+                // 調べた後に別のものをコピーしていることがあるので、読み直して、今コピーされているものを登録する
+                stash(await QueryAsync(new DetectClipboardQuery(ForStash: true), cancellationToken));
+                _requests.OnNext(false);
+            },
+            AwaitOperation.Drop).AddTo(ref _disposables);
+
+        // コピーした項目を調べる。失敗したら記録して、空とみなす
+        async ValueTask<IReadOnlyList<string>> QueryAsync(DetectClipboardQuery query, CancellationToken cancellationToken)
         {
-            var targets = _targets.Value;
-            _requests.OnNext(false);
-            stash(targets);
-        }).AddTo(ref _disposables);
+            try
+            {
+                return await mediator.QueryAsync(query, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError("コピーした項目を調べられませんでした。{Type} 0x{HResult:X8}", ex.GetType().Name, ex.HResult);
+                return [];
+            }
+        }
     }
 
     /// <summary>クリップボードを調べるかどうか。設定で変わる。</summary>
@@ -81,7 +90,7 @@ public sealed class ClipboardStashViewModel : IDisposable
     public ReactiveCommand<Unit> StashCommand { get; }
 
     /// <summary>
-    /// 窓を出したときに、クリップボードを調べ始める。結果を待たない。UI スレッドで呼ぶ。
+    /// 窓が前面に出たときに、クリップボードを調べ始める。結果を待たない。UI スレッドで呼ぶ。
     /// </summary>
     public void Detect() => _requests.OnNext(IsEnabled);
 

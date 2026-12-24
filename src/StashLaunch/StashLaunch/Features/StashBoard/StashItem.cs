@@ -40,13 +40,7 @@ public sealed record StashItem(long Id, long TabId, StashItemKind Kind, string T
     {
         get
         {
-            if (Kind is StashItemKind.Url or StashItemKind.App)
-                return false;
-
-            // 「//server/share」のような書き方もあるので、区切りをそろえたルートで見分ける
-            var root = Path.GetPathRoot(Target) ?? string.Empty;
-            return root.StartsWith(@"\\", StringComparison.Ordinal)
-                || (root.Length >= 2 && root[1] == ':' && new DriveInfo(root).DriveType == DriveType.Network);
+            return Kind is not (StashItemKind.Url or StashItemKind.App) && StashTarget.IsRemotePath(Target);
         }
     }
 
@@ -90,6 +84,19 @@ public static class StashTarget
         if (isUrl1 != (kind2 == StashItemKind.Url))
             return false;
         return string.Equals(target1, target2, isUrl1 ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// パスがネットワークの場所(割り当てたドライブを含む)かを調べる。ファイルがあるかは見ないので、接続しない。
+    /// </summary>
+    /// <param name="path">パス。</param>
+    /// <returns>ネットワークの場所なら <see langword="true"/>。</returns>
+    public static bool IsRemotePath(string path)
+    {
+        // 「//server/share」のような書き方もあるので、区切りをそろえたルートで見分ける
+        var root = Path.GetPathRoot(path) ?? string.Empty;
+        return root.StartsWith(@"\\", StringComparison.Ordinal)
+            || (root.Length >= 2 && root[1] == ':' && new DriveInfo(root).DriveType == DriveType.Network);
     }
 
     /// <summary>

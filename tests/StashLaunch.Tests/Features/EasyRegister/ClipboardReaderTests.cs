@@ -8,13 +8,13 @@ namespace StashLaunch.Tests.Features.EasyRegister;
 /// </summary>
 public class ClipboardReaderTests
 {
-    /// <summary>エクスプローラーでコピーしたファイルは、すべて読む。ネットワークの場所も受け取る。</summary>
+    /// <summary>エクスプローラーでコピーしたファイルは、コピーした後に消したものを除いて読む。ネットワークの場所は、調べずに受け取る。</summary>
     [Fact]
     public void ReadTargets_コピーしたファイルを読む()
     {
-        string[] files = [@"C:\a.txt", @"\\server\share\b.txt"];
+        string[] files = [Environment.SystemDirectory, @"C:\消したフォルダ\a.txt", @"\\server\share\b.txt"];
 
-        ClipboardReader.ReadTargets(new DataObject(DataFormats.FileDrop, files)).Should().Equal(files);
+        ClipboardReader.ReadTargets(new DataObject(DataFormats.FileDrop, files)).Should().Equal(files[0], files[2]);
     }
 
     /// <summary>文字列は、すべての行が、あるパスか URL のときだけ読む。引用符は外す。</summary>
@@ -24,6 +24,9 @@ public class ClipboardReaderTests
         var folder = Environment.SystemDirectory;
 
         Read($"\"{folder}\"").Should().Equal(folder);
+        Read(folder + @"\").Should().Equal(folder);
+        Read(folder.Replace('\\', '/')).Should().Equal(folder);
+        Read(@"C:\").Should().Equal(@"C:\");
         Read($"\"{folder}\"\r\nhttps://example.com/a\r\n").Should().Equal(folder, "https://example.com/a");
         Read(" https://example.com/ ").Should().Equal("https://example.com/");
     }

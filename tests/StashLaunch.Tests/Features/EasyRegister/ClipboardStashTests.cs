@@ -51,8 +51,40 @@ public class ClipboardStashTests
 
         clipboard.StashCommand.Execute(Unit.Default);
         clipboard.IsVisible.Value.Should().BeFalse();
-        await WaitUntilAsync(() => viewModel.Board.IsIdle);
+        await WaitUntilAsync(() => viewModel.Board.Message.Value.Length > 0 && viewModel.Board.IsIdle);
         (await context.Mediator.QueryAsync(new GetTabItemsQuery(StashDatabase.DefaultTabId))).Select(item => item.Target).Should().Equal(a);
+    }
+
+    /// <summary>調べた後に別のものをコピーしたら、登録するときに読み直し、今コピーされているものを登録する。</summary>
+    [Fact]
+    public async Task StashCommand_今コピーされているものを登録する()
+    {
+        SynchronizationContext.SetSynchronizationContext(new SerialSynchronizationContext());
+        using var context = new StashTestContext();
+        var b = context.CreateFile("b.txt");
+        context.Clipboard.Targets = [context.CreateFile("a.txt")];
+        using var viewModel = new MainWindowViewModel(context.Mediator);
+        await Task.Yield();
+        await viewModel.Board.LoadAsync();
+        viewModel.Clipboard.Detect();
+        await WaitUntilAsync(() => viewModel.Clipboard.IsVisible.Value);
+
+        context.Clipboard.Targets = [b, b + ".消した"];
+        viewModel.Clipboard.StashCommand.Execute(Unit.Default);
+        viewModel.Reset();
+        await WaitUntilAsync(() => viewModel.Board.Message.Value.Length > 0 && viewModel.Board.IsIdle);
+
+        (await context.TargetsAsync()).Should().Equal(b);
+        viewModel.Clipboard.IsVisible.Value.Should().BeFalse();
+    }
+
+    /// <summary>順番を待つ間に中断されたら、クリップボードを読まずに終わる。</summary>
+    [Fact]
+    public async Task ReadTargetsAsync_中断されていれば読まない()
+    {
+        using var reader = new ClipboardReader(Microsoft.Extensions.Logging.Abstractions.NullLogger<ClipboardReader>.Instance);
+
+        (await reader.ReadTargetsAsync(new CancellationToken(canceled: true))).Should().BeEmpty();
     }
 
     /// <summary>調べている間に窓を隠したら、後から届いた結果でボタンを出さない。</summary>
