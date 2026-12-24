@@ -27,6 +27,19 @@ public class ClipboardStashTests
         (await handler.HandleAsync(new DetectClipboardQuery(), default)).Should().Equal(b);
     }
 
+    /// <summary>ドラッグで違う書き方のまま登録したものも、登録済みとして除く。</summary>
+    [Fact]
+    public async Task Detect_書き方の違う登録済みのものを除く()
+    {
+        using var context = new StashTestContext();
+        var a = context.CreateFile("a.txt");
+        var folder = Environment.SystemDirectory;
+        await context.Mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, [a.Replace('\\', '/'), folder + @"\"], 0));
+        var handler = new DetectClipboardQueryHandler(new FakeClipboard([a, folder]), context.Database);
+
+        (await handler.HandleAsync(new DetectClipboardQuery(), default)).Should().BeEmpty();
+    }
+
     /// <summary>窓を出すとボタンが出て、登録するとボタンが消える。検索欄に文字がある間と、窓を隠した後は出さない。</summary>
     [Fact]
     public async Task StashCommand_登録してボタンを消す()

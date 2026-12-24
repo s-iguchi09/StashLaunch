@@ -100,6 +100,17 @@ public static class StashTarget
     }
 
     /// <summary>
+    /// 末尾の区切りや「/」の違いで、同じ場所を別のものとみなさないよう、パスの書き方をそろえる。
+    /// URL はそのまま返す。ネットワークの場所も、短い名前(<c>~</c> を含む名前)を直すために接続することがあるので、そのまま返す。
+    /// </summary>
+    /// <param name="target">パスか URL。</param>
+    /// <returns>そろえたパスか、そのままの対象。</returns>
+    public static string Normalize(string target) =>
+        !Path.IsPathFullyQualified(target) || IsRemotePath(target)
+            ? target
+            : Path.TrimEndingDirectorySeparator(Path.GetFullPath(target));
+
+    /// <summary>
     /// 登録する対象の種類と表示名を決める。
     /// </summary>
     /// <param name="target">パスか URL。</param>
