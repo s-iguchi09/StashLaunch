@@ -135,9 +135,9 @@ public sealed class ShellController(
             .AddTo(ref _disposables);
         contextMenuPipe.StartAccepting();
 
-        // 右クリックメニューに並べるタブを、一覧を読み込むたびに書いておく。古い一覧で上書きしないよう、届いた順に 1 つずつ書く
-        viewModel.Board.TabsLoaded
-            .SubscribeAwait(async (tabs, ct) => await mediator.SendAsync(new WriteContextMenuTabsCommand(tabs), ct), AwaitOperation.Sequential)
+        // 右クリックメニューに並べるタブを、変わるたびに書いておく。古い一覧で上書きしないよう、1 つずつ順に、そのときの一覧を読んで書く
+        viewModel.Board.TabsChanged
+            .SubscribeAwait(async (_, ct) => await mediator.SendAsync(new WriteContextMenuTabsCommand(), ct), AwaitOperation.Sequential)
             .AddTo(ref _disposables);
 
         // 索引ができたり変わったりしたら、「よく使う」と「カテゴリ」の中身も変わるので読み直す。

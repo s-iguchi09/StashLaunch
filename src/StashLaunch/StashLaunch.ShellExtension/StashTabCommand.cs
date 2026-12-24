@@ -17,11 +17,11 @@ internal partial class StashTabCommand(TabEntry tab) : IExplorerCommand
     private const int E_NOTIMPL = unchecked((int)0x80004001);
 
     /// <summary>
-    /// タブの名前を返す。
+    /// タブの名前を返す。メニューは「&」を次の文字がアクセスキーである印と見て消すので、重ねて文字として出す。
     /// </summary>
     public int GetTitle(nint items, out nint title)
     {
-        title = Marshal.StringToCoTaskMemUni(tab.Name);
+        title = Marshal.StringToCoTaskMemUni(tab.Name.Replace("&", "&&"));
         return S_OK;
     }
 

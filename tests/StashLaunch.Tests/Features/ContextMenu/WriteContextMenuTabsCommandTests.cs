@@ -3,6 +3,7 @@ using StashLaunch.Features.ContextMenu;
 using StashLaunch.Features.Tabs;
 using StashLaunch.Shared;
 using StashLaunch.ShellExtension;
+using StashLaunch.Tests.Features.StashBoard;
 using System.IO;
 
 namespace StashLaunch.Tests.Features.ContextMenu;
@@ -12,22 +13,52 @@ namespace StashLaunch.Tests.Features.ContextMenu;
 /// </summary>
 public class WriteContextMenuTabsCommandTests
 {
-    /// <summary>書いたものを読むと、並び順のまま元のタブに戻る。書き直すと新しい一覧になる。</summary>
+    /// <summary>そのときのタブの一覧を並び順に書く。変わった後に送ると、新しい一覧になる。</summary>
     [Fact]
-    public async Task Handle_書いたものを読むと元のタブに戻る()
+    public async Task Handle_そのときの一覧を並び順に書く()
     {
+        using var context = new StashTestContext();
         using var directory = new TemporaryDirectory();
-        var paths = new AppPaths(directory.Path);
-        var handler = new WriteContextMenuTabsCommandHandler(paths, NullLogger<WriteContextMenuTabsCommandHandler>.Instance);
-        var file = Path.Combine(paths.DataDirectory, TabListFile.FileName);
+        var (handler, file) = CreateHandler(context, directory);
 
-        await handler.HandleAsync(new([new(1, "Stash", 0), new(7, "仕事 📁", 1)]), default);
-        TabListFile.Parse(File.ReadAllText(file)).Should().Equal(new TabEntry(1, "Stash"), new TabEntry(7, "仕事 📁"));
+        await handler.HandleAsync(new(), default);
+        TabListFile.Parse(File.ReadAllText(file)).Should().Equal(new TabEntry(1, "Stash"));
 
-        await handler.HandleAsync(new([new(7, "資料", 0), new(1, "Stash", 1)]), default);
-        TabListFile.Parse(File.ReadAllText(file)).Should().Equal(new TabEntry(7, "資料"), new TabEntry(1, "Stash"));
-        Directory.GetFiles(paths.DataDirectory).Should().ContainSingle();
+        var added = await context.Mediator.SendAsync(new AddTabCommand("仕事 📁"));
+        await context.Mediator.SendAsync(new ReorderTabCommand(added.Id, 0));
+        await handler.HandleAsync(new(), default);
+        TabListFile.Parse(File.ReadAllText(file)).Should().Equal(new TabEntry(added.Id, "仕事 📁"), new TabEntry(1, "Stash"));
+        Directory.GetFiles(directory.Path).Should().Equal(file);
     }
+
+    /// <summary>右クリックメニューが読んでいる途中で書けなくても、読み終わるのを待って置き換える。</summary>
+    [Fact]
+    public async Task Handle_読まれている間は待って置き換える()
+    {
+        using var context = new StashTestContext();
+        using var directory = new TemporaryDirectory();
+        var (handler, file) = CreateHandler(context, directory);
+        File.WriteAllText(file, "9\t古い\n");
+        var reading = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+        // 置き換える前のファイルができたら、書く側は置き換えを試している
+        var writing = handler.HandleAsync(new(), default).AsTask();
+        SpinWait.SpinUntil(() => File.Exists(file + ".tmp"), TimeSpan.FromSeconds(10)).Should().BeTrue();
+        reading.Dispose();
+        await writing;
+
+        TabListFile.Parse(File.ReadAllText(file)).Should().Equal(new TabEntry(1, "Stash"));
+        Directory.GetFiles(directory.Path).Should().Equal(file);
+    }
+
+    /// <summary>
+    /// 一時フォルダに書くハンドラーを作る。
+    /// </summary>
+    /// <param name="context">データベースのあるテストの環境。</param>
+    /// <param name="directory">一覧を書くフォルダ。</param>
+    /// <returns>ハンドラーと、一覧のファイルのパス。</returns>
+    private static (WriteContextMenuTabsCommandHandler Handler, string File) CreateHandler(StashTestContext context, TemporaryDirectory directory) =>
+        (new(new AppPaths(directory.Path), context.Database, NullLogger<WriteContextMenuTabsCommandHandler>.Instance), Path.Combine(directory.Path, TabListFile.FileName));
 
     /// <summary>名前に改行やタブ文字があっても、ほかの行と混ざらない。</summary>
     [Fact]
