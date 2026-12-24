@@ -259,7 +259,7 @@ public class StashBoardLayoutTests
         await Task.Yield();
         await board.LoadAsync();
         Execute(board.DropCommand, new StashDrop(0, [context.CreateFile("a.txt")], null));
-        await WaitUntilAsync(() => board.Tiles.Any(t => !t.IsEmpty));
+        await WaitUntilAsync(() => board.Tiles.Any(t => !t.IsEmpty) && board.IsIdle);
         var tile = board.Tiles[0];
 
         // データベースにだけ初めのメモを書き、表示のメモは空のままにする。どちらの確定も書き込まなければ、初めのメモが残る
