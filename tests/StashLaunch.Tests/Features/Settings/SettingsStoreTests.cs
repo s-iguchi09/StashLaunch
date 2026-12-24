@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using R3;
 using StashLaunch.Features.Settings;
 using StashLaunch.Shared;
 using System.IO;
@@ -81,6 +82,83 @@ public sealed class SettingsStoreTests : IDisposable
         File.ReadAllText(_paths.SettingsFile).Should().Be(text);
     }
 
+    /// <summary>読み込めなかったファイルは、初めて上書きする前に別の名前で残す。2 回目の保存では残さない。</summary>
+    [Fact]
+    public void Save_読み込めなかったファイルを上書きする前に残す()
+    {
+        const string text = "{ \"showHotkey\": ";
+        Write(text);
+        _store.Load().Should().BeFalse();
+
+        _store.Save(new AppSettings { ShowHotkey = "Ctrl+Alt+K" });
+        _store.Save(new AppSettings { ShowHotkey = "Ctrl+Alt+L" });
+
+        var backups = Directory.GetFiles(_paths.DataDirectory, "settings.json.broken-*");
+        backups.Should().ContainSingle();
+        File.ReadAllText(backups[0]).Should().Be(text);
+        File.ReadAllText(_paths.SettingsFile).Should().Contain("Ctrl+Alt+L");
+    }
+
+    /// <summary>同じ秒に読み込めないことが続いても、前に残したファイルを上書きしない。</summary>
+    [Fact]
+    public void Save_前に残したファイルを上書きしない()
+    {
+        Write("{ \"showHotkey\": 1");
+        _store.Load();
+        _store.Save(new AppSettings());
+        Write("{ \"showHotkey\": 2");
+        _store.Load();
+        _store.Save(new AppSettings());
+
+        var contents = Directory.GetFiles(_paths.DataDirectory, "settings.json.broken-*").Select(File.ReadAllText);
+        contents.Should().BeEquivalentTo(["{ \"showHotkey\": 1", "{ \"showHotkey\": 2"]);
+    }
+
+    /// <summary>一部を変える保存では、常駐している間に手で書き換えた項目を残し、その違いも知らせる。</summary>
+    [Fact]
+    public void Update_手で書き換えた項目を残す()
+    {
+        _store.Load();
+        var received = new List<AppSettings>();
+        using var subscription = _store.Changed.Subscribe(s => received.Add(s));
+        Write("{ \"indexFolders\": [\"D:\\\\Tools\"] }");
+
+        _store.Update(settings => settings with { ShowHotkey = "Ctrl+Alt+K" });
+
+        _store.Current.IndexFolders.Should().Equal(@"D:\Tools");
+        _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+K");
+        received.Should().ContainSingle();
+        File.ReadAllText(_paths.SettingsFile).Should().Contain("Tools");
+    }
+
+    /// <summary>起動時に読めなかったファイルを利用者が直していたら、直した中身を元に保存し、原本の控えも残す。</summary>
+    [Fact]
+    public void Update_直したファイルの項目を残す()
+    {
+        Write("{ \"showHotkey\": ");
+        _store.Load().Should().BeFalse();
+        Write("{ \"columns\": 9 }");
+
+        _store.Update(settings => settings with { ShowHotkey = "Ctrl+Alt+K" });
+
+        _store.Current.Columns.Should().Be(9);
+        _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+K");
+        Directory.GetFiles(_paths.DataDirectory, "settings.json.broken-*").Should().ContainSingle();
+    }
+
+    /// <summary>中身が同じなら、一覧を作り直しただけでは変わったと知らせない。</summary>
+    [Fact]
+    public void Save_中身が同じなら知らせない()
+    {
+        _store.Load();
+        var received = new List<AppSettings>();
+        using var subscription = _store.Changed.Subscribe(s => received.Add(s));
+
+        _store.Save(_store.Current with { IndexFolders = _store.Current.IndexFolders.ToList() });
+
+        received.Should().BeEmpty();
+    }
+
     /// <summary>null と書かれた項目は既定値になる。</summary>
     [Fact]
     public void Load_nullの項目は既定値にする()
@@ -90,6 +168,61 @@ public sealed class SettingsStoreTests : IDisposable
         _store.Load().Should().BeTrue();
 
         _store.Current.ShowHotkey.Should().Be(AppSettings.DefaultShowHotkey);
+    }
+
+    /// <summary>レイアウトの項目を読み込む。列数と行数は範囲に収める。</summary>
+    [Theory]
+    [InlineData(0, 0, AppSettings.MinColumns, AppSettings.MinRows)]
+    [InlineData(99, 99, AppSettings.MaxColumns, AppSettings.MaxRows)]
+    [InlineData(7, 4, 7, 4)]
+    public void Load_列数と行数を範囲に収める(int columns, int rows, int expectedColumns, int expectedRows)
+    {
+        Write($"{{ \"columns\": {columns}, \"rows\": {rows}, \"layout\": \"list\", \"tileSize\": \"large\", \"showLabels\": false }}");
+
+        _store.Load().Should().BeTrue();
+
+        _store.Current.Columns.Should().Be(expectedColumns);
+        _store.Current.Rows.Should().Be(expectedRows);
+        _store.Current.Layout.Should().Be(BoardLayout.List);
+        _store.Current.TileSize.Should().Be(TileSize.Large);
+        _store.Current.ShowLabels.Should().BeFalse();
+    }
+
+    /// <summary>知らない名前や数値が書かれた列挙の項目だけ既定値にし、ほかの項目は読む。</summary>
+    [Theory]
+    [InlineData("\"huge\"")]
+    [InlineData("2")]
+    [InlineData("\"2\"")]
+    [InlineData("null")]
+    public void Load_読めない列挙はその項目だけ既定値にする(string tileSize)
+    {
+        Write($"{{ \"tileSize\": {tileSize}, \"windowPosition\": \"nearCursor\", \"columns\": 8 }}");
+
+        _store.Load().Should().BeTrue();
+
+        _store.Current.TileSize.Should().Be(TileSize.Medium);
+        _store.Current.WindowPosition.Should().Be(WindowPosition.NearCursor);
+        _store.Current.Columns.Should().Be(8);
+    }
+
+    /// <summary>保存した設定は次の読み込みで同じになり、変わったことを知らせる。同じ設定なら知らせない。</summary>
+    [Fact]
+    public void Save_保存して読み直すと同じになり_変わったことを知らせる()
+    {
+        _store.Load();
+        var received = new List<AppSettings>();
+        using var subscription = _store.Changed.Subscribe(s => received.Add(s));
+        var settings = _store.Current with { Columns = 9, InitialTab = InitialTab.LastOpened, AutoHide = false };
+
+        _store.Save(settings);
+        _store.Save(settings);
+
+        received.Should().Equal(settings);
+        File.Exists(_paths.SettingsFile + ".tmp").Should().BeFalse();
+        File.ReadAllText(_paths.SettingsFile).Should().Contain("\"initialTab\": \"lastOpened\"");
+        var reloaded = new SettingsStore(_paths, NullLogger<SettingsStore>.Instance);
+        reloaded.Load().Should().BeTrue();
+        reloaded.Current.Should().BeEquivalentTo(settings);
     }
 
     /// <summary>

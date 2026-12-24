@@ -49,6 +49,7 @@
 
     <Window.InputBindings>
         <KeyBinding Key="Escape" Command="{Binding EscapeCommand}" />
+        <KeyBinding Key="OemComma" Command="{Binding OpenSettingsCommand}" Modifiers="Control" />
     </Window.InputBindings>
 
     <Grid Margin="16">
@@ -69,6 +70,7 @@
             AutomationProperties.AutomationId="SearchBox"
             AutomationProperties.Name="検索"
             FontSize="18"
+            Padding="10,0,40,0"
             Text="{Binding SearchText.Value, UpdateSourceTrigger=PropertyChanged}">
             <shell:GuardedKeyBindings.Bindings>
                 <!--  フォルダの中身を展開している間は、展開した一覧を操作する  -->
@@ -119,6 +121,25 @@
                 <KeyBinding Key="P" Command="{Binding Search.ToggleStashSelectedCommand}" Modifiers="Control" />
             </shell:GuardedKeyBindings.Bindings>
         </TextBox>
+
+        <!--  設定の窓を開く歯車。検索欄の右端に重ねる。  -->
+        <Button
+            Width="32"
+            Height="32"
+            Margin="0,6,6,0"
+            Padding="0"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            AutomationProperties.AutomationId="OpenSettings"
+            AutomationProperties.Name="設定"
+            Background="Transparent"
+            BorderThickness="0"
+            Command="{Binding OpenSettingsCommand}"
+            Content="&#xE713;"
+            Focusable="False"
+            FontFamily="Segoe Fluent Icons"
+            FontSize="14"
+            ToolTip="設定 (Ctrl+,)" />
 
         <!--  検索欄が空のときは Stash のグリッド、文字があるときは検索の結果の一覧を出す  -->
         <board:StashBoardView

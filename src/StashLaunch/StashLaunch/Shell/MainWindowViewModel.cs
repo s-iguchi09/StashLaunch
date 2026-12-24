@@ -29,6 +29,12 @@ public sealed class MainWindowViewModel : IDisposable
             .SubscribeAwait(async (_, cancellationToken) => await mediator.SendAsync(new HideLauncherCommand(), cancellationToken))
             .AddTo(ref _disposables);
 
+        // 設定の窓を開くと、ランチャーの窓はフォーカスを失って隠れる
+        OpenSettingsCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
+        OpenSettingsCommand
+            .SubscribeAwait(async (_, cancellationToken) => await mediator.SendAsync(new Features.Settings.OpenSettingsCommand(), cancellationToken))
+            .AddTo(ref _disposables);
+
         // 検索欄に文字があるときは、矢印キーなどを検索欄に譲る
         Board = new StashBoardViewModel(
             mediator,
@@ -76,6 +82,9 @@ public sealed class MainWindowViewModel : IDisposable
 
     /// <summary>窓を隠すコマンド。</summary>
     public ReactiveCommand<Unit> HideCommand { get; }
+
+    /// <summary>設定の窓を開くコマンド(歯車のボタン、<c>Ctrl + ,</c>)。</summary>
+    public ReactiveCommand<Unit> OpenSettingsCommand { get; }
 
     /// <summary>Stash のグリッド。</summary>
     public StashBoardViewModel Board { get; }

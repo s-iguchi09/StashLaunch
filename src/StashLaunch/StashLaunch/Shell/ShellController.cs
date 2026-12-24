@@ -6,6 +6,7 @@ using StashLaunch.Features.ContextMenu;
 using StashLaunch.Features.Settings;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shared.Persistence;
+using System.IO;
 
 namespace StashLaunch.Shell;
 
@@ -18,6 +19,7 @@ namespace StashLaunch.Shell;
 /// <param name="tray">トレイのアイコン。</param>
 /// <param name="singleInstance">多重起動の防止。</param>
 /// <param name="settings">設定。</param>
+/// <param name="hotkeyFallback">前のキーへ戻したことを、開いている設定の窓へ知らせるもの。</param>
 /// <param name="database">Stash のデータベース。</param>
 /// <param name="viewModel">窓の ViewModel。</param>
 /// <param name="indexer">検索の索引を作るサービス。</param>
@@ -32,6 +34,7 @@ public sealed class ShellController(
     TrayIconService tray,
     SingleInstanceGuard singleInstance,
     SettingsStore settings,
+    HotkeyFallbackNotifier hotkeyFallback,
     StashDatabase database,
     MainWindowViewModel viewModel,
     IndexerService indexer,
@@ -46,6 +49,17 @@ public sealed class ShellController(
     /// <summary>右クリックメニューを出したり外したりしている途中かどうか。</summary>
     private bool _isChangingContextMenu;
 
+    /// <summary>最後に登録しようとしたホットキーの設定値。設定が変わったときに、登録し直すかを決めるのに使う。</summary>
+    private string? _registeredHotkey;
+
+    /// <summary>登録できているホットキーと、その設定値。登録できていなければ <see langword="null"/>。</summary>
+    private (HotkeyGesture Gesture, string Text)? _activeHotkey;
+
+    /// <summary>
+    /// 前のキーへ戻した設定を保存している途中かどうか。保存の知らせで、ホットキーを登録し直さないために使う。
+    /// </summary>
+    private bool _restoringHotkey;
+
     /// <summary>
     /// 常駐を始める。
     /// </summary>
@@ -56,6 +70,13 @@ public sealed class ShellController(
         tray.ExitRequested.Subscribe(_ => Send(new ExitApplicationCommand())).AddTo(ref _disposables);
         singleInstance.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _disposables);
         tray.ContextMenuToggleRequested.Subscribe(unit => _ = ToggleContextMenuAsync()).AddTo(ref _disposables);
+        tray.SettingsRequested.Subscribe(_ => Send(new OpenSettingsCommand())).AddTo(ref _disposables);
+
+        // 設定の窓でホットキーを変えたら、登録し直す
+        settings.Changed
+            .Where(current => !_restoringHotkey && current.ShowHotkey != _registeredHotkey)
+            .Subscribe(_ => ChangeHotkey())
+            .AddTo(ref _disposables);
 
         // 右クリックメニューからのパスはスレッドプールで届くので、UI スレッドに移してからグリッドの待ち行列に入れる
         contextMenuPipe.Received
@@ -211,17 +232,80 @@ public sealed class ShellController(
     }
 
     /// <summary>
+    /// 設定の窓で変えたホットキーに登録し直す。新しいキーを登録できなければ、前のキーを登録し直し、設定も前のキーに戻す。
+    /// 呼び出す手段を失わないようにし、設定の窓を開き直したときに、使えるキーが出るようにするため。
+    /// </summary>
+    private void ChangeHotkey()
+    {
+        var previous = _activeHotkey;
+        RegisterHotkey(showFailure: previous is null);
+        if (_activeHotkey is not null || previous is not { } fallback)
+            return;
+
+        var failed = _registeredHotkey ?? string.Empty;
+        if (!hotkey.Register(fallback.Gesture))
+        {
+            ShowHotkeyFailure(failed);
+            return;
+        }
+
+        _activeHotkey = fallback;
+        _registeredHotkey = fallback.Text;
+        logger.LogInformation("前のホットキーを登録し直しました。{Hotkey}", fallback.Text);
+        try
+        {
+            // 戻す間に、利用者がほかのキーを保存していたら、そちらをファイルに残す。
+            // そのキーは今は登録せず、次に起動したときに使う。登録されているのは前のキーのままにする
+            _restoringHotkey = true;
+            settings.Update(current => current.ShowHotkey == failed ? current with { ShowHotkey = fallback.Text } : current);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // ファイルには使えないキーが残るが、今の設定は前のキーにしておく。
+            // こうすると、同じキーを入れ直したときも変更として知らされ、もう一度登録を試みる
+            logger.LogWarning(ex, "ホットキーの設定を前のキーに戻せませんでした。");
+            settings.SetCurrentUnsaved(settings.Current with { ShowHotkey = fallback.Text });
+            hotkeyFallback.Report(failed, fallback.Text);
+            tray.ShowWarning(
+                $"{failed} を使えません",
+                $"ほかのアプリが使っているようです。ホットキーは {fallback.Text} のままにしましたが、設定を保存できませんでした。次に起動したときは {failed} の登録を試みます。");
+            return;
+        }
+        finally
+        {
+            _restoringHotkey = false;
+        }
+
+        var saved = settings.Current.ShowHotkey;
+
+        // ファイルに残したほかのキーは次の起動で使うが、今の設定は登録している前のキーにする。
+        // こうすると、設定の窓には使えるキーが出て、そのキーを入れ直したときは変更として知らされ、すぐに登録を試みる
+        if (saved != fallback.Text)
+            settings.SetCurrentUnsaved(settings.Current with { ShowHotkey = fallback.Text });
+
+        // 設定の窓は開いたときにしか設定を読まないので、開いていれば、入力欄を登録しているキーに戻す
+        hotkeyFallback.Report(failed, fallback.Text);
+        tray.ShowWarning(
+            $"{failed} を使えません",
+            saved == fallback.Text
+                ? $"ほかのアプリが使っているようです。ホットキーは {fallback.Text} のままにしました。"
+                : $"ほかのアプリが使っているようです。ホットキーは {fallback.Text} のままにしました。設定ファイルの {saved} は、次に起動したときに使います。");
+    }
+
+    /// <summary>
     /// 設定のホットキーを登録する。登録できないときは利用者に知らせる。
     /// </summary>
-    private void RegisterHotkey()
+    /// <param name="showFailure">登録できなかったときに知らせるかどうか。前のキーに戻すときは、戻した後で知らせる。</param>
+    private void RegisterHotkey(bool showFailure = true)
     {
         var text = settings.Current.ShowHotkey;
+        _registeredHotkey = text;
         if (!HotkeyGesture.TryParse(text, out var gesture))
         {
             logger.LogWarning("ホットキーの書き方が正しくありません。設定値: {Hotkey}", text);
             tray.ShowWarning(
                 "ホットキーの設定が正しくありません",
-                $"settings.json の showHotkey を読み取れないため、既定の {AppSettings.DefaultShowHotkey} を使います。");
+                $"設定のホットキーを読み取れないため、既定の {AppSettings.DefaultShowHotkey} を使います。");
             text = AppSettings.DefaultShowHotkey;
             HotkeyGesture.TryParse(text, out gesture);
         }
@@ -229,14 +313,24 @@ public sealed class ShellController(
         if (hotkey.Register(gesture))
         {
             logger.LogInformation("ホットキーを登録しました。{Hotkey}", text);
+            _activeHotkey = (gesture, text);
             return;
         }
 
+        _activeHotkey = null;
         logger.LogWarning("ホットキーを登録できませんでした。{Hotkey}", text);
+        if (showFailure)
+            ShowHotkeyFailure(text);
+    }
+
+    /// <summary>
+    /// ホットキーを登録できなかったことを、お知らせで知らせる。
+    /// </summary>
+    /// <param name="text">登録できなかったホットキー。</param>
+    private void ShowHotkeyFailure(string text) =>
         tray.ShowWarning(
             $"{text} を使えません",
-            "ほかのアプリが使っているようです。settings.json の showHotkey を変えて起動し直してください。窓はトレイのアイコンからも出せます。");
-    }
+            "ほかのアプリが使っているようです。トレイのメニューの「設定」で、ホットキーを変えてください。窓はトレイのアイコンからも出せます。");
 
     /// <summary>
     /// 要求を送る。失敗しても常駐は続ける。

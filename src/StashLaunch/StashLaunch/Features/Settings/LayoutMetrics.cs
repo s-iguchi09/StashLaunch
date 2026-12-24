@@ -1,0 +1,69 @@
+using System.Windows;
+
+namespace StashLaunch.Features.Settings;
+
+/// <summary>
+/// 列数、行数、マスの大きさから、マスと窓の大きさ(DIP)を決める。
+/// 「中」の 6 列 × 3 行が、これまでの窓の大きさ(560 × 492)になるようにしている。
+/// </summary>
+/// <param name="Columns">列数。画面に収まるよう減らした後の値。</param>
+/// <param name="Rows">行数。画面に収まるよう減らした後の値。</param>
+/// <param name="CellWidth">マス 1 つ分の幅(余白を含む)。</param>
+/// <param name="CellHeight">マス 1 つ分の高さ(余白を含む)。</param>
+/// <param name="Scale">「中」に対するマスの倍率。アイコンと文字の大きさに使う。</param>
+public sealed record LayoutMetrics(int Columns, int Rows, double CellWidth, double CellHeight, double Scale)
+{
+    /// <summary>「中」のマス 1 つ分の幅。</summary>
+    public const double MediumCellWidth = 88;
+
+    /// <summary>「中」のマス 1 つ分の高さ。</summary>
+    public const double MediumCellHeight = 92;
+
+    /// <summary>マスの並び以外の、窓の左右の幅(窓の余白)。</summary>
+    public const double HorizontalChrome = 32;
+
+    /// <summary>マスの並び以外の、窓の上下の高さ(検索欄、タブの帯、下の帯、窓の余白)。</summary>
+    public const double VerticalChrome = 216;
+
+    /// <summary>窓の幅。</summary>
+    public double WindowWidth => Columns * CellWidth + HorizontalChrome;
+
+    /// <summary>窓の高さ。</summary>
+    public double WindowHeight => Rows * CellHeight + VerticalChrome;
+
+    /// <summary>
+    /// マスの大きさの倍率を返す。
+    /// </summary>
+    /// <param name="size">マスの大きさ。</param>
+    /// <returns>「中」に対する倍率。</returns>
+    public static double ScaleOf(TileSize size) => size switch
+    {
+        TileSize.Small => 0.75,
+        TileSize.Large => 1.25,
+        _ => 1.0,
+    };
+
+    /// <summary>
+    /// 設定から大きさを決める。画面の作業領域に収まらなければ、先に行を、次に列を減らす。
+    /// 最小(3 列 × 1 行)でも収まらないときは、最小のままにする。
+    /// </summary>
+    /// <param name="settings">設定。</param>
+    /// <param name="workArea">窓を出す画面の作業領域の大きさ(DIP)。</param>
+    /// <returns>大きさ。</returns>
+    public static LayoutMetrics From(AppSettings settings, Size workArea)
+    {
+        var scale = ScaleOf(settings.TileSize);
+        var cellWidth = Math.Round(MediumCellWidth * scale);
+        var cellHeight = Math.Round(MediumCellHeight * scale);
+
+        var rows = settings.Rows;
+        while (rows > AppSettings.MinRows && rows * cellHeight + VerticalChrome > workArea.Height)
+            rows--;
+
+        var columns = settings.Columns;
+        while (columns > AppSettings.MinColumns && columns * cellWidth + HorizontalChrome > workArea.Width)
+            columns--;
+
+        return new(columns, rows, cellWidth, cellHeight, scale);
+    }
+}

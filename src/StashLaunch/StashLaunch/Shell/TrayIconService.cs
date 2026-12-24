@@ -25,6 +25,9 @@ public sealed class TrayIconService : IDisposable
     /// <summary>「右クリックメニューに表示」の番号。</summary>
     private const int ContextMenuMenuId = 3;
 
+    /// <summary>「設定」の番号。</summary>
+    private const int SettingsMenuId = 4;
+
     /// <summary>エクスプローラーが起動し直したことを知らせるメッセージの番号。</summary>
     private static readonly uint TaskbarCreatedMessage = User32.RegisterWindowMessageW("TaskbarCreated");
 
@@ -42,6 +45,9 @@ public sealed class TrayIconService : IDisposable
 
     /// <summary>「右クリックメニューに表示」が選ばれたことの通知元。</summary>
     private readonly Subject<Unit> _contextMenuToggleRequested = new();
+
+    /// <summary>「設定」が選ばれたことの通知元。</summary>
+    private readonly Subject<Unit> _settingsRequested = new();
 
     /// <summary>アイコン。読み込む前は 0。</summary>
     private nint _icon;
@@ -69,6 +75,9 @@ public sealed class TrayIconService : IDisposable
 
     /// <summary>右クリックメニューの表示の切り替えが選ばれた。</summary>
     public Observable<Unit> ContextMenuToggleRequested => _contextMenuToggleRequested;
+
+    /// <summary>設定の窓を開くことが選ばれた。</summary>
+    public Observable<Unit> SettingsRequested => _settingsRequested;
 
     /// <summary>メニューに示す、右クリックメニューの状態。UI スレッドで読み書きする。</summary>
     public Features.ContextMenu.ContextMenuState ContextMenuState { get; set; } = Features.ContextMenu.ContextMenuState.Unavailable;
@@ -240,6 +249,7 @@ public sealed class TrayIconService : IDisposable
             _ => 0u,
         };
         User32.AppendMenuW(menu, contextMenuFlags, ContextMenuMenuId, "右クリックメニューに表示");
+        User32.AppendMenuW(menu, 0, SettingsMenuId, "設定");
         User32.AppendMenuW(menu, User32.MF_SEPARATOR, 0, string.Empty);
         User32.AppendMenuW(menu, 0, ExitMenuId, "終了");
 
@@ -258,6 +268,8 @@ public sealed class TrayIconService : IDisposable
             _exitRequested.OnNext(Unit.Default);
         else if (selected == ContextMenuMenuId)
             _contextMenuToggleRequested.OnNext(Unit.Default);
+        else if (selected == SettingsMenuId)
+            _settingsRequested.OnNext(Unit.Default);
     }
 
     /// <summary>
@@ -273,5 +285,6 @@ public sealed class TrayIconService : IDisposable
         _showRequested.Dispose();
         _exitRequested.Dispose();
         _contextMenuToggleRequested.Dispose();
+        _settingsRequested.Dispose();
     }
 }
