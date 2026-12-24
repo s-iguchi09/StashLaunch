@@ -61,6 +61,12 @@ internal static class User32
     /// <summary>マウスの中ボタン。</summary>
     public const int VK_MBUTTON = 0x04;
 
+    /// <summary>マウスの「戻る」ボタン。</summary>
+    public const int VK_XBUTTON1 = 0x05;
+
+    /// <summary>マウスの「進む」ボタン。</summary>
+    public const int VK_XBUTTON2 = 0x06;
+
     /// <summary>GetAncestor: 親をたどった、いちばん外の窓。</summary>
     public const uint GA_ROOT = 2;
 

@@ -104,6 +104,12 @@ public sealed class LauncherWindowService(
     public void Open(bool byMouse = false)
     {
         var started = Stopwatch.GetTimestamp();
+
+        // 窓は呼び出した隅に接して出るので、使っている途中でもカーソルが隅に触れる。
+        // 検索欄へフォーカスを移すと、書いている途中のメモやタブの名前が確定してしまう
+        if (byMouse && IsOpen && User32.GetForegroundWindow() == _handle)
+            return;
+
         if (byMouse)
             AcquireForegroundRight();
         if (IsOpen)

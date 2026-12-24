@@ -152,10 +152,12 @@ public sealed class MouseSummonService(ILogger<MouseSummonService> logger) : IDi
     /// <returns>どれかのボタンが当てはまれば <see langword="true"/>。</returns>
     private static bool IsButtonPressed()
     {
-        // 前に調べてから押されたかは、読むと消えるので、途中で打ち切らずに 3 つとも読む
+        // 前に調べてから押されたかは、読むと消えるので、途中で打ち切らずにすべて読む
         var isLeft = User32.GetAsyncKeyState(User32.VK_LBUTTON) != 0;
         var isRight = User32.GetAsyncKeyState(User32.VK_RBUTTON) != 0;
         var isMiddle = User32.GetAsyncKeyState(User32.VK_MBUTTON) != 0;
-        return isLeft || isRight || isMiddle;
+        var isBack = User32.GetAsyncKeyState(User32.VK_XBUTTON1) != 0;
+        var isForward = User32.GetAsyncKeyState(User32.VK_XBUTTON2) != 0;
+        return isLeft || isRight || isMiddle || isBack || isForward;
     }
 }
