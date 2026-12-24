@@ -68,6 +68,7 @@ public class PathInspectorTests
 
         paths.Normalize("C:/work/./x/../a/").Should().Be(@"C:\work\a");
         paths.Normalize(@"C:\").Should().Be(@"C:\");
+        paths.Normalize("C:/work/\uE000\uFF5E.txt").Should().Be("C:\\work\\\uE000\uFF5E.txt", "外字や全角の波線も、名前に使えるため");
         paths.Normalize("//server/share/a~1/").Should().Be(@"\\server\share\a~1");
         paths.Normalize("C:/far/a~1/").Should().Be(@"C:\far\a~1");
         paths.Normalize("https://example.com/~a/").Should().Be("https://example.com/~a/");

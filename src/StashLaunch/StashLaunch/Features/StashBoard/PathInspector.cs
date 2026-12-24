@@ -12,8 +12,8 @@ public sealed class PathInspector(Func<string, string?>? readLink = null)
     /// <summary>リンクからリンクへたどる数の上限。輪になっていても終わるようにするため。</summary>
     private const int MaxLinks = 32;
 
-    /// <summary>短い名前の印の「~」の代わりに置く、パスに使われない文字。</summary>
-    private const char TildeStandIn = '\uE000';
+    /// <summary>短い名前の印の「~」の代わりに置く、ファイル名に使えない文字。</summary>
+    private const char TildeStandIn = '|';
 
     /// <summary>リンクの先を読む処理。読む権限が無いときも、リンクではないとみなす。</summary>
     private readonly Func<string, string?> _readLink = readLink ?? (path => new FileInfo(path).LinkTarget);
