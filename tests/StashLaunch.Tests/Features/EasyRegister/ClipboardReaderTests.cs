@@ -16,6 +16,8 @@ public class ClipboardReaderTests
 
         ClipboardReader.ReadTargets(new DataObject(DataFormats.FileDrop, files)).Should().Equal(files[0], files[2]);
 
+        ClipboardReader.ReadTargets(new DataObject(DataFormats.FileDrop, new[] { @"\\?\C:\消したフォルダ\a.txt", @"\\?\" + files[0] })).Should().Equal(@"\\?\" + files[0]);
+
         string[] variants = [files[0].Replace('\\', '/'), files[0] + @"\", "//server/share/b~1/"];
         ClipboardReader.ReadTargets(new DataObject(DataFormats.FileDrop, variants)).Should().Equal(files[0], files[0], @"\\server\share\b~1");
     }
@@ -29,7 +31,8 @@ public class ClipboardReaderTests
         Read($"\"{folder}\"").Should().Equal(folder);
         Read(folder + @"\").Should().Equal(folder);
         Read(folder.Replace('\\', '/')).Should().Equal(folder);
-        Read(@"C:\").Should().Equal(@"C:\");
+        var root = System.IO.Path.GetPathRoot(folder)!;
+        Read(root).Should().Equal(root);
         Read($"\"{folder}\"\r\nhttps://example.com/a\r\n").Should().Equal(folder, "https://example.com/a");
         Read(" https://example.com/ ").Should().Equal("https://example.com/");
     }

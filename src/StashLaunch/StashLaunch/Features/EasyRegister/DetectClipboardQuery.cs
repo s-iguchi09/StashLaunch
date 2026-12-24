@@ -45,8 +45,12 @@ public sealed class DetectClipboardQueryHandler(IClipboardReader clipboard, Stas
         // ドラッグで登録したものは、渡されたときの書き方のまま保存しているので、そろえてから比べる
         var paths = new PathInspector();
         var items = TabRows.LoadAll(connection, transaction).SelectMany(tab => StashItemRows.LoadTab(connection, transaction, tab.Id))
-            .Select(item => (item.Kind, Target: paths.Normalize(item.Target))).ToList();
-        return targets.Where(target => !items.Exists(item => StashTarget.IsSame(item.Kind, item.Target, KindOf(target), target))).ToList();
+            .ToLookup(item => item.Kind == StashItemKind.Url, item => paths.Normalize(item.Target));
+
+        // StashTarget.IsSame と同じく、URL は大文字と小文字を区別し、パスは区別しない。ファイルとフォルダは区別しない
+        var urls = items[true].ToHashSet(StringComparer.Ordinal);
+        var files = items[false].ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return targets.Where(target => !(StashDropBehavior.IsWebUrl(target) ? urls : files).Contains(target)).ToList();
     }
 
     /// <summary>
@@ -55,12 +59,4 @@ public sealed class DetectClipboardQueryHandler(IClipboardReader clipboard, Stas
     /// <param name="target">パスか URL。</param>
     /// <returns>あれば <see langword="true"/>。</returns>
     private static bool Exists(string target) => StashDropBehavior.IsWebUrl(target) || Path.Exists(target);
-
-    /// <summary>
-    /// 登録済みのものと比べるための種類を決める。ファイルとフォルダは区別しないので、ファイルシステムは見ない。
-    /// </summary>
-    /// <param name="target">パスか URL。</param>
-    /// <returns>種類。</returns>
-    private static StashItemKind KindOf(string target) =>
-        StashDropBehavior.IsWebUrl(target) ? StashItemKind.Url : StashItemKind.File;
 }

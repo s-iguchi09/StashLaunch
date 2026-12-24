@@ -95,6 +95,10 @@ public static class StashTarget
     {
         // 「//server/share」のような書き方もあるので、区切りをそろえたルートで見分ける
         var root = Path.GetPathRoot(path) ?? string.Empty;
+
+        // 「\\?\C:\」は、長いパスのための書き方で、この PC のドライブを指す
+        if (root.StartsWith(@"\\?\", StringComparison.Ordinal) && root.Length > 5 && root[5] == ':')
+            root = root[4..];
         return root.StartsWith(@"\\", StringComparison.Ordinal)
             || (root.Length >= 2 && root[1] == ':' && new DriveInfo(root).DriveType == DriveType.Network);
     }

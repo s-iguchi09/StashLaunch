@@ -24,6 +24,8 @@ public class StashTargetTests
     [InlineData(StashItemKind.File, @"\\server\share\a.txt", true)]
     [InlineData(StashItemKind.File, "//server/share/a.txt", true)]
     [InlineData(StashItemKind.File, @"C:\a.txt", false)]
+    [InlineData(StashItemKind.File, @"\\?\C:\a.txt", false)]
+    [InlineData(StashItemKind.File, @"\\?\UNC\server\share\a.txt", true)]
     [InlineData(StashItemKind.File, "C:/a.txt", false)]
     [InlineData(StashItemKind.Url, "https://example.com/", false)]
     public void IsRemote_ネットワークの場所を見分ける(StashItemKind kind, string target, bool expected) =>

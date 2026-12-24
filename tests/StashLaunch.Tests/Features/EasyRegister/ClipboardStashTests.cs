@@ -154,9 +154,9 @@ public class ClipboardStashTests
         viewModel.Board.UnstashCommand.Execute(viewModel.Board.Tiles[0]);
         await WaitUntilAsync(() => clipboard.IsVisible.Value);
 
+        var reads = context.Clipboard.ReadCount;
         viewModel.Reset();
         await WaitUntilAsync(() => viewModel.Board.IsIdle);
-        var reads = context.Clipboard.ReadCount;
         viewModel.Board.BeginStashToCurrentTab()([a]);
         await WaitUntilAsync(() => viewModel.Board.IsIdle);
         context.Clipboard.ReadCount.Should().Be(reads);

@@ -131,11 +131,12 @@ public sealed class MainWindowViewModel : IDisposable
     /// </summary>
     public void Reset()
     {
+        // グリッドを戻す操作で、クリップボードを調べ直さないよう、先に止める
+        Clipboard.Reset();
         SearchText.Value = string.Empty;
         IsPinned.Value = false;
         Board.Reset();
         Search.Reset();
-        Clipboard.Reset();
     }
 
     /// <summary>
