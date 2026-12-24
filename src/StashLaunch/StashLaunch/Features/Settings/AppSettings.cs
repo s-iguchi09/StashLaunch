@@ -14,6 +14,12 @@ public sealed record AppSettings
     /// <summary>窓を出すホットキー。「Ctrl+Alt+S」のように書く。</summary>
     public string ShowHotkey { get; init; } = DefaultShowHotkey;
 
+    /// <summary>エクスプローラーで選んでいる項目を登録するホットキーの既定値。</summary>
+    public const string DefaultStashHotkey = "Ctrl+Alt+P";
+
+    /// <summary>エクスプローラーで選んでいる項目を登録するホットキー。空なら使わない。</summary>
+    public string StashHotkey { get; init; } = DefaultStashHotkey;
+
     /// <summary>検索の索引に入れるフォルダ。</summary>
     private readonly IReadOnlyList<string> _indexFolders = [];
 

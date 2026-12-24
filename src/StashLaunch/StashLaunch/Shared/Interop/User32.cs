@@ -109,6 +109,10 @@ internal static class User32
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(nint window, out uint processId);
 
+    /// <summary>窓のクラス名を調べる。終端の文字を除いた長さを返す。</summary>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern int GetClassNameW(nint window, [Out] char[] name, int length);
+
     /// <summary>タイトルから窓を探す。指定した窓の次から探す。</summary>
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern nint FindWindowExW(nint parent, nint childAfter, string? className, string? windowName);

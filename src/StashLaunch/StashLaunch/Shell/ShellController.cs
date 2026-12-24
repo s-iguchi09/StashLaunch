@@ -3,7 +3,9 @@ using R3;
 using StashLaunch.Features.AppIndexing;
 using StashLaunch.Features.AutoTabs;
 using StashLaunch.Features.ContextMenu;
+using StashLaunch.Features.EasyRegister;
 using StashLaunch.Features.Settings;
+using StashLaunch.Shared.Interop;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shared.Persistence;
 using System.IO;
@@ -46,6 +48,15 @@ public sealed class ShellController(
     /// <summary>購読の一覧。</summary>
     private DisposableBag _disposables;
 
+    /// <summary>最後に登録しようとした、選んだ項目を登録するホットキーの設定値。設定が変わったときに、登録し直すかを決めるのに使う。</summary>
+    private string? _registeredStashHotkey;
+
+    /// <summary>選んだ項目を登録するホットキーを登録できているかどうか。</summary>
+    private bool _isStashHotkeyActive;
+
+    /// <summary>エクスプローラーの選択を読んでいる途中かどうか。</summary>
+    private bool _isReadingSelection;
+
     /// <summary>右クリックメニューを出したり外したりしている途中かどうか。</summary>
     private bool _isChangingContextMenu;
 
@@ -68,7 +79,16 @@ public sealed class ShellController(
     /// </summary>
     public void Start()
     {
-        hotkey.Pressed.Subscribe(_ => Send(new ToggleLauncherCommand())).AddTo(ref _disposables);
+        hotkey.Pressed
+            .Where(action => action == HotkeyAction.Toggle)
+            .Subscribe(_ => Send(new ToggleLauncherCommand()))
+            .AddTo(ref _disposables);
+
+        // 選択を読む間に前面の窓が変わることがあるので、押されたときの窓を渡す
+        hotkey.Pressed
+            .Where(action => action == HotkeyAction.StashSelection)
+            .Subscribe(action => _ = StashExplorerSelectionAsync(User32.GetForegroundWindow()))
+            .AddTo(ref _disposables);
         tray.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _disposables);
         tray.ExitRequested.Subscribe(_ => Send(new ExitApplicationCommand())).AddTo(ref _disposables);
         singleInstance.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _disposables);
@@ -77,8 +97,9 @@ public sealed class ShellController(
 
         // 設定の窓でホットキーを変えたら、登録し直す
         settings.Changed
-            .Where(current => !_restoringHotkey && current.ShowHotkey != _registeredHotkey)
-            .Subscribe(_ => ChangeHotkey())
+            .Where(current => !_restoringHotkey
+                && (current.ShowHotkey != _registeredHotkey || current.StashHotkey != _registeredStashHotkey))
+            .Subscribe(ChangeHotkeys)
             .AddTo(ref _disposables);
 
         // 表示の設定は、変えたらすぐ窓とグリッドに渡す。窓の大きさと位置は、次に出すときに合わせる
@@ -98,7 +119,7 @@ public sealed class ShellController(
         // 右クリックメニューからのパスはスレッドプールで届くので、UI スレッドに移してからグリッドの待ち行列に入れる
         contextMenuPipe.Received
             .ObserveOn(SynchronizationContext.Current!)
-            .Subscribe(paths => _ = StashFromContextMenuAsync(paths))
+            .Subscribe(paths => _ = StashPathsAsync(paths, "右クリックメニュー"))
             .AddTo(ref _disposables);
         contextMenuPipe.StartAccepting();
 
@@ -120,6 +141,10 @@ public sealed class ShellController(
             tray.ShowWarning("設定を読み込めませんでした", "settings.json が壊れているため、既定の設定で動いています。");
         ApplyDisplaySettings(settings.Current);
         RegisterHotkey();
+
+        // 窓を出すホットキーに、登録するほうの既定のキーを使っている利用者に、起動するたびに警告を出さないようにする
+        RestoreDuplicateStashHotkey(previous: string.Empty);
+        RegisterStashHotkey();
         _ = OpenDatabaseAsync();
         _indexFolders = settings.Current.IndexFolders;
         indexer.Start(_indexFolders);
@@ -142,11 +167,56 @@ public sealed class ShellController(
     }
 
     /// <summary>
-    /// 右クリックメニューで選んだ項目を登録し、結果をお知らせで知らせる。
+    /// エクスプローラーかデスクトップで選んでいる項目を登録し、結果をお知らせで知らせる。
+    /// </summary>
+    /// <remarks>
+    /// エクスプローラーが応えない間に何度押しても、溜めておいて後からまとめて動くことのないよう、読んでいる間は受け付けない。
+    /// </remarks>
+    /// <param name="source">ホットキーを押したときに前面だった窓。</param>
+    /// <returns>知らせ終えたら完了するタスク。</returns>
+    private async Task StashExplorerSelectionAsync(nint source)
+    {
+        if (_isReadingSelection)
+            return;
+
+        IReadOnlyList<string> paths;
+        _isReadingSelection = true;
+        try
+        {
+            paths = await mediator.QueryAsync(new GetExplorerSelectionQuery(source));
+        }
+        catch (OperationCanceledException)
+        {
+            // 終了の途中で押された
+            return;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError("エクスプローラーの選択を読めませんでした。{Type} 0x{HResult:X8}", ex.GetType().Name, ex.HResult);
+            tray.ShowWarning("Stash に追加できませんでした", "エクスプローラーで選んでいる項目を調べられませんでした。もう一度試してください。");
+            return;
+        }
+        finally
+        {
+            _isReadingSelection = false;
+        }
+
+        if (paths.Count == 0)
+        {
+            tray.ShowInfo("追加する項目がありません", "エクスプローラーかデスクトップで、ファイルやフォルダを選んでから押してください。");
+            return;
+        }
+
+        await StashPathsAsync(paths, "ホットキー");
+    }
+
+    /// <summary>
+    /// 窓の外で選んだ項目を登録し、結果をお知らせで知らせる。
     /// </summary>
     /// <param name="paths">選んだ項目のパス。</param>
+    /// <param name="source">登録の方法の名前。ログに書く。</param>
     /// <returns>知らせ終えたら完了するタスク。</returns>
-    private async Task StashFromContextMenuAsync(IReadOnlyList<string> paths)
+    private async Task StashPathsAsync(IReadOnlyList<string> paths, string source)
     {
         try
         {
@@ -154,7 +224,8 @@ public sealed class ShellController(
                 ct => mediator.SendAsync(new StashFromContextMenuCommand(StashDatabase.DefaultTabId, paths), ct),
                 result => result.Added.Count > 0);
             logger.LogInformation(
-                "右クリックメニューから登録しました。追加 {Added} 件、登録済み {Existing} 件、登録できない {Skipped} 件",
+                "{Source}から登録しました。追加 {Added} 件、登録済み {Existing} 件、登録できない {Skipped} 件",
+                source,
                 result.Added.Count,
                 result.Existing.Count,
                 result.Skipped);
@@ -163,7 +234,7 @@ public sealed class ShellController(
         }
         catch (Exception ex)
         {
-            logger.LogError("右クリックメニューから登録できませんでした。{Type} 0x{HResult:X8}", ex.GetType().Name, ex.HResult);
+            logger.LogError("{Source}から登録できませんでした。{Type} 0x{HResult:X8}", source, ex.GetType().Name, ex.HResult);
             tray.ShowWarning("Stash に追加できませんでした", "データベースに書き込めませんでした。詳しくはログを確かめてください。");
         }
     }
@@ -266,6 +337,117 @@ public sealed class ShellController(
     }
 
     /// <summary>
+    /// 変わったホットキーを登録し直す。2 つのホットキーのキーを入れ替えたときも登録できるよう、選んだ項目を登録するほうを先に解除する。
+    /// </summary>
+    /// <param name="current">設定。</param>
+    private void ChangeHotkeys(AppSettings current)
+    {
+        var registered = _registeredStashHotkey;
+        var previous = _isStashHotkeyActive ? registered! : string.Empty;
+        if (current.StashHotkey != registered)
+        {
+            hotkey.Unregister(HotkeyAction.StashSelection);
+            _isStashHotkeyActive = false;
+        }
+
+        if (current.ShowHotkey != _registeredHotkey)
+            ChangeHotkey();
+
+        // 窓を出すホットキーと重なって使えなかったものが、空いて使えるようになることがあるので、使えていなければもう一度試す
+        // 窓を出すホットキーを戻すときに設定を読み直すので、変わったかは今の設定で確かめ直す
+        var stashChanged = settings.Current.StashHotkey != registered;
+        if (stashChanged)
+            RestoreDuplicateStashHotkey(previous);
+        if (stashChanged || !_isStashHotkeyActive)
+            RegisterStashHotkey(showFailure: stashChanged);
+    }
+
+    /// <summary>
+    /// 選んだ項目を登録するホットキーが、窓を出すホットキーと同じキーに変わっていたら、設定を前のキーに戻して知らせる。
+    /// </summary>
+    /// <remarks>
+    /// 設定の窓でも同じキーは断るが、窓を出すホットキーを登録できずに前のキーへ戻したときや、設定ファイルを手で書き換えたときは、保存した後で同じになる。起動したときに、既定のキーと重なることもある。
+    /// </remarks>
+    /// <param name="previous">変わる前に登録できていたキー。無ければ空。</param>
+    private void RestoreDuplicateStashHotkey(string previous)
+    {
+        var text = settings.Current.StashHotkey;
+        if (!HotkeyGesture.TryParse(text, out var gesture) || gesture != _activeHotkey?.Gesture)
+            return;
+
+        // 前のキーを窓を出すホットキーに使ったときは、使わない設定にする
+        var restored = HotkeyGesture.TryParse(previous, out var fallback) && fallback != gesture ? previous : string.Empty;
+        logger.LogWarning("選んだ項目を登録するホットキーが、窓を出すホットキーと同じなので戻しました。{Hotkey}", text);
+        var saved = true;
+        try
+        {
+            _restoringHotkey = true;
+            settings.Update(current => current.StashHotkey == text ? current with { StashHotkey = restored } : current);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "選んだ項目を登録するホットキーの設定を戻せませんでした。");
+            saved = false;
+            settings.SetCurrentUnsaved(settings.Current with { StashHotkey = restored });
+        }
+        finally
+        {
+            _restoringHotkey = false;
+        }
+
+        // 窓を出すホットキーの設定をファイルに戻せていないと、読み直した使えないキーが今の設定に入るので、登録しているキーに合わせる
+        if (_registeredHotkey is { } shown && settings.Current.ShowHotkey != shown)
+            settings.SetCurrentUnsaved(settings.Current with { ShowHotkey = shown });
+
+        hotkeyFallback.ReportStash(text, restored);
+        tray.ShowWarning(
+            $"{text} を使えません",
+            (restored.Length > 0
+                ? $"窓を出すホットキーと同じです。選んだ項目を登録するホットキーは {restored} のままにしました。"
+                : "窓を出すホットキーと同じです。選んだ項目を登録するホットキーは、使わない設定にしました。")
+            + (saved ? string.Empty : "設定を保存できなかったので、起動し直すと使えなくなることがあります。設定の窓で、もう一度キーを確かめてください。"));
+    }
+
+    /// <summary>
+    /// 選んだ項目を登録するホットキーを登録する。空なら登録しない。登録できないときは利用者に知らせる。
+    /// </summary>
+    /// <param name="showFailure">登録できなかったときに知らせるかどうか。</param>
+    private void RegisterStashHotkey(bool showFailure = true)
+    {
+        var text = settings.Current.StashHotkey;
+        _registeredStashHotkey = text;
+        hotkey.Unregister(HotkeyAction.StashSelection);
+        _isStashHotkeyActive = false;
+        if (string.IsNullOrWhiteSpace(text))
+            return;
+
+        if (!HotkeyGesture.TryParse(text, out var gesture))
+        {
+            logger.LogWarning("選んだ項目を登録するホットキーの書き方が正しくありません。設定値: {Hotkey}", text);
+            if (showFailure)
+                tray.ShowWarning("ホットキーの設定が正しくありません", $"選んだ項目を登録するホットキーを読み取れません。トレイのメニューの「設定」で「{AppSettings.DefaultStashHotkey}」のように書いてください。");
+            return;
+        }
+
+        _isStashHotkeyActive = hotkey.Register(HotkeyAction.StashSelection, gesture);
+        if (_isStashHotkeyActive)
+        {
+            logger.LogInformation("選んだ項目を登録するホットキーを登録しました。{Hotkey}", text);
+            return;
+        }
+
+        logger.LogWarning("選んだ項目を登録するホットキーを登録できませんでした。{Hotkey}", text);
+        if (showFailure)
+        {
+            tray.ShowWarning(
+                $"{text} を使えません",
+                gesture == _activeHotkey?.Gesture
+                    ? "窓を出すホットキーと同じです。トレイのメニューの「設定」で、選んだ項目を登録するホットキーを変えてください。"
+                    : "ほかのアプリが使っているようです。トレイのメニューの「設定」で、選んだ項目を登録するホットキーを変えてください。");
+        }
+    }
+
+    /// <summary>
     /// 設定の窓で変えたホットキーに登録し直す。新しいキーを登録できなければ、前のキーを登録し直し、設定も前のキーに戻す。
     /// 呼び出す手段を失わないようにし、設定の窓を開き直したときに、使えるキーが出るようにするため。
     /// </summary>
@@ -277,7 +459,7 @@ public sealed class ShellController(
             return;
 
         var failed = _registeredHotkey ?? string.Empty;
-        if (!hotkey.Register(fallback.Gesture))
+        if (!hotkey.Register(HotkeyAction.Toggle, fallback.Gesture))
         {
             ShowHotkeyFailure(failed);
             return;
@@ -344,7 +526,7 @@ public sealed class ShellController(
             HotkeyGesture.TryParse(text, out gesture);
         }
 
-        if (hotkey.Register(gesture))
+        if (hotkey.Register(HotkeyAction.Toggle, gesture))
         {
             logger.LogInformation("ホットキーを登録しました。{Hotkey}", text);
             _activeHotkey = (gesture, text);

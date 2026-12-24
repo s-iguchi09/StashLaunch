@@ -74,6 +74,19 @@ public sealed class SettingsViewModel : IDisposable
             .Subscribe(input => OnHotkeyTyped(input.Text, input.Version))
             .AddTo(ref _disposables);
 
+        // 読み取れない設定のときは、本体が既定のキーを使っている
+        _acceptedShowHotkey = HotkeyGesture.TryParse(current.ShowHotkey, out _) ? current.ShowHotkey : AppSettings.DefaultShowHotkey;
+        _acceptedStashHotkey = current.StashHotkey;
+        _handledStashText = current.StashHotkey.Trim();
+        StashHotkey = new BindableReactiveProperty<string>(current.StashHotkey).AddTo(ref _disposables);
+        StashHotkeyError = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
+        StashHotkey
+            .Skip(1)
+            .Debounce(TypingDelay)
+            .ObserveOnCurrentSynchronizationContext()
+            .Subscribe(_ => OnStashHotkeyTyped())
+            .AddTo(ref _disposables);
+
         Layout = Bind(current.Layout, (settings, value) => settings with { Layout = value });
         Columns = Bind(current.Columns, (settings, value) => settings with { Columns = value });
         Rows = Bind(current.Rows, (settings, value) => settings with { Rows = value });
@@ -96,6 +109,10 @@ public sealed class SettingsViewModel : IDisposable
         hotkeyFallback.FellBack
             .ObserveOnCurrentSynchronizationContext()
             .Subscribe(ShowFallback)
+            .AddTo(ref _disposables);
+        hotkeyFallback.StashFellBack
+            .ObserveOnCurrentSynchronizationContext()
+            .Subscribe(ShowStashFallback)
             .AddTo(ref _disposables);
     }
 
@@ -143,6 +160,12 @@ public sealed class SettingsViewModel : IDisposable
 
     /// <summary>ホットキーの書き方が正しくないときのお知らせ。正しければ空。</summary>
     public BindableReactiveProperty<string> HotkeyError { get; }
+
+    /// <summary>エクスプローラーで選んでいる項目を登録するホットキー。空なら使わない。</summary>
+    public BindableReactiveProperty<string> StashHotkey { get; }
+
+    /// <summary>登録するホットキーを使えないときのお知らせ。使えれば空。</summary>
+    public BindableReactiveProperty<string> StashHotkeyError { get; }
 
     /// <summary>保存できなかったときなどのお知らせ。無ければ空。</summary>
     public BindableReactiveProperty<string> Message { get; }
@@ -240,6 +263,21 @@ public sealed class SettingsViewModel : IDisposable
     /// </summary>
     private bool _showingFallback;
 
+    /// <summary>最後に受け付けた、窓を出すホットキー。登録するホットキーと同じキーを受け付けないために使う。</summary>
+    private string _acceptedShowHotkey;
+
+    /// <summary>最後に受け付けた、登録するホットキー。窓を出すホットキーと同じキーを受け付けないために使う。</summary>
+    private string _acceptedStashHotkey;
+
+    /// <summary>最後に確かめた、登録するホットキー。まだ確かめていない入力があるかを見分けるのに使う。</summary>
+    private string? _handledStashText;
+
+    /// <summary>窓を出すホットキーの入力を、登録するホットキーと同じなので受け付けなかったかどうか。</summary>
+    private bool _isShowHotkeyDuplicate;
+
+    /// <summary>登録するホットキーの入力を、窓を出すホットキーと同じなので受け付けなかったかどうか。</summary>
+    private bool _isStashHotkeyDuplicate;
+
     /// <summary>
     /// 入れたホットキーを登録できず、前のキーへ戻したことを知らせ、入力欄を登録しているキーに戻す。
     /// 戻した後に利用者が打ち直していれば、その入力を消さないよう、入力欄はそのままにする。
@@ -248,6 +286,9 @@ public sealed class SettingsViewModel : IDisposable
     /// <param name="fallback">登録できなかったキーと、登録し直した前のキー。</param>
     private void ShowFallback(HotkeyFallback fallback)
     {
+        // 後から断った入力があっても、受け付けたキーが戻ったことは覚えておく
+        if (fallback.Failed == _acceptedShowHotkey)
+            _acceptedShowHotkey = fallback.Restored;
         if (fallback.Failed != _handledText)
             return;
 
@@ -274,6 +315,7 @@ public sealed class SettingsViewModel : IDisposable
     {
         if (_handledVersion != _inputVersion)
             OnHotkeyTyped(ShowHotkey.Value, _inputVersion);
+        OnStashHotkeyTyped();
 
         var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _idle = idle;
@@ -302,15 +344,97 @@ public sealed class SettingsViewModel : IDisposable
         var hotkey = text.Trim();
         _handledVersion = version;
         _handledText = hotkey;
+        _isShowHotkeyDuplicate = false;
         if (!HotkeyGesture.TryParse(text, out _))
         {
             HotkeyError.Value = "「Ctrl+Alt+S」のように、修飾キーとキーを + でつないで書いてください。";
             return;
         }
 
+        if (IsSameHotkey(hotkey, _acceptedStashHotkey))
+        {
+            _isShowHotkeyDuplicate = true;
+            HotkeyError.Value = "選んだ項目を登録するホットキーと同じです。先にそちらを変えるか、別のキーにしてください。";
+            return;
+        }
+
         HotkeyError.Value = string.Empty;
+        _acceptedShowHotkey = hotkey;
         Enqueue(settings => settings with { ShowHotkey = hotkey });
+
+        // 同じキーなので受け付けなかった入力が、もう一方の欄に残っていれば、使えるようになったかを確かめ直す
+        if (_isStashHotkeyDuplicate && StashHotkey.Value.Trim() == _handledStashText)
+        {
+            _handledStashText = null;
+            OnStashHotkeyTyped();
+        }
     }
+
+    /// <summary>
+    /// 打ち終えた、登録するホットキーを確かめ、使えれば保存する。空なら、使わない設定として保存する。使えなければお知らせを出し、保存しない。
+    /// 前に確かめた入力のままなら、何もしない。
+    /// </summary>
+    private void OnStashHotkeyTyped()
+    {
+        var hotkey = StashHotkey.Value.Trim();
+        if (hotkey == _handledStashText)
+            return;
+
+        _handledStashText = hotkey;
+        _isStashHotkeyDuplicate = false;
+        if (hotkey.Length > 0 && !HotkeyGesture.TryParse(hotkey, out _))
+        {
+            StashHotkeyError.Value = "「Ctrl+Alt+P」のように、修飾キーとキーを + でつないで書いてください。使わないときは空にします。";
+            return;
+        }
+
+        if (IsSameHotkey(hotkey, _acceptedShowHotkey))
+        {
+            _isStashHotkeyDuplicate = true;
+            StashHotkeyError.Value = DuplicateStashHotkeyMessage;
+            return;
+        }
+
+        StashHotkeyError.Value = string.Empty;
+        _acceptedStashHotkey = hotkey;
+        Enqueue(settings => settings with { StashHotkey = hotkey });
+
+        // 打っている途中の入力は、打ち終えたときに確かめるので、ここでは見ない
+        if (_isShowHotkeyDuplicate && _handledVersion == _inputVersion)
+            OnHotkeyTyped(ShowHotkey.Value, _inputVersion);
+    }
+
+    /// <summary>
+    /// 登録するホットキーが窓を出すホットキーと同じになり、本体が前のキーへ戻したことを知らせる。
+    /// 窓を出すホットキーを変えて空いたキーを登録するほうに入れた後で、窓を出すホットキーが前のキーへ戻ったときなどに起きる。
+    /// 入力欄には断った入力を残し、窓を出すホットキーを変えたら確かめ直す。
+    /// </summary>
+    /// <param name="fallback">使えなかったキーと、戻したキー。</param>
+    private void ShowStashFallback(HotkeyFallback fallback)
+    {
+        if (fallback.Failed != _acceptedStashHotkey)
+            return;
+
+        _acceptedStashHotkey = fallback.Restored;
+        // 知らせが届くまでに窓を出すホットキーが変わっていれば、もう同じキーではない
+        if (fallback.Failed != _handledStashText || !IsSameHotkey(fallback.Failed, _acceptedShowHotkey))
+            return;
+
+        _isStashHotkeyDuplicate = true;
+        StashHotkeyError.Value = DuplicateStashHotkeyMessage;
+    }
+
+    /// <summary>登録するホットキーが、窓を出すホットキーと同じときのお知らせ。</summary>
+    private const string DuplicateStashHotkeyMessage = "窓を出すホットキーと同じです。別のキーにしてください。";
+
+    /// <summary>
+    /// 2 つのホットキーが、書き方の違いを除いて同じキーかどうかを返す。
+    /// </summary>
+    /// <param name="first">1 つ目。</param>
+    /// <param name="second">2 つ目。</param>
+    /// <returns>同じキーなら <see langword="true"/>。どちらかを読み取れなければ <see langword="false"/>。</returns>
+    private static bool IsSameHotkey(string first, string second) =>
+        HotkeyGesture.TryParse(first, out var a) && HotkeyGesture.TryParse(second, out var b) && a == b;
 
     /// <summary>
     /// フォルダを選ばせて、検索の対象に足す。足してあるフォルダは足さない。
