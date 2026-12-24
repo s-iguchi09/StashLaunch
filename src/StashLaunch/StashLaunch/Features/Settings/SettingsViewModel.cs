@@ -415,7 +415,8 @@ public sealed class SettingsViewModel : IDisposable
             return;
 
         _acceptedStashHotkey = fallback.Restored;
-        if (fallback.Failed != _handledStashText)
+        // 知らせが届くまでに窓を出すホットキーが変わっていれば、もう同じキーではない
+        if (fallback.Failed != _handledStashText || !IsSameHotkey(fallback.Failed, _acceptedShowHotkey))
             return;
 
         _isStashHotkeyDuplicate = true;

@@ -141,6 +141,9 @@ public sealed class ShellController(
             tray.ShowWarning("設定を読み込めませんでした", "settings.json が壊れているため、既定の設定で動いています。");
         ApplyDisplaySettings(settings.Current);
         RegisterHotkey();
+
+        // 窓を出すホットキーに、登録するほうの既定のキーを使っている利用者に、起動するたびに警告を出さないようにする
+        RestoreDuplicateStashHotkey(previous: string.Empty);
         RegisterStashHotkey();
         _ = OpenDatabaseAsync();
         _indexFolders = settings.Current.IndexFolders;
@@ -363,7 +366,7 @@ public sealed class ShellController(
     /// 選んだ項目を登録するホットキーが、窓を出すホットキーと同じキーに変わっていたら、設定を前のキーに戻して知らせる。
     /// </summary>
     /// <remarks>
-    /// 設定の窓でも同じキーは断るが、窓を出すホットキーを登録できずに前のキーへ戻したときや、設定ファイルを手で書き換えたときは、保存した後で同じになる。
+    /// 設定の窓でも同じキーは断るが、窓を出すホットキーを登録できずに前のキーへ戻したときや、設定ファイルを手で書き換えたときは、保存した後で同じになる。起動したときに、既定のキーと重なることもある。
     /// </remarks>
     /// <param name="previous">変わる前に登録できていたキー。無ければ空。</param>
     private void RestoreDuplicateStashHotkey(string previous)
