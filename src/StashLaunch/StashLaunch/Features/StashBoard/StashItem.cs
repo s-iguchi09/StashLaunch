@@ -101,14 +101,80 @@ public static class StashTarget
 
     /// <summary>
     /// 末尾の区切りや「/」の違いで、同じ場所を別のものとみなさないよう、パスの書き方をそろえる。
-    /// URL はそのまま返す。ネットワークの場所も、短い名前(<c>~</c> を含む名前)を直すために接続することがあるので、そのまま返す。
+    /// URL はそのまま返す。短い名前(<c>~</c> を含む名前)は、直すために接続することがあるので、ネットワークの場所では直さない。
     /// </summary>
     /// <param name="target">パスか URL。</param>
-    /// <returns>そろえたパスか、そのままの対象。</returns>
-    public static string Normalize(string target) =>
-        !Path.IsPathFullyQualified(target) || IsRemotePath(target)
-            ? target
-            : Path.TrimEndingDirectorySeparator(Path.GetFullPath(target));
+    /// <returns>そろえたパスか、そのままの URL。</returns>
+    public static string Normalize(string target)
+    {
+        if (!Path.IsPathFullyQualified(target))
+            return target;
+
+        // 「~」が無ければ、文字だけを見てそろえるので、接続しない
+        var path = target.Contains('~') && ReachesNetwork(target) ? target.Replace('/', '\\') : Path.GetFullPath(target);
+        return Path.TrimEndingDirectorySeparator(path);
+    }
+
+    /// <summary>
+    /// パスをたどるとネットワークの場所に着くかを調べる。この PC のリンクの先がネットワークの場所のことがあるため。
+    /// リンクは、先をたどらずに中身だけを読むので、接続しない。
+    /// </summary>
+    /// <param name="path">完全修飾のパス。</param>
+    /// <returns>ネットワークの場所に着くか、リンクを読めずに見分けられなければ <see langword="true"/>。</returns>
+    public static bool ReachesNetwork(string path)
+    {
+        try
+        {
+            return ReachesNetwork(path, link => new FileInfo(link).LinkTarget);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// パスをたどるとネットワークの場所に着くかを、根元から順に調べる。
+    /// </summary>
+    /// <param name="path">完全修飾のパス。</param>
+    /// <param name="readLink">リンクの先を読む処理。リンクでなければ <see langword="null"/> を返す。</param>
+    /// <returns>ネットワークの場所に着けば <see langword="true"/>。</returns>
+    internal static bool ReachesNetwork(string path, Func<string, string?> readLink)
+    {
+        // リンクが輪になっていると終わらないので、たどる数に上限を設ける
+        for (var links = 0; links < 32; links++)
+        {
+            if (!Path.IsPathFullyQualified(path) || IsRemotePath(path))
+                return true;
+
+            var (link, rest) = FindLink(path, readLink);
+            if (link is null)
+                return false;
+            path = link + rest;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// パスの途中にある、根元にいちばん近いリンクを探す。
+    /// </summary>
+    /// <param name="path">完全修飾のパス。</param>
+    /// <param name="readLink">リンクの先を読む処理。</param>
+    /// <returns>リンクの先の絶対パスと、リンクより後ろの部分。リンクが無ければ <see langword="null"/>。</returns>
+    private static (string? Target, string Remainder) FindLink(string path, Func<string, string?> readLink)
+    {
+        for (var end = Path.GetPathRoot(path)!.Length; end < path.Length;)
+        {
+            end = path.IndexOfAny(['\\', '/'], end + 1);
+            if (end < 0)
+                end = path.Length;
+            if (readLink(path[..end]) is { } target)
+                return (Path.Combine(Path.GetDirectoryName(path[..end])!, target), path[end..]);
+        }
+
+        return (null, string.Empty);
+    }
 
     /// <summary>
     /// 登録する対象の種類と表示名を決める。

@@ -82,7 +82,7 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     /// <param name="target">パスか URL。</param>
     /// <returns>残っていれば <see langword="true"/>。</returns>
     private static bool Remains(string target) =>
-        StashDropBehavior.IsWebUrl(target) || StashTarget.IsRemotePath(target) || Path.Exists(target);
+        StashDropBehavior.IsWebUrl(target) || StashTarget.ReachesNetwork(target) || Path.Exists(target);
 
     /// <summary>
     /// 文字列の各行が、すべてこの PC にあるパスか URL なら読む。「パスのコピー」が付ける引用符は外す。
@@ -107,12 +107,12 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     /// 文字列が、ドライブの文字から始まり、実際にあるパスかを調べる。
     /// </summary>
     /// <remarks>
-    /// ネットワークの場所(<c>\\server\share</c> と、割り当てたドライブ)は受け取らない。あるかを調べるだけで、書かれたサーバーへ接続し、
+    /// ネットワークの場所(<c>\\server\share</c>、割り当てたドライブ、先がネットワークにあるリンク)は受け取らない。あるかを調べるだけで、書かれたサーバーへ接続し、
     /// 利用者の資格情報を送ることがあるため。窓を出すたびに調べるので、利用者の操作の無いまま接続することになる。
     /// </remarks>
     /// <param name="text">調べる文字列。</param>
     /// <returns>あるパスなら <see langword="true"/>。</returns>
     private static bool IsLocalPath(string text) =>
         text.Length >= 3 && char.IsAsciiLetter(text[0]) && text[1] == ':' && Path.IsPathFullyQualified(text)
-        && !StashTarget.IsRemotePath(text) && Path.Exists(text);
+        && !StashTarget.ReachesNetwork(text) && Path.Exists(text);
 }
