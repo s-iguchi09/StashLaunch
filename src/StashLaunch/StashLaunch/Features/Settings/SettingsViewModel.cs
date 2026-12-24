@@ -22,7 +22,8 @@ public sealed class SettingsViewModel : IDisposable
     /// 今の設定を読んで初期化する。
     /// </summary>
     /// <param name="mediator">要求の送り先。</param>
-    public SettingsViewModel(IMediator mediator)
+    /// <param name="hotkeyFallback">入れたホットキーを登録できず、前のキーへ戻したことの知らせ。</param>
+    public SettingsViewModel(IMediator mediator, HotkeyFallbackNotifier hotkeyFallback)
     {
         _mediator = mediator;
         var current = mediator.QueryAsync(new GetSettingsQuery()).GetAwaiter().GetResult();
@@ -33,11 +34,17 @@ public sealed class SettingsViewModel : IDisposable
 
         ShowHotkey
             .Skip(1)
+            .Where(_ => !_showingFallback)
             .Do(_ => _inputVersion++)
             .Select(text => (Text: text, Version: _inputVersion))
             .Debounce(TypingDelay)
             .ObserveOnCurrentSynchronizationContext()
             .SubscribeAwait(async (input, ct) => await SaveHotkeyAsync(input.Text, input.Version, ct), AwaitOperation.Switch)
+            .AddTo(ref _disposables);
+
+        hotkeyFallback.FellBack
+            .ObserveOnCurrentSynchronizationContext()
+            .Subscribe(ShowFallback)
             .AddTo(ref _disposables);
     }
 
@@ -64,6 +71,33 @@ public sealed class SettingsViewModel : IDisposable
     /// 最後に保存を試みたときの <see cref="_inputVersion"/>。登録できずに前のキーへ戻されたキーを、窓を閉じるときに保存し直さないために使う。
     /// </summary>
     private int _handledVersion;
+
+    /// <summary>
+    /// 前のキーへ戻したことを入力欄に出している途中かどうか。この間に書き換えた入力欄は、利用者の入力として扱わず、保存しない。
+    /// </summary>
+    private bool _showingFallback;
+
+    /// <summary>
+    /// 入れたホットキーを登録できず、前のキーへ戻したことを知らせ、入力欄を登録しているキーに戻す。
+    /// 戻した後に利用者が打ち直していれば、その入力を消さないよう、入力欄はそのままにする。
+    /// </summary>
+    /// <param name="fallback">登録できなかったキーと、登録し直した前のキー。</param>
+    private void ShowFallback(HotkeyFallback fallback)
+    {
+        HotkeyError.Value = $"{fallback.Failed} はほかのアプリが使っているようです。{fallback.Restored} のままにしました。";
+        if (_handledVersion != _inputVersion)
+            return;
+
+        _showingFallback = true;
+        try
+        {
+            ShowHotkey.Value = fallback.Restored;
+        }
+        finally
+        {
+            _showingFallback = false;
+        }
+    }
 
     /// <summary>
     /// 入力の後の待ち時間を待たずに、まだ保存を試みていないホットキーを確かめて保存する。窓を閉じるときに呼ぶ。
