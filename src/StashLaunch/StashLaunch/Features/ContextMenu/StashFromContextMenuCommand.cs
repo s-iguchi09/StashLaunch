@@ -1,5 +1,6 @@
 using System.IO;
 using StashLaunch.Features.StashBoard;
+using StashLaunch.Features.Tabs;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shared.Persistence;
 
@@ -19,7 +20,8 @@ public sealed record StashFromContextMenuCommand(long TabId, IReadOnlyList<strin
 /// <param name="Added">新しく登録した項目の表示名。</param>
 /// <param name="Existing">すでに登録されていた項目の表示名。</param>
 /// <param name="Skipped">見つからないなど、登録できなかったパスの数。</param>
-public sealed record ContextMenuStashResult(IReadOnlyList<string> Added, IReadOnlyList<string> Existing, int Skipped);
+/// <param name="Tab">登録先のタブ。右クリックメニューを出した後に消されたなど、タブが無ければ <see langword="null"/>。</param>
+public sealed record ContextMenuStashResult(IReadOnlyList<string> Added, IReadOnlyList<string> Existing, int Skipped, StashTab? Tab);
 
 /// <summary>
 /// <see cref="StashFromContextMenuCommand"/> を処理する。
@@ -56,11 +58,12 @@ public sealed class StashFromContextMenuCommandHandler(StashDatabase database, T
         }
 
         var skipped = paths.Count - targets.Count;
-        if (targets.Count == 0)
-            return new([], [], skipped);
-
         using var connection = database.Open();
         using var transaction = connection.BeginTransaction();
+        var tab = TabRows.LoadAll(connection, transaction).FirstOrDefault(tab => tab.Id == command.TabId);
+        if (tab is null)
+            return new([], [], skipped, null);
+
         var items = StashItemRows.LoadTab(connection, transaction, command.TabId);
         var added = new List<string>();
         var existing = new List<string>();
@@ -86,6 +89,6 @@ public sealed class StashFromContextMenuCommandHandler(StashDatabase database, T
             transaction.Commit();
         }
 
-        return new(added, existing, skipped);
+        return new(added, existing, skipped, tab);
     }
 }

@@ -28,8 +28,8 @@ public sealed class ContextMenuPipeService : BackgroundService
     /// <summary>ログの出力先。</summary>
     private readonly ILogger<ContextMenuPipeService> _logger;
 
-    /// <summary>受け取ったパスの通知元。</summary>
-    private readonly Subject<IReadOnlyList<string>> _received = new();
+    /// <summary>受け取った要求の通知元。</summary>
+    private readonly Subject<RegisterRequest> _received = new();
 
     /// <summary>受け付けを始めてよいことの知らせ。<see cref="Received"/> を購読する前に受け取ると、パスが捨てられるため。</summary>
     private readonly TaskCompletionSource _accepting = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -55,8 +55,8 @@ public sealed class ContextMenuPipeService : BackgroundService
         _logger = logger;
     }
 
-    /// <summary>受け取ったパスの一覧。スレッドプールで通知する。</summary>
-    public Observable<IReadOnlyList<string>> Received => _received;
+    /// <summary>受け取った登録の要求。スレッドプールで通知する。</summary>
+    public Observable<RegisterRequest> Received => _received;
 
     /// <summary>
     /// 右クリックメニューからの接続を受け付け始める。<see cref="Received"/> を購読してから呼ぶ。
@@ -130,20 +130,20 @@ public sealed class ContextMenuPipeService : BackgroundService
                     continue;
                 }
 
-                var paths = await ReadAsync(pipe, stoppingToken);
-                if (paths is { Count: > 0 })
-                    _received.OnNext(paths);
+                var request = await ReadAsync(pipe, stoppingToken);
+                if (request is { Paths.Count: > 0 })
+                    _received.OnNext(request);
             }
         }
     }
 
     /// <summary>
-    /// 1 回分のパスを読む。長さのとおりに届かなければ捨てる。
+    /// 1 回分の要求を読む。長さのとおりに届かなければ捨てる。
     /// </summary>
     /// <param name="stream">読む元。</param>
     /// <param name="stoppingToken">止める通知。</param>
-    /// <returns>パスの一覧。壊れていたり途中で切れたりしたら <see langword="null"/>。</returns>
-    internal async Task<IReadOnlyList<string>?> ReadAsync(Stream stream, CancellationToken stoppingToken)
+    /// <returns>登録の要求。壊れていたり途中で切れたりしたら <see langword="null"/>。</returns>
+    internal async Task<RegisterRequest?> ReadAsync(Stream stream, CancellationToken stoppingToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         timeout.CancelAfter(ReadTimeout);

@@ -119,8 +119,21 @@ public class SetContextMenuEnabledCommandTests
         /// <summary>要るファイルはすべてあるとする。</summary>
         public override IReadOnlyList<string> FindMissingFiles() => [];
 
-        /// <summary>登録しているかを返す。</summary>
-        public override bool IsRegistered() => Registered;
+        /// <summary>登録の処理が始まった知らせ。</summary>
+        private readonly ManualResetEventSlim _changed = new();
+
+        /// <summary>登録しているかを聞かれた回数。</summary>
+        private int _queries;
+
+        /// <summary>
+        /// 登録しているかを返す。戻らない処理を待つのをやめた後に聞かれたときは、PC が忙しくて登録の処理がまだ始まっていないことがあるので、始まるまで待つ。
+        /// </summary>
+        public override bool IsRegistered()
+        {
+            if (HangAfterChange && Interlocked.Increment(ref _queries) > 1)
+                _changed.Wait(TimeSpan.FromSeconds(30));
+            return Registered;
+        }
 
         /// <summary>隠しているかを返す。</summary>
         public override bool IsHidden() => Hidden;
@@ -147,6 +160,7 @@ public class SetContextMenuEnabledCommandTests
         {
             if (!IgnoreChange)
                 Registered = registered;
+            _changed.Set();
             return HangAfterChange ? Task.Delay(Timeout.Infinite) : Task.CompletedTask;
         }
     }

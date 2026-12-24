@@ -37,6 +37,20 @@ public class StashBoardTabTests
         board.Tabs.Select(t => t.Kind).Should().Equal(TabKind.Manual, TabKind.Manual, TabKind.Frequent, TabKind.Recent, TabKind.Category);
     }
 
+    /// <summary>タブを足すと、右クリックメニューに並べる新しい一覧を知らせる。</summary>
+    [Fact]
+    public async Task AddTab_足した後のタブの一覧を知らせる()
+    {
+        using var context = new StashTestContext();
+        using var board = await CreateLoadedBoardAsync(context);
+        IReadOnlyList<StashTab> latest = [];
+        using var subscription = board.TabsLoaded.Subscribe(tabs => latest = tabs);
+
+        var tab = await AddTabAsync(board);
+
+        latest.Select(t => t.Id).Should().Equal(StashDatabase.DefaultTabId, tab.Id);
+    }
+
     /// <summary>開いているタブに登録し、ほかのタブには登録しない。</summary>
     [Fact]
     public async Task Drop_開いているタブに登録する()

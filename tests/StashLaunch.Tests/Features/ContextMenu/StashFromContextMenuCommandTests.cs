@@ -47,6 +47,20 @@ public class StashFromContextMenuCommandTests
         (await context.TargetsAsync()).Should().Equal(a);
     }
 
+    /// <summary>選んだタブが消されていたら、どこにも登録しない。</summary>
+    [Fact]
+    public async Task Stash_タブが無ければ登録しない()
+    {
+        using var context = new StashTestContext();
+        var a = context.CreateFile("a.txt");
+
+        var result = await context.Mediator.SendAsync(new StashFromContextMenuCommand(99, [a]));
+
+        result.Tab.Should().BeNull();
+        result.Added.Should().BeEmpty();
+        (await context.TargetsAsync()).Should().BeEmpty();
+    }
+
     /// <summary>何も変わらないときは、データベースを書き換えない。</summary>
     [Fact]
     public async Task Stash_すでにあるものだけなら並びを変えない()

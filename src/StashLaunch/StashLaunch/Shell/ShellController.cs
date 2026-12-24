@@ -131,9 +131,14 @@ public sealed class ShellController(
         // 右クリックメニューからのパスはスレッドプールで届くので、UI スレッドに移してからグリッドの待ち行列に入れる
         contextMenuPipe.Received
             .ObserveOn(SynchronizationContext.Current!)
-            .Subscribe(paths => _ = StashPathsAsync(paths, "右クリックメニュー"))
+            .Subscribe(request => _ = StashPathsAsync(request.Paths, "右クリックメニュー", request.TabId ?? StashDatabase.DefaultTabId))
             .AddTo(ref _disposables);
         contextMenuPipe.StartAccepting();
+
+        // 右クリックメニューに並べるタブを、一覧を読み込むたびに書いておく。古い一覧で上書きしないよう、届いた順に 1 つずつ書く
+        viewModel.Board.TabsLoaded
+            .SubscribeAwait(async (tabs, ct) => await mediator.SendAsync(new WriteContextMenuTabsCommand(tabs), ct), AwaitOperation.Sequential)
+            .AddTo(ref _disposables);
 
         // 索引ができたり変わったりしたら、「よく使う」と「カテゴリ」の中身も変わるので読み直す。
         // 索引の元ごとに続けて変わるので、落ち着いてから 1 回だけ読み直す。変わり続けるときも、10 秒に 1 回は読み直す
@@ -253,7 +258,7 @@ public sealed class ShellController(
             return;
         }
 
-        await StashPathsAsync(paths, "ホットキー");
+        await StashPathsAsync(paths, "ホットキー", StashDatabase.DefaultTabId);
     }
 
     /// <summary>
@@ -261,13 +266,14 @@ public sealed class ShellController(
     /// </summary>
     /// <param name="paths">選んだ項目のパス。</param>
     /// <param name="source">登録の方法の名前。ログに書く。</param>
+    /// <param name="tabId">登録先のタブの ID。</param>
     /// <returns>知らせ終えたら完了するタスク。</returns>
-    private async Task StashPathsAsync(IReadOnlyList<string> paths, string source)
+    private async Task StashPathsAsync(IReadOnlyList<string> paths, string source, long tabId)
     {
         try
         {
             var result = await viewModel.Board.EnqueueExternalChangeAsync(
-                ct => mediator.SendAsync(new StashFromContextMenuCommand(StashDatabase.DefaultTabId, paths), ct),
+                ct => mediator.SendAsync(new StashFromContextMenuCommand(tabId, paths), ct),
                 result => result.Added.Count > 0);
             logger.LogInformation(
                 "{Source}から登録しました。追加 {Added} 件、登録済み {Existing} 件、登録できない {Skipped} 件",
