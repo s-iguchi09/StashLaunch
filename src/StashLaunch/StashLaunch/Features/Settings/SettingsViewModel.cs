@@ -220,8 +220,11 @@ public sealed class SettingsViewModel : IDisposable
     /// </summary>
     private int _handledVersion;
 
-    /// <summary>最後の保存に失敗したかどうか。窓を閉じるときに、保存できなかったことを知らせるのに使う。</summary>
-    private bool _lastSaveFailed;
+    /// <summary>
+    /// 保存できなかった変更。次に保存するときに、新しい変更より先に当て直す。
+    /// ほかの項目の保存ができても、この変更が保存されるまでは、保存できなかったことを知らせ続けるために使う。
+    /// </summary>
+    private readonly List<Func<AppSettings, AppSettings>> _unsavedChanges = [];
 
     /// <summary>
     /// 最後に保存を試みたホットキー。前のキーへ戻した知らせが、それより後に入れたキーのものでないかを確かめるのに使う。
@@ -262,7 +265,7 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>
     /// 入力の後の待ち時間を待たずに、まだ保存を試みていないホットキーを確かめて保存し、保存を待っている変更が無くなるまで待つ。窓を閉じるときに呼ぶ。
     /// </summary>
-    /// <returns>最後の保存ができたか、保存するものが無ければ <see langword="true"/>。保存できなかったら <see langword="false"/>。</returns>
+    /// <returns>変更をすべて保存できたか、保存するものが無ければ <see langword="true"/>。保存できていない変更が残っていれば <see langword="false"/>。</returns>
     public async Task<bool> FlushAsync()
     {
         if (_handledVersion != _inputVersion)
@@ -272,7 +275,7 @@ public sealed class SettingsViewModel : IDisposable
         _idle = idle;
         if (Volatile.Read(ref _pendingSaves) > 0)
             await idle.Task;
-        return !_lastSaveFailed;
+        return _unsavedChanges.Count == 0;
     }
 
     /// <summary>
@@ -308,45 +311,54 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>
     /// フォルダを選ばせて、検索の対象に足す。足してあるフォルダは足さない。
     /// </summary>
+    /// <remarks>
+    /// 保存では、窓が持っている一覧ではなく、保存の直前に読み直した一覧に足す。
+    /// 窓を開いている間に利用者がファイルで外したフォルダを、書き戻さないため。
+    /// </remarks>
     private void AddFolder()
     {
         if (_folderPicker.Pick() is not { } folder || IndexFolders.Contains(folder, StringComparer.OrdinalIgnoreCase))
             return;
 
         IndexFolders.Add(folder);
-        SaveFolders();
+        Enqueue(settings => settings.IndexFolders.Contains(folder, StringComparer.OrdinalIgnoreCase)
+            ? settings
+            : settings with { IndexFolders = [.. settings.IndexFolders, folder] });
     }
 
     /// <summary>
-    /// 検索の対象からフォルダを外す。
+    /// 検索の対象からフォルダを外す。保存では、保存の直前に読み直した一覧から外す。
     /// </summary>
     /// <param name="folder">外すフォルダ。</param>
     private void RemoveFolder(string folder)
     {
-        if (IndexFolders.Remove(folder))
-            SaveFolders();
+        if (!IndexFolders.Remove(folder))
+            return;
+
+        Enqueue(settings => settings with
+        {
+            IndexFolders = settings.IndexFolders.Where(item => !string.Equals(item, folder, StringComparison.OrdinalIgnoreCase)).ToList(),
+        });
     }
 
     /// <summary>
-    /// 検索の対象のフォルダの一覧を保存する。
-    /// </summary>
-    private void SaveFolders()
-    {
-        var folders = IndexFolders.ToList();
-        Enqueue(settings => settings with { IndexFolders = folders });
-    }
-
-    /// <summary>
-    /// 今の設定の一部を変えて保存する。
+    /// 今の設定の一部を変えて保存する。前に保存できなかった変更があれば、先に当て直して一緒に保存する。
     /// </summary>
     /// <param name="change">設定の変え方。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>保存できたら <see langword="true"/>。</returns>
     private async ValueTask<bool> SaveAsync(Func<AppSettings, AppSettings> change, CancellationToken cancellationToken)
     {
-        var saved = await _mediator.SendAsync(new SaveSettingsCommand(change), cancellationToken);
-        _lastSaveFailed = !saved;
-        Message.Value = saved ? string.Empty : SaveFailedMessage;
+        var changes = _unsavedChanges.Append(change).ToList();
+        var saved = await _mediator.SendAsync(
+            new SaveSettingsCommand(settings => changes.Aggregate(settings, (current, apply) => apply(current))),
+            cancellationToken);
+        if (saved)
+            _unsavedChanges.Clear();
+        else
+            _unsavedChanges.Add(change);
+
+        Message.Value = _unsavedChanges.Count == 0 ? string.Empty : SaveFailedMessage;
         return saved;
     }
 

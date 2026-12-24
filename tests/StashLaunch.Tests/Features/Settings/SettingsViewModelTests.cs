@@ -253,6 +253,69 @@ public sealed class SettingsViewModelTests : IDisposable
         viewModel.IndexFolders.Should().BeEmpty();
     }
 
+    /// <summary>保存できなかった変更は、ほかの項目を保存できても失敗のままにし、次の保存で当て直す。</summary>
+    [Fact]
+    public async Task 保存できなかった変更は次の保存で当て直す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        // 書き出しに使う一時ファイルの名前にフォルダを置き、書き込めなくする
+        var blocker = Directory.CreateDirectory(new AppPaths(Path.Combine(_directory.Path, "data")).SettingsFile + ".tmp");
+        viewModel.Columns.Value = 8;
+        await WaitUntilAsync(() => viewModel.Message.Value.Length > 0);
+        blocker.Delete();
+        viewModel.TileSize.Value = TileSize.Large;
+        var saved = await viewModel.FlushAsync();
+        viewModel.Dispose();
+
+        saved.Should().BeTrue();
+        viewModel.Message.Value.Should().BeEmpty();
+        _store.Current.Columns.Should().Be(8);
+        _store.Current.TileSize.Should().Be(TileSize.Large);
+    }
+
+    /// <summary>書き込めないままなら、ほかの項目の保存を試みても、閉じるときに失敗を返す。</summary>
+    [Fact]
+    public async Task 保存できない変更が残っていれば失敗を返す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+        var blocker = Directory.CreateDirectory(new AppPaths(Path.Combine(_directory.Path, "data")).SettingsFile + ".tmp");
+
+        viewModel.Columns.Value = 8;
+        viewModel.TileSize.Value = TileSize.Large;
+        var saved = await viewModel.FlushAsync();
+        viewModel.Dispose();
+        blocker.Delete();
+
+        saved.Should().BeFalse();
+        viewModel.Message.Value.Should().Be(SettingsViewModel.SaveFailedMessage);
+    }
+
+    /// <summary>窓を開いている間にファイルで外したフォルダは、窓でほかのフォルダを足しても書き戻さない。</summary>
+    [Fact]
+    public async Task ファイルで外したフォルダを書き戻さない()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var first = Path.Combine(_directory.Path, "First");
+        var second = Path.Combine(_directory.Path, "Second");
+        _store.Save(_store.Current with { IndexFolders = [first] });
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        // 窓を開いた後に、利用者がファイルからフォルダを外したとする
+        _store.Save(_store.Current with { IndexFolders = [] });
+        _picker.Next = second;
+        viewModel.AddFolderCommand.Execute(Unit.Default);
+        await viewModel.FlushAsync();
+        viewModel.Dispose();
+
+        _store.Current.IndexFolders.Should().Equal(second);
+    }
+
     /// <summary>設定の窓を開く要求で、窓を開く。</summary>
     [Fact]
     public async Task OpenSettings_窓を開く()

@@ -208,11 +208,16 @@ public sealed class IndexerService : IDisposable
         AddWatchedFolder(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu), true, AppsSource);
         foreach (var desktop in DesktopFolders())
             AddWatchedFolder(desktop, false, DesktopSource);
-        foreach (var folder in _folders)
-            AddWatchedFolder(folder, true, FoldersSource);
-
         lock (_lock)
         {
+            // 指定のフォルダは、一覧を読むところから同じロックの中で足す。設定で入れ替えた後に、前の一覧のフォルダを足さないため。
+            // 入れ替えで足し済みのフォルダは足さない
+            foreach (var folder in _folders)
+            {
+                if (!_watchedFolders.Any(item => item.Source == FoldersSource && item.Folder == folder))
+                    _watchedFolders.Add(new(folder, true, FoldersSource));
+            }
+
             // まだ無いフォルダや、見張りの途中で消されたフォルダを、あとから見張れるように確かめ続ける
             if (!_stopping.IsCancellationRequested)
                 _missingFolderTimer = TimeProvider.System.CreateTimer(_ => EnsureWatchers(rescan: true), null, MissingFolderCheckInterval, MissingFolderCheckInterval);
@@ -265,8 +270,8 @@ public sealed class IndexerService : IDisposable
                     return;
                 }
 
-                // 確かめている間に、重なった別の確認が先に見張りを始めていたら、こちらは捨てる
-                if (folder.Watcher is not null)
+                // 確かめている間に、重なった別の確認が先に見張りを始めていたり、設定で一覧から外されたりしたら、こちらは捨てる
+                if (folder.Watcher is not null || !_watchedFolders.Contains(folder))
                 {
                     watcher.Dispose();
                     continue;

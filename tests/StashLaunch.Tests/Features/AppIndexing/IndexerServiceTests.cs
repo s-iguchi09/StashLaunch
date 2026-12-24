@@ -28,7 +28,7 @@ public class IndexerServiceTests
 
         // 新しいフォルダは見張っているので、足したファイルも索引に入る
         File.WriteAllText(Path.Combine(second, "c.txt"), string.Empty);
-        await WaitUntilAsync(() => NamesOf(index).Count == 2, TimeSpan.FromSeconds(15));
+        await WaitUntilAsync(() => NamesOf(index).SequenceEqual(["b.txt", "c.txt"]), TimeSpan.FromSeconds(15));
     }
 
     /// <summary>
