@@ -36,7 +36,8 @@ public sealed class SettingsViewModel : IDisposable
     /// </summary>
     /// <param name="mediator">要求の送り先。</param>
     /// <param name="folderPicker">フォルダを選ばせるダイアログ。</param>
-    public SettingsViewModel(IMediator mediator, IFolderPicker folderPicker)
+    /// <param name="hotkeyFallback">入れたホットキーを登録できず、前のキーへ戻したことの知らせ。</param>
+    public SettingsViewModel(IMediator mediator, IFolderPicker folderPicker, HotkeyFallbackNotifier hotkeyFallback)
     {
         _mediator = mediator;
         _folderPicker = folderPicker;
@@ -65,6 +66,7 @@ public sealed class SettingsViewModel : IDisposable
         Message = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
         ShowHotkey
             .Skip(1)
+            .Where(_ => !_showingFallback)
             .Do(_ => _inputVersion++)
             .Select(text => (Text: text, Version: _inputVersion))
             .Debounce(TypingDelay)
@@ -89,6 +91,11 @@ public sealed class SettingsViewModel : IDisposable
         AddFolderCommand.Subscribe(_ => AddFolder()).AddTo(ref _disposables);
         RemoveFolderCommand = new ReactiveCommand<string>().AddTo(ref _disposables);
         RemoveFolderCommand.Subscribe(RemoveFolder).AddTo(ref _disposables);
+
+        hotkeyFallback.FellBack
+            .ObserveOnCurrentSynchronizationContext()
+            .Subscribe(ShowFallback)
+            .AddTo(ref _disposables);
     }
 
     /// <summary>表示形式の選択肢。</summary>
@@ -215,6 +222,33 @@ public sealed class SettingsViewModel : IDisposable
 
     /// <summary>最後の保存に失敗したかどうか。窓を閉じるときに、保存できなかったことを知らせるのに使う。</summary>
     private bool _lastSaveFailed;
+
+    /// <summary>
+    /// 前のキーへ戻したことを入力欄に出している途中かどうか。この間に書き換えた入力欄は、利用者の入力として扱わず、保存しない。
+    /// </summary>
+    private bool _showingFallback;
+
+    /// <summary>
+    /// 入れたホットキーを登録できず、前のキーへ戻したことを知らせ、入力欄を登録しているキーに戻す。
+    /// 戻した後に利用者が打ち直していれば、その入力を消さないよう、入力欄はそのままにする。
+    /// </summary>
+    /// <param name="fallback">登録できなかったキーと、登録し直した前のキー。</param>
+    private void ShowFallback(HotkeyFallback fallback)
+    {
+        HotkeyError.Value = $"{fallback.Failed} はほかのアプリが使っているようです。{fallback.Restored} のままにしました。";
+        if (_handledVersion != _inputVersion)
+            return;
+
+        _showingFallback = true;
+        try
+        {
+            ShowHotkey.Value = fallback.Restored;
+        }
+        finally
+        {
+            _showingFallback = false;
+        }
+    }
 
     /// <summary>
     /// 入力の後の待ち時間を待たずに、まだ保存を試みていないホットキーを確かめて保存し、保存を待っている変更が無くなるまで待つ。窓を閉じるときに呼ぶ。

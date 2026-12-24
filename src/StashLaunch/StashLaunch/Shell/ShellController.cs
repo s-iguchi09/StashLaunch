@@ -19,6 +19,7 @@ namespace StashLaunch.Shell;
 /// <param name="tray">トレイのアイコン。</param>
 /// <param name="singleInstance">多重起動の防止。</param>
 /// <param name="settings">設定。</param>
+/// <param name="hotkeyFallback">前のキーへ戻したことを、開いている設定の窓へ知らせるもの。</param>
 /// <param name="database">Stash のデータベース。</param>
 /// <param name="viewModel">窓の ViewModel。</param>
 /// <param name="indexer">検索の索引を作るサービス。</param>
@@ -33,6 +34,7 @@ public sealed class ShellController(
     TrayIconService tray,
     SingleInstanceGuard singleInstance,
     SettingsStore settings,
+    HotkeyFallbackNotifier hotkeyFallback,
     StashDatabase database,
     MainWindowViewModel viewModel,
     IndexerService indexer,
@@ -278,6 +280,7 @@ public sealed class ShellController(
             // こうすると、同じキーを入れ直したときも変更として知らされ、もう一度登録を試みる
             logger.LogWarning(ex, "ホットキーの設定を前のキーに戻せませんでした。");
             settings.SetCurrentUnsaved(settings.Current with { ShowHotkey = fallback.Text });
+            hotkeyFallback.Report(failed, fallback.Text);
             tray.ShowWarning(
                 $"{failed} を使えません",
                 $"ほかのアプリが使っているようです。ホットキーは {fallback.Text} のままにしましたが、設定を保存できませんでした。次に起動したときは {failed} の登録を試みます。");
@@ -295,6 +298,8 @@ public sealed class ShellController(
         if (saved != fallback.Text)
             settings.SetCurrentUnsaved(settings.Current with { ShowHotkey = fallback.Text });
 
+        // 設定の窓は開いたときにしか設定を読まないので、開いていれば、入力欄を登録しているキーに戻す
+        hotkeyFallback.Report(failed, fallback.Text);
         tray.ShowWarning(
             $"{failed} を使えません",
             saved == fallback.Text
