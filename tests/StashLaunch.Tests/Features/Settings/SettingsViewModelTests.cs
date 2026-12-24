@@ -316,6 +316,24 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.IndexFolders.Should().Equal(second);
     }
 
+    /// <summary>大文字と小文字だけが違うフォルダは、表示の一覧からもまとめて外す。</summary>
+    [Fact]
+    public async Task 大文字と小文字だけが違うフォルダはまとめて外す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var folder = Path.Combine(_directory.Path, "Docs");
+        _store.Save(_store.Current with { IndexFolders = [folder, folder.ToUpperInvariant()] });
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        viewModel.RemoveFolderCommand.Execute(folder);
+        await viewModel.FlushAsync();
+        viewModel.Dispose();
+
+        viewModel.IndexFolders.Should().BeEmpty();
+        _store.Current.IndexFolders.Should().BeEmpty();
+    }
+
     /// <summary>設定の窓を開く要求で、窓を開く。</summary>
     [Fact]
     public async Task OpenSettings_窓を開く()

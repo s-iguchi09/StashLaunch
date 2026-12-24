@@ -328,12 +328,17 @@ public sealed class SettingsViewModel : IDisposable
 
     /// <summary>
     /// 検索の対象からフォルダを外す。保存では、保存の直前に読み直した一覧から外す。
+    /// 大文字と小文字だけが違うものは同じフォルダとみなし、表示の一覧からも保存する一覧からもまとめて外す。
     /// </summary>
     /// <param name="folder">外すフォルダ。</param>
     private void RemoveFolder(string folder)
     {
-        if (!IndexFolders.Remove(folder))
+        var matches = IndexFolders.Where(item => string.Equals(item, folder, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (matches.Count == 0)
             return;
+
+        foreach (var match in matches)
+            IndexFolders.Remove(match);
 
         Enqueue(settings => settings with
         {
