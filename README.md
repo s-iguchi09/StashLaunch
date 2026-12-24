@@ -14,6 +14,7 @@
 | `Alt + Shift + Space`       | 窓を出す、隠す     |
 | `Ctrl + Alt + P`            | エクスプローラーで選んでいる項目を Stash に登録する |
 | `Esc`、ほかの窓をクリック             | 窓を隠す        |
+| カーソルを画面の隅や端で止める（既定では使いません） | カーソルの近くに窓を出す |
 | トレイのアイコンをクリック               | 窓を出す        |
 | トレイのアイコンを右クリック              | 「表示」「終了」を選ぶ |
 | 起動中にもう一度 StashLaunch を起動する | 窓を出す        |
@@ -44,11 +45,15 @@
 ```json
 {
   "showHotkey": "Alt+Shift+Space",
-  "stashHotkey": "Ctrl+Alt+P"
+  "stashHotkey": "Ctrl+Alt+P",
+  "summonByMouse": false,
+  "summonPlaces": ["topLeft"]
 }
 ```
 
 `showHotkey` は窓を出し入れするホットキー、`stashHotkey` はエクスプローラーで選んでいる項目を登録するホットキーです。`stashHotkey` は、空（`""`）にすると使いません。どちらも、`Ctrl`、`Alt`、`Shift`、`Win` と1つのキーを `+` でつなげて書きます（例: `Ctrl+Alt+S`、`Win+F2`）。`F1`〜`F24` は単独でも使えます。それ以外のキーには、`Ctrl`、`Alt`、`Win` のどれかが要ります（`Shift+A` のように `Shift` だけでは使えません）。
+
+`summonByMouse` を `true` にすると、カーソルを `summonPlaces` の場所で止めたときに窓を出します。場所は `topLeft`、`top`、`topRight`、`left`、`right`、`bottomLeft`、`bottom`、`bottomRight` から、いくつでも選べます。全画面のアプリを使っている間と、マウスのボタンを押している間は出しません。設定の窓でも変えられます。
 
 ログは `%AppData%\StashLaunch\logs` に14日分残ります。登録した項目のパスや URL は書きません。アイコンは `%AppData%\StashLaunch\icons` にためておきます。
 

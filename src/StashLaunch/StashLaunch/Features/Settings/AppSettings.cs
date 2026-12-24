@@ -20,6 +20,22 @@ public sealed record AppSettings
     /// <summary>エクスプローラーで選んでいる項目を登録するホットキー。空なら使わない。</summary>
     public string StashHotkey { get; init; } = DefaultStashHotkey;
 
+    /// <summary>カーソルを画面の隅や端で止めたら、窓を出すか。</summary>
+    public bool SummonByMouse { get; init; }
+
+    /// <summary>窓を出す隅と端。</summary>
+    private readonly IReadOnlyList<ScreenPlace> _summonPlaces = [ScreenPlace.TopLeft];
+
+    /// <summary>
+    /// カーソルを止めたら窓を出す、画面の隅と端。<see cref="SummonByMouse"/> のときだけ使う。
+    /// 重なりと読めない値は除いて並べ直し、null なら既定の左上の隅にする。
+    /// </summary>
+    public IReadOnlyList<ScreenPlace> SummonPlaces
+    {
+        get => _summonPlaces;
+        init => _summonPlaces = value?.Where(place => place != ScreenPlace.None).Distinct().Order().ToList() ?? [ScreenPlace.TopLeft];
+    }
+
     /// <summary>検索の索引に入れるフォルダ。</summary>
     private readonly IReadOnlyList<string> _indexFolders = [];
 

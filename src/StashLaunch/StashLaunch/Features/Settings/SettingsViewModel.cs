@@ -94,6 +94,18 @@ public sealed class SettingsViewModel : IDisposable
         ShowLabels = Bind(current.ShowLabels, (settings, value) => settings with { ShowLabels = value });
         InitialTab = Bind(current.InitialTab, (settings, value) => settings with { InitialTab = value });
         WindowPosition = Bind(current.WindowPosition, (settings, value) => settings with { WindowPosition = value });
+        SummonByMouse = Bind(current.SummonByMouse, (settings, value) => settings with { SummonByMouse = value });
+        SummonPlaces =
+        [
+            CreateSummonPlace(current, ScreenPlace.TopLeft, "左上の隅", 0, 0),
+            CreateSummonPlace(current, ScreenPlace.Top, "上の端", 0, 1),
+            CreateSummonPlace(current, ScreenPlace.TopRight, "右上の隅", 0, 2),
+            CreateSummonPlace(current, ScreenPlace.Left, "左の端", 1, 0),
+            CreateSummonPlace(current, ScreenPlace.Right, "右の端", 1, 2),
+            CreateSummonPlace(current, ScreenPlace.BottomLeft, "左下の隅", 2, 0),
+            CreateSummonPlace(current, ScreenPlace.Bottom, "下の端", 2, 1),
+            CreateSummonPlace(current, ScreenPlace.BottomRight, "右下の隅", 2, 2),
+        ];
         AutoHide = Bind(current.AutoHide, (settings, value) => settings with { AutoHide = value });
         DetectClipboard = Bind(current.DetectClipboard, (settings, value) => settings with { DetectClipboard = value });
         ShowFrequentTab = Bind(current.ShowFrequentTab, (settings, value) => settings with { ShowFrequentTab = value });
@@ -191,6 +203,12 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>窓を出す位置。</summary>
     public BindableReactiveProperty<WindowPosition> WindowPosition { get; }
 
+    /// <summary>カーソルを画面の隅や端で止めたら窓を出すかどうか。</summary>
+    public BindableReactiveProperty<bool> SummonByMouse { get; }
+
+    /// <summary>窓を出す隅と端の選択肢。</summary>
+    public IReadOnlyList<SummonPlaceChoice> SummonPlaces { get; }
+
     /// <summary>ほかの窓を選んだら自動で隠すかどうか。</summary>
     public BindableReactiveProperty<bool> AutoHide { get; }
 
@@ -236,6 +254,25 @@ public sealed class SettingsViewModel : IDisposable
             .AddTo(ref _disposables);
         return property;
     }
+
+    /// <summary>
+    /// 窓を出す隅か端の選択肢を作る。選ぶか外したら、すぐ保存する。
+    /// </summary>
+    /// <param name="current">今の設定。</param>
+    /// <param name="place">隅か端。</param>
+    /// <param name="label">名前。</param>
+    /// <param name="row">並べる行。</param>
+    /// <param name="column">並べる列。</param>
+    /// <returns>選択肢。</returns>
+    private SummonPlaceChoice CreateSummonPlace(AppSettings current, ScreenPlace place, string label, int row, int column) =>
+        new(label, row, column, Bind(
+            current.SummonPlaces.Contains(place),
+            (settings, value) => settings with
+            {
+                SummonPlaces = value
+                    ? [.. settings.SummonPlaces, place]
+                    : settings.SummonPlaces.Where(other => other != place).ToList(),
+            }));
 
     /// <summary>
     /// ホットキーの入力欄を書き換えた回数。同じ文字に打ち直したときも、新しい入力として数える。

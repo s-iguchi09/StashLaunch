@@ -169,6 +169,7 @@ public sealed class ShellHost : IDisposable
 
         builder.Services.AddSingleton(_ => new ShellMessageWindow(SingleInstanceGuard.GetMessageWindowTitle(paths)));
         builder.Services.AddSingleton<GlobalHotkeyService>();
+        builder.Services.AddSingleton<MouseSummonService>();
         builder.Services.AddSingleton<TrayIconService>();
         builder.Services.AddSingleton<MainWindowViewModel>();
         builder.Services.AddSingleton<MainWindow>();

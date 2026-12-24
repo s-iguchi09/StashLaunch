@@ -9,9 +9,12 @@ public interface ILauncherWindow
     bool IsOpen { get; }
 
     /// <summary>
-    /// カーソルのある画面の中央に出し、検索欄へフォーカスを移す。すでに出ているときは前面に戻す。
+    /// 設定した位置に出し、検索欄へフォーカスを移す。すでに出ているときは前面に戻す。
     /// </summary>
-    void Open();
+    /// <param name="byMouse">
+    /// マウスで呼び出したかどうか。マウスのときは、設定の位置ではなくカーソルの近くに出す。前面に出せないときは出さない。
+    /// </param>
+    void Open(bool byMouse = false);
 
     /// <summary>
     /// 隠して、入力の途中だった内容を消す。

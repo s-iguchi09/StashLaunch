@@ -206,6 +206,22 @@ public sealed class SettingsStoreTests : IDisposable
         _store.Current.Columns.Should().Be(8);
     }
 
+    /// <summary>窓を出す隅と端は、読めない値と重なりを除く。書かれていないか null なら、使わない設定の左上の隅にする。</summary>
+    [Theory]
+    [InlineData("{}", new[] { ScreenPlace.TopLeft })]
+    [InlineData("{ \"summonPlaces\": null }", new[] { ScreenPlace.TopLeft })]
+    [InlineData("{ \"summonPlaces\": [] }", new ScreenPlace[0])]
+    [InlineData("{ \"summonPlaces\": [\"right\", \"foo\", \"topLeft\", 3, \"RIGHT\"] }", new[] { ScreenPlace.TopLeft, ScreenPlace.Right })]
+    public void Load_窓を出す隅と端を読む(string json, ScreenPlace[] expected)
+    {
+        Write(json);
+
+        _store.Load().Should().BeTrue();
+
+        _store.Current.SummonByMouse.Should().BeFalse();
+        _store.Current.SummonPlaces.Should().Equal(expected);
+    }
+
     /// <summary>保存した設定は次の読み込みで同じになり、変わったことを知らせる。同じ設定なら知らせない。</summary>
     [Fact]
     public void Save_保存して読み直すと同じになり_変わったことを知らせる()
