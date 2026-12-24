@@ -10,24 +10,30 @@ public class PathInspectorTests
     /// <summary>テストで使うリンクと、その先。先の形は、Windows から読んだときと同じにする。</summary>
     private static readonly Dictionary<string, string> Links = new(StringComparer.OrdinalIgnoreCase)
     {
-        [@"C:\far"] = @"\\server\share",
-        [@"C:\near"] = @"C:\work\deep",
+        [@"C:\far"] = @"\??\UNC\server\share",
+        [@"C:\near"] = @"\??\C:\work\deep",
         [@"C:\work\deep\up"] = @"..\..\far",
         [@"C:\root"] = @"\work",
-        [@"C:\loop"] = @"C:\loop",
-        [@"C:\disk"] = @"Volume{01234567-89ab-cdef-0123-456789abcdef}\",
-        [@"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\far"] = @"\\server\share",
+        [@"C:\loop"] = @"\??\C:\loop",
+        [@"C:\disk"] = @"\??\Volume{01234567-89ab-cdef-0123-456789abcdef}\",
+        [@"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\far"] = @"\??\UNC\server\share",
         [@"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\data\up"] = @"..\far",
         [@"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\data\root"] = @"\data",
-        [@"C:\volume"] = @"Volume{01234567-89ab-cdef-0123-456789abcdef}\far",
-        [@"C:\back"] = @"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\data",
-        [@"C:\unc"] = @"unc\server\share",
-        [@"V:\"] = @"C:\far",
-        [@"W:\"] = @"UNC\server\share",
-        [@"X:\"] = @"C:\work",
-        [@"Y:\"] = @"Volume{01234567-89ab-cdef-0123-456789abcdef}\data",
+        [@"C:\volume"] = @"\??\Volume{01234567-89ab-cdef-0123-456789abcdef}\far",
+        [@"C:\back"] = @"\??\Volume{01234567-89ab-cdef-0123-456789abcdef}\data",
+        [@"C:\unc"] = @"\??\unc\server\share",
+        [@"V:\"] = @"\??\C:\far",
+        [@"W:\"] = @"\??\UNC\server\share",
+        [@"X:\"] = @"\??\C:\work",
+        [@"Y:\"] = @"\??\Volume{01234567-89ab-cdef-0123-456789abcdef}\data",
         [@"C:\alias"] = @"Volume{local}\remote",
-        [@"C:\Volume{local}\remote"] = @"\\server\share",
+        [@"C:\Volume{local}\remote"] = @"\??\UNC\server\share",
+        [@"C:\folder"] = @"Volume{01234567-89ab-cdef-0123-456789abcdef}\remote",
+        [@"C:\Volume{01234567-89ab-cdef-0123-456789abcdef}\remote"] = @"\??\UNC\server\share",
+        [@"C:\mup"] = @"\??\GLOBALROOT\Device\Mup\server\share",
+        [@"C:\global"] = @"\??\Global\UNC\server\share",
+        [@"C:\relative"] = @"GLOBALROOT\work",
+        [@"Z:\"] = @"\??\C:",
     };
 
     /// <summary>途中のリンクの先がネットワークの場所かを見分ける。リンクが輪になっていても終わる。</summary>
@@ -61,6 +67,12 @@ public class PathInspectorTests
     [InlineData(@"Y:\root\a.txt", false)]
     [InlineData(@"Y:\root\up\a.txt", true)]
     [InlineData(@"C:\volume\a.txt", true)]
+    [InlineData(@"C:\folder\a.txt", true)]
+    [InlineData(@"C:\mup\a.txt", true)]
+    [InlineData(@"C:\global\a.txt", true)]
+    [InlineData(@"C:\relative\a.txt", false)]
+    [InlineData(@"Z:\work\a.txt", false)]
+    [InlineData(@"Z:\far\a.txt", true)]
     [InlineData(@"C:\back\a.txt", false)]
     [InlineData(@"C:\back\up\a.txt", true)]
     [InlineData(@"\\?\V:\a.txt", true)]

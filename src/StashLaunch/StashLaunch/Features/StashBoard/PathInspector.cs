@@ -7,7 +7,7 @@ namespace StashLaunch.Features.StashBoard;
 /// ネットワークへ接続せずに、パスの行き先を見分け、書き方をそろえる。
 /// 同じフォルダを何度も調べないよう、読んだリンクを覚えておくので、1 回の処理の間だけ使う。
 /// </summary>
-/// <param name="readLink">リンクの先を、たどらずに読む処理。ドライブの根元(<c>C:\</c> の形)を渡したら、<c>subst</c> の割り当て先を返す。どちらでもなければ <see langword="null"/> を返す。省くと Windows から読む。</param>
+/// <param name="readLink">リンクの先を、たどらずに、書かれたまま読む処理。絶対の場所は「\??\」で始まる。ドライブの根元(<c>C:\</c> の形)を渡したら、<c>subst</c> の割り当て先を返す。どちらでもなければ <see langword="null"/> を返す。省くと Windows から読む。</param>
 public sealed class PathInspector(Func<string, string?>? readLink = null)
 {
     /// <summary>リンクからリンクへたどる数の上限。輪になっていても終わるようにするため。</summary>
@@ -16,11 +16,14 @@ public sealed class PathInspector(Func<string, string?>? readLink = null)
     /// <summary>短い名前の印の「~」の代わりに置く、ファイル名に使えない文字。</summary>
     private const char TildeStandIn = '|';
 
+    /// <summary>リンクと割り当ての中で、絶対の場所の先頭に付く印。</summary>
+    private const string AbsolutePrefix = @"\??\";
+
     /// <summary>Windows にそのまま渡すパスの、先頭に付く印。</summary>
     private const string DevicePrefix = @"\\?\";
 
     /// <summary>リンクの先を読む処理。読む権限が無いときも、リンクではないとみなす。</summary>
-    private readonly Func<string, string?> _readLink = readLink ?? (path => IsDriveRoot(path) ? Kernel32.GetSubstTarget(path[..2]) : new FileInfo(path).LinkTarget);
+    private readonly Func<string, string?> _readLink = readLink ?? (path => IsDriveRoot(path) ? Kernel32.GetSubstTarget(path[..2]) : Kernel32.GetLinkTarget(path));
 
     /// <summary>調べたフォルダと、リンクをたどった実際の場所。ネットワークに着くものは <see langword="null"/>。</summary>
     private readonly Dictionary<string, string?> _resolved = new(StringComparer.OrdinalIgnoreCase);
@@ -141,11 +144,16 @@ public sealed class PathInspector(Func<string, string?>? readLink = null)
     /// <returns>実際の場所。ネットワークに着くときは <see langword="null"/>。</returns>
     private string? FollowTarget(string target, string parent, int links)
     {
-        // ディスクの名前は、先頭の「\\?\」が無い形で届く
-        if (IsVolume(target))
-            target = DevicePrefix + target;
+        if (!target.StartsWith(AbsolutePrefix, StringComparison.Ordinal))
+            return Resolve(Tidy(target, parent), links + 1);
 
-        // 「\??\UNC\」の大文字と小文字が違うと、先頭が「\\」にならずに届く
-        return target.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase) ? null : Resolve(Tidy(target, parent), links + 1);
+        // 絶対の場所は、ディスクの名前とドライブだけを、この PC の中かもしれないとみなす。
+        // 「UNC\」や「GLOBALROOT\」など、ほかの書き方は、ネットワークに着くかを見分けられない
+        var absolute = target[AbsolutePrefix.Length..];
+        if (IsVolume(absolute))
+            return Resolve(Tidy(DevicePrefix + absolute), links + 1);
+        return absolute.Length >= 2 && char.IsAsciiLetter(absolute[0]) && absolute[1] == ':' && (absolute.Length == 2 || absolute[2] == '\\')
+            ? Resolve(Tidy(absolute + '\\'), links + 1)
+            : null;
     }
 }
