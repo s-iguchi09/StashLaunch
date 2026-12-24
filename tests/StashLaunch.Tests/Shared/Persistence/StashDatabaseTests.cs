@@ -63,7 +63,8 @@ public class StashDatabaseTests
         var file = Path.Combine(directory.Path, "stash.db");
         using (var connection = new StashDatabase(file).Open())
         {
-            // 版 2 で足したものを外し、版 1 のファイルを作る
+            // 版 2 と版 3 で足したものを外し、版 1 のファイルを作る
+            Execute(connection, "ALTER TABLE items DROP COLUMN memo;");
             Execute(connection, "DROP INDEX launch_log_launched_at;");
             Execute(connection, "DROP TABLE tab_id_sequence;");
             Execute(connection, "INSERT INTO tabs (id, name, position) VALUES (5, 'b', 1);");
@@ -80,6 +81,27 @@ public class StashDatabaseTests
         Scalar(reopened, "PRAGMA user_version;").Should().Be((long)StashDatabase.SchemaVersion);
         Scalar(reopened, "SELECT target FROM launch_log WHERE kind IS NULL AND display_name IS NULL;").Should().Be("a");
         Scalar(reopened, "SELECT last FROM tab_id_sequence;").Should().Be(5L, "振った最大のタブの ID から数え始める");
+    }
+
+    /// <summary>版 2 のファイルは、登録した項目を残したまま、メモの列を空で足す。</summary>
+    [Fact]
+    public void Initialize_版2から項目を残してメモの列を足す()
+    {
+        using var directory = new TemporaryDirectory();
+        var file = Path.Combine(directory.Path, "stash.db");
+        using (var connection = new StashDatabase(file).Open())
+        {
+            Execute(connection, "ALTER TABLE items DROP COLUMN memo;");
+            Execute(connection, "INSERT INTO items (tab_id, kind, target, display_name, position, created_at) VALUES (1, 0, 'C:\\a.txt', 'a', 0, '2026-01-01T00:00:00.0000000+00:00');");
+            Execute(connection, "PRAGMA user_version = 2;");
+        }
+
+        var restarted = new StashDatabase(file);
+        restarted.Initialize();
+
+        using var reopened = restarted.Open();
+        Scalar(reopened, "PRAGMA user_version;").Should().Be((long)StashDatabase.SchemaVersion);
+        Scalar(reopened, "SELECT memo FROM items WHERE display_name = 'a';").Should().Be(string.Empty);
     }
 
     /// <summary>このアプリより新しい版のファイルは、壊さないよう開かない。</summary>

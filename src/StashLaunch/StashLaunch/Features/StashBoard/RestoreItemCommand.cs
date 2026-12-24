@@ -39,6 +39,10 @@ public sealed class RestoreItemCommandHandler(StashDatabase database, TimeProvid
         var existing = items.FirstOrDefault(i => StashTarget.IsSame(i.Kind, i.Target, item.Kind, item.Target));
         var id = existing?.Id ?? StashItemRows.Insert(connection, transaction, item with { Id = 0 }, time.GetUtcNow());
 
+        // 登録し直していた項目にメモが無ければ、戻す項目のメモを引き継ぐ
+        if (existing is not null)
+            StashItemRows.KeepMemo(connection, transaction, existing, item.Memo);
+
         var order = items.Select(i => i.Id).Where(i => i != id).ToList();
         order.Insert(Math.Clamp(item.Position, 0, order.Count), id);
         StashItemRows.WriteOrder(connection, transaction, order);

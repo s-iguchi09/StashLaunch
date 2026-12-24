@@ -50,7 +50,19 @@
                                         VerticalAlignment="Center"
                                         FontFamily="Segoe Fluent Icons"
                                         FontSize="24"
-                                        Text="{Binding FallbackGlyph}" />
+                                        Text="{Binding FallbackGlyph}">
+                                        <TextBlock.Style>
+                                            <!--  仮のアイコンは、本物のアイコンを読み込むまでだけ出す。透けたアイコンの後ろに残らないようにする  -->
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Icon.Value}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                     <Image Source="{Binding Icon.Value}" Stretch="Uniform" />
                                 </Grid>
                                 <TextBlock

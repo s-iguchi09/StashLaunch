@@ -49,6 +49,22 @@ public sealed class LayoutMetricsTests
         (metrics.Columns, metrics.Rows).Should().Be((9, 4));
     }
 
+    /// <summary>縦型のリストは 1 列で、高さは同じ行の数のグリッドと同じくらいにし、自動のタブにはグリッドと同じ数を出す。</summary>
+    [Fact]
+    public void From_縦型のリストは1列でグリッドと同じ数を出す()
+    {
+        var settings = new AppSettings { Layout = BoardLayout.List, Columns = 6, Rows = 3 };
+
+        var metrics = LayoutMetrics.From(settings, new Size(1920, 1040));
+        var grid = LayoutMetrics.From(settings with { Layout = BoardLayout.Grid }, new Size(1920, 1040));
+
+        metrics.IsList.Should().BeTrue();
+        (metrics.Columns, metrics.Rows).Should().Be((1, 5));
+        metrics.WindowWidth.Should().Be(grid.WindowWidth);
+        metrics.WindowHeight.Should().BeLessThanOrEqualTo(grid.WindowHeight);
+        metrics.ItemCapacity.Should().Be(18);
+    }
+
     /// <summary>最小でも収まらない画面では、最小のままにする。</summary>
     [Fact]
     public void From_最小でも収まらなければ最小のまま()

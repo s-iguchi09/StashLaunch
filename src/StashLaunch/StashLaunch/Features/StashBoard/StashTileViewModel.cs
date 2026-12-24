@@ -31,6 +31,9 @@ public sealed class StashTileViewModel : IDisposable
         IsMissing = new BindableReactiveProperty<bool>().AddTo(ref _disposables);
         IsSelected = new BindableReactiveProperty<bool>().AddTo(ref _disposables);
         IsDropTarget = new BindableReactiveProperty<bool>().AddTo(ref _disposables);
+        IsEditingMemo = new BindableReactiveProperty<bool>().AddTo(ref _disposables);
+        EditingMemo = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
+        KeepsMemoSelection = new BindableReactiveProperty<bool>().AddTo(ref _disposables);
         ToolTip = IsMissing
             .Select(isMissing => item is null ? null : isMissing ? $"見つかりません: {item.Target}" : item.Target)
             .ToReadOnlyBindableReactiveProperty()
@@ -63,6 +66,20 @@ public sealed class StashTileViewModel : IDisposable
 
     /// <summary>表示する名前。</summary>
     public string Name => Item?.DisplayName ?? string.Empty;
+
+    /// <summary>縦型のリストで、名前の下に出す文字。メモがあればメモ、無ければ対象のパスか URL。</summary>
+    public string Detail => Item is null ? string.Empty : Item.Memo.Length > 0 ? Item.Memo : Item.Target;
+
+    /// <summary>メモを書き換えている途中かどうか。</summary>
+    public BindableReactiveProperty<bool> IsEditingMemo { get; }
+
+    /// <summary>書き換えている途中のメモ。</summary>
+    public BindableReactiveProperty<string> EditingMemo { get; }
+
+    /// <summary>
+    /// メモの編集を続きから始めるかどうか。マスを作り直したときに、書いている途中の文を全体選択して、次の入力で消さないようにする。
+    /// </summary>
+    public BindableReactiveProperty<bool> KeepsMemoSelection { get; }
 
     /// <summary>ツールチップに出す対象のパスか URL。</summary>
     public IReadOnlyBindableReactiveProperty<string?> ToolTip { get; }

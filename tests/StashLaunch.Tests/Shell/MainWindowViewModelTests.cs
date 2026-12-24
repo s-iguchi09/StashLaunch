@@ -33,6 +33,40 @@ public class MainWindowViewModelTests
         viewModel.SearchText.Value.Should().BeEmpty();
     }
 
+    /// <summary>キーで📌のロックを切り替えられる。自動で隠さない設定のときは使えない。</summary>
+    [Fact]
+    public void TogglePinCommand_ロックを切り替える()
+    {
+        using var viewModel = new MainWindowViewModel(new RecordingMediator());
+
+        viewModel.TogglePinCommand.Execute(Unit.Default);
+        var pinned = viewModel.IsPinned.Value;
+        viewModel.TogglePinCommand.Execute(Unit.Default);
+        viewModel.AutoHide.Value = false;
+
+        pinned.Should().BeTrue();
+        viewModel.IsPinned.Value.Should().BeFalse();
+        viewModel.TogglePinCommand.CanExecute().Should().BeFalse();
+    }
+
+    /// <summary>📌のロック中と、自動で隠さない設定のときは、フォーカスが外れても隠さない。隠すとロックは外れる。</summary>
+    [Fact]
+    public void HidesOnDeactivate_ロックと設定に従う()
+    {
+        using var viewModel = new MainWindowViewModel(new RecordingMediator());
+        var initial = viewModel.HidesOnDeactivate;
+        viewModel.IsPinned.Value = true;
+        var pinned = viewModel.HidesOnDeactivate;
+        viewModel.Reset();
+        var reset = viewModel.HidesOnDeactivate;
+        viewModel.AutoHide.Value = false;
+
+        initial.Should().BeTrue();
+        pinned.Should().BeFalse();
+        reset.Should().BeTrue();
+        viewModel.HidesOnDeactivate.Should().BeFalse();
+    }
+
     /// <summary>
     /// 送られた要求を記録するだけの <see cref="IMediator"/>。
     /// </summary>

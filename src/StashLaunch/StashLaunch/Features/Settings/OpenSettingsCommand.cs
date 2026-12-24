@@ -1,10 +1,11 @@
 using R3;
 using StashLaunch.Shared.Mediator;
+using StashLaunch.Shell;
 
 namespace StashLaunch.Features.Settings;
 
 /// <summary>
-/// 設定の窓を開く要求。開いていれば前に出す。UI スレッドで送る。
+/// 設定の窓を開く要求。開いていれば前に出す。ランチャーは隠す。UI スレッドで送る。
 /// </summary>
 public sealed record OpenSettingsCommand : ICommand<Unit>;
 
@@ -12,13 +13,16 @@ public sealed record OpenSettingsCommand : ICommand<Unit>;
 /// <see cref="OpenSettingsCommand"/> を処理する。
 /// </summary>
 /// <param name="window">設定の窓。</param>
-public sealed class OpenSettingsCommandHandler(ISettingsWindow window) : ICommandHandler<OpenSettingsCommand, Unit>
+/// <param name="launcher">ランチャーの窓。</param>
+public sealed class OpenSettingsCommandHandler(ISettingsWindow window, ILauncherWindow launcher) : ICommandHandler<OpenSettingsCommand, Unit>
 {
     /// <summary>
-    /// 設定の窓を開く。
+    /// ランチャーを隠してから、設定の窓を開く。ランチャーは最前面に出るので、
+    /// 📌でロックしているときや自動で隠さない設定のときに残すと、設定の窓に重なって操作できないため。
     /// </summary>
     public ValueTask<Unit> HandleAsync(OpenSettingsCommand command, CancellationToken cancellationToken)
     {
+        launcher.Close();
         window.Show();
         return ValueTask.FromResult(Unit.Default);
     }

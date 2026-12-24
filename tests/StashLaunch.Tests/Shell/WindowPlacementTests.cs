@@ -34,4 +34,16 @@ public class WindowPlacementTests
     public void CenterIn_入りきらないときは作業領域に収める() =>
         WindowPlacement.CenterIn(new(10, 20, 800, 300), WindowSize, 192)
             .Should().Be(new Int32Rect(10, 20, 800, 300));
+
+    /// <summary>カーソルの近くに置くとき、窓の中央をカーソルに合わせる。</summary>
+    [Fact]
+    public void NearCursor_窓の中央をカーソルに合わせる() =>
+        WindowPlacement.NearCursor(new(0, 0, 2560, 1392), 1000, 600, WindowSize, 96)
+            .Should().Be(new Int32Rect(720, 420, 560, 360));
+
+    /// <summary>カーソルの近くに置くとき、作業領域からはみ出す分は内側へずらす。</summary>
+    [Fact]
+    public void NearCursor_はみ出す分は内側へずらす() =>
+        WindowPlacement.NearCursor(new(-1920, 0, 1920, 1032), -1900, 1020, WindowSize, 96)
+            .Should().Be(new Int32Rect(-1920, 672, 560, 360));
 }

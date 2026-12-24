@@ -5,6 +5,7 @@ using R3;
 using StashLaunch.Features.Settings;
 using StashLaunch.Shared;
 using StashLaunch.Shared.Mediator;
+using StashLaunch.Shell;
 using System.IO;
 
 namespace StashLaunch.Tests.Features.Settings;
@@ -22,6 +23,9 @@ public sealed class SettingsViewModelTests : IDisposable
 
     /// <summary>窓を開いた回数を数える偽物。</summary>
     private readonly FakeSettingsWindow _window = new();
+
+    /// <summary>ランチャーを隠した回数を数える偽物。</summary>
+    private readonly FakeLauncherWindow _launcher = new();
 
     /// <summary>選んだことにするフォルダを返す偽物。</summary>
     private readonly FakeFolderPicker _picker = new();
@@ -45,6 +49,7 @@ public sealed class SettingsViewModelTests : IDisposable
         services.AddSingleton(paths);
         services.AddSingleton(_store);
         services.AddSingleton<ISettingsWindow>(_window);
+        services.AddSingleton<ILauncherWindow>(_launcher);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddMediator(typeof(SettingsStore).Assembly);
         _services = services.BuildServiceProvider();
@@ -341,6 +346,7 @@ public sealed class SettingsViewModelTests : IDisposable
         await Mediator.SendAsync(new OpenSettingsCommand());
 
         _window.ShowCount.Should().Be(1);
+        _launcher.CloseCount.Should().Be(1);
     }
 
     /// <summary>
@@ -383,6 +389,32 @@ public sealed class SettingsViewModelTests : IDisposable
         /// </summary>
         /// <returns>決めておいたフォルダ。</returns>
         public string? Pick() => Next;
+    }
+
+    /// <summary>
+    /// ランチャーを隠した回数を数える偽物。
+    /// </summary>
+    private sealed class FakeLauncherWindow : ILauncherWindow
+    {
+        /// <summary>出しているかどうか。</summary>
+        public bool IsOpen { get; private set; }
+
+        /// <summary>隠した回数。</summary>
+        public int CloseCount { get; private set; }
+
+        /// <summary>
+        /// 出したことにする。
+        /// </summary>
+        public void Open() => IsOpen = true;
+
+        /// <summary>
+        /// 隠した回数を数える。
+        /// </summary>
+        public void Close()
+        {
+            IsOpen = false;
+            CloseCount++;
+        }
     }
 
     /// <summary>

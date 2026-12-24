@@ -3,6 +3,7 @@ using R3;
 using StashLaunch.Features.AutoTabs;
 using StashLaunch.Features.FolderExpansion;
 using StashLaunch.Features.ItemExecution;
+using StashLaunch.Features.Settings;
 using StashLaunch.Features.Tabs;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shared.Persistence;
@@ -32,11 +33,6 @@ public sealed record TabDrop(TabViewModel Tab, IReadOnlyList<string> Targets, lo
 /// </summary>
 public sealed class StashBoardViewModel : IDisposable
 {
-    /// <summary>グリッドの列の数。</summary>
-    public const int Columns = 6;
-
-    /// <summary>スクロールせずに見える行の数。</summary>
-    public const int VisibleRows = 3;
 
     /// <summary>読み込みに失敗したときの案内。</summary>
     private const string LoadFailedMessage = "Stash の内容を読み込めませんでした。ログを確かめてください。";
@@ -62,6 +58,18 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>待ち行列に、終わっていない操作が無いかどうか。</summary>
     private readonly ReactiveProperty<bool> _isIdle = new(true);
 
+    /// <summary>メモを確定した回数。確定ごとの番号にして、保存の結果が最後に確定したもののものかを見分ける。</summary>
+    private int _memoCommits;
+
+    /// <summary>
+    /// 項目の ID ごとの、確定したがまだ表示に出ていないメモと、確定の番号と、保存が終わったかどうか。
+    /// この間に書き直すときは、表示の古いメモではなく、これを元にする。
+    /// </summary>
+    private readonly Dictionary<long, (string Memo, int Commit, bool Saved)> _pendingMemos = [];
+
+    /// <summary>項目の ID ごとの、保存できなかったメモ。項目のマスを次に出したときに、入力した文のまま編集を続ける。読み込みにも失敗してマスが無いときのために、マスとは別に持つ。</summary>
+    private readonly Dictionary<long, string> _unsavedMemos = [];
+
     /// <summary>展開した一覧でキーを受け取るかどうか。<see cref="UpdateExpansionKeys"/> で決める。</summary>
     private readonly ReactiveProperty<bool> _isExpanded = new(false);
 
@@ -76,6 +84,9 @@ public sealed class StashBoardViewModel : IDisposable
 
     /// <summary>「カテゴリ」タブ。</summary>
     private readonly TabViewModel _categoryTab;
+
+    /// <summary>出す自動のタブ。設定で変わる。順に「よく使う」「履歴」「カテゴリ」。</summary>
+    private (bool Frequent, bool Recent, bool Category) _autoTabs = (true, true, true);
 
     /// <summary>まとめて破棄するものの一覧。</summary>
     private DisposableBag _disposables;
@@ -132,6 +143,9 @@ public sealed class StashBoardViewModel : IDisposable
         DropIndex = new BindableReactiveProperty<int>(-1).AddTo(ref _disposables);
         Message = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
         UndoText = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
+        var metrics = new LayoutMetrics(AppSettings.DefaultColumns, AppSettings.DefaultRows, LayoutMetrics.MediumCellWidth, LayoutMetrics.MediumCellHeight, 1.0);
+        Layout = new BindableReactiveProperty<LayoutMetrics>(metrics).AddTo(ref _disposables);
+        ShowLabels = new BindableReactiveProperty<bool>(true).AddTo(ref _disposables);
 
         // 読み込むまでの間も見出しが並ぶよう、最初のタブと自動のタブを用意しておく
         var defaultTab = CreateTab(TabKind.Manual, StashDatabase.DefaultTabId, "Stash");
@@ -160,6 +174,10 @@ public sealed class StashBoardViewModel : IDisposable
         LaunchCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
         LaunchCommand.Subscribe(tile =>
         {
+            // メモを書いている途中の入力欄のクリックでは開かない
+            if (tile?.IsEditingMemo.Value == true)
+                return;
+
             CollapseExpansion();
             EnqueueLaunch(tile?.Item);
         }).AddTo(ref _disposables);
@@ -170,11 +188,24 @@ public sealed class StashBoardViewModel : IDisposable
         MoveSelectionCommand = gridKeys.ToReactiveCommand<int>().AddTo(ref _disposables);
         MoveSelectionCommand.Subscribe(MoveSelection).AddTo(ref _disposables);
 
+        MoveSelectionRowCommand = gridKeys.ToReactiveCommand<int>().AddTo(ref _disposables);
+        MoveSelectionRowCommand.Subscribe(rows => MoveSelection(rows * Columns)).AddTo(ref _disposables);
+
         MoveSelectedItemCommand = manualKeys.ToReactiveCommand<int>().AddTo(ref _disposables);
         MoveSelectedItemCommand
             .Subscribe(offset =>
             {
                 var item = SelectedTile?.Item;
+                Enqueue(ct => MoveItemAsync(item, offset, ct));
+            })
+            .AddTo(ref _disposables);
+
+        MoveSelectedItemRowCommand = manualKeys.ToReactiveCommand<int>().AddTo(ref _disposables);
+        MoveSelectedItemRowCommand
+            .Subscribe(rows =>
+            {
+                var item = SelectedTile?.Item;
+                var offset = rows * Columns;
                 Enqueue(ct => MoveItemAsync(item, offset, ct));
             })
             .AddTo(ref _disposables);
@@ -255,6 +286,14 @@ public sealed class StashBoardViewModel : IDisposable
 
         CancelRenameCommand = new ReactiveCommand<TabViewModel>().AddTo(ref _disposables);
         CancelRenameCommand.Subscribe(tab => tab.IsEditing.Value = false).AddTo(ref _disposables);
+
+        // メモは縦型のリストで名前の下に出す。利用者のタブの項目だけに書ける
+        BeginMemoCommand = isManual.ToReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
+        BeginMemoCommand.Subscribe(BeginMemo).AddTo(ref _disposables);
+        CommitMemoCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
+        CommitMemoCommand.Subscribe(CommitMemo).AddTo(ref _disposables);
+        CancelMemoCommand = new ReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
+        CancelMemoCommand.Subscribe(tile => tile.IsEditingMemo.Value = false).AddTo(ref _disposables);
 
         MoveTabLeftCommand = new ReactiveCommand<TabViewModel>().AddTo(ref _disposables);
         MoveTabLeftCommand.Subscribe(tab => MoveTab(tab, -1)).AddTo(ref _disposables);
@@ -379,6 +418,78 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>選んでいる項目を動かすコマンド(<c>Ctrl + 矢印</c>)。引数は動かす量。</summary>
     public ReactiveCommand<int> MoveSelectedItemCommand { get; }
 
+    /// <summary>選んでいるマスを、引数の行の数だけ上下に動かす(負なら上)。</summary>
+    public ReactiveCommand<int> MoveSelectionRowCommand { get; }
+
+    /// <summary>選んでいる項目を、引数の行の数だけ上下に動かす(負なら上)。利用者のタブだけで使える。</summary>
+    public ReactiveCommand<int> MoveSelectedItemRowCommand { get; }
+
+    /// <summary>グリッドの列と行の数と、マスの大きさ。設定と画面の大きさで変わる。</summary>
+    public BindableReactiveProperty<LayoutMetrics> Layout { get; }
+
+    /// <summary>マスの下に名前を出すかどうか。出さないときは、マウスを置いたときの説明だけで示す。</summary>
+    public BindableReactiveProperty<bool> ShowLabels { get; }
+
+    /// <summary>グリッドの列の数。</summary>
+    public int Columns => Layout.Value.Columns;
+
+    /// <summary>スクロールせずに見える行の数。</summary>
+    public int VisibleRows => Layout.Value.Rows;
+
+    /// <summary>待ち行列の操作(保存や読み込み)が残っていないかどうか。</summary>
+    public bool IsIdle => _isIdle.Value;
+
+    /// <summary>窓を出したときに開くタブ。設定で変わる。</summary>
+    public InitialTab InitialTab { get; set; } = InitialTab.FirstTab;
+
+    /// <summary>タブを切り替えた回数。待ち行列に積んだ初期のタブの選び直しより後に、利用者が選んだタブを上書きしないために数える。</summary>
+    private int _tabSelections;
+
+    /// <summary>初めの読み込みで、初期のタブを開いたかどうか。開く前に切り替えると、データベースを開く前に読み込んでしまう。</summary>
+    private bool _initialTabApplied;
+
+    /// <summary>
+    /// 窓を隠している間に、初期のタブへ切り替えておく。初めの読み込みの前なら、その読み込みで開くので何もしない。
+    /// </summary>
+    public void ApplyInitialTab()
+    {
+        if (!_initialTabApplied)
+            return;
+
+        SelectInitialTab();
+
+        // 自動のタブを出し直す読み込みが待ち行列にあると、今の見出しには初期のタブが無いことがあるので、その後にもう一度選ぶ。
+        // それまでに窓を出してタブを選んでいたら、その選択を残す
+        var selections = _tabSelections;
+        Enqueue(_ =>
+        {
+            if (_tabSelections == selections)
+                SelectInitialTab();
+            return ValueTask.CompletedTask;
+        });
+    }
+
+    /// <summary>
+    /// 今の見出しの一覧から初期のタブを選んで開く。「前回開いていたタブ」なら何もしない。
+    /// </summary>
+    private void SelectInitialTab()
+    {
+        if (InitialTabIn(Tabs) is { } initial)
+            SelectTab(initial);
+    }
+
+    /// <summary>
+    /// 見出しの一覧から、初期のタブを選ぶ。
+    /// </summary>
+    /// <param name="tabs">見出しの一覧。</param>
+    /// <returns>初期のタブ。「前回開いていたタブ」なら <see langword="null"/>。</returns>
+    private TabViewModel? InitialTabIn(IReadOnlyList<TabViewModel> tabs) => InitialTab switch
+    {
+        InitialTab.FirstTab => tabs.FirstOrDefault(),
+        InitialTab.Frequent => tabs.Contains(_frequentTab) ? _frequentTab : tabs.FirstOrDefault(),
+        _ => null,
+    };
+
     /// <summary>選んでいる項目を外すコマンド(<c>Delete</c>)。</summary>
     public ReactiveCommand<Unit> UnstashSelectedCommand { get; }
 
@@ -423,6 +534,15 @@ public sealed class StashBoardViewModel : IDisposable
 
     /// <summary>タブの名前の変更をやめるコマンド(<c>Esc</c>)。</summary>
     public ReactiveCommand<TabViewModel> CancelRenameCommand { get; }
+
+    /// <summary>項目のメモを書き始めるコマンド(右クリックのメニュー)。</summary>
+    public ReactiveCommand<StashTileViewModel> BeginMemoCommand { get; }
+
+    /// <summary>書いたメモを確定するコマンド(Enter、入力欄からフォーカスが外れたとき)。</summary>
+    public ReactiveCommand<StashTileViewModel> CommitMemoCommand { get; }
+
+    /// <summary>メモを書くのをやめるコマンド(Esc)。</summary>
+    public ReactiveCommand<StashTileViewModel> CancelMemoCommand { get; }
 
     /// <summary>タブを左へ動かすコマンド。</summary>
     public ReactiveCommand<TabViewModel> MoveTabLeftCommand { get; }
@@ -533,6 +653,10 @@ public sealed class StashBoardViewModel : IDisposable
         Message.Value = string.Empty;
         foreach (var tab in Tabs)
             tab.IsEditing.Value = false;
+
+        // 次に出したときに開くタブへ切り替えておく。タブが変わるときだけ読み直す
+        ApplyInitialTab();
+
         if (_loadFailed)
         {
             // 前に読み込めなかったときは、次に出すときのために読み直す
@@ -541,6 +665,42 @@ public sealed class StashBoardViewModel : IDisposable
         }
 
         _ = DecorateAsync(Tiles.Where(tile => !tile.IsEmpty).ToList(), _generation);
+    }
+
+    /// <summary>
+    /// 列と行の数と、マスの大きさを変える。列か行の数が変わったときだけ、マスを作り直す。UI スレッドで呼ぶ。
+    /// </summary>
+    /// <param name="metrics">列と行の数と、マスの大きさ。</param>
+    /// <param name="showLabels">マスの下に名前を出すかどうか。</param>
+    public void ApplyLayout(LayoutMetrics metrics, bool showLabels)
+    {
+        ShowLabels.Value = showLabels;
+        var previous = Layout.Value;
+        if (previous == metrics)
+            return;
+
+        Layout.Value = metrics;
+        if (previous.Columns != metrics.Columns || previous.Rows != metrics.Rows || previous.ItemCapacity != metrics.ItemCapacity)
+        {
+            CollapseExpansion();
+            SelectedIndex.Value = -1;
+            Enqueue(ct => new ValueTask(LoadAsync(ct)));
+        }
+    }
+
+    /// <summary>
+    /// 出す自動のタブを変える。変わったときだけ、タブを読み直す。UI スレッドで呼ぶ。
+    /// </summary>
+    /// <param name="frequent">「よく使う」を出すかどうか。</param>
+    /// <param name="recent">「履歴」を出すかどうか。</param>
+    /// <param name="category">「カテゴリ」を出すかどうか。</param>
+    public void ApplyAutoTabs(bool frequent, bool recent, bool category)
+    {
+        if (_autoTabs == (frequent, recent, category))
+            return;
+
+        _autoTabs = (frequent, recent, category);
+        Enqueue(ct => new ValueTask(LoadAsync(ct)));
     }
 
     /// <summary>
@@ -579,8 +739,9 @@ public sealed class StashBoardViewModel : IDisposable
     /// <typeparam name="T">結果の型。</typeparam>
     /// <param name="change">変更の処理。</param>
     /// <param name="isChanged">結果から、内容が変わったかを判断する処理。</param>
+    /// <param name="removed">結果から、元に戻せるようにする外した項目を取り出す処理。省略すると、履歴に載せない。</param>
     /// <returns>変更の結果。変更の処理が投げた例外は、このタスクで投げる。</returns>
-    public Task<T> EnqueueExternalChangeAsync<T>(Func<CancellationToken, ValueTask<T>> change, Func<T, bool> isChanged)
+    public Task<T> EnqueueExternalChangeAsync<T>(Func<CancellationToken, ValueTask<T>> change, Func<T, bool> isChanged, Func<T, StashItem?>? removed = null)
     {
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         Enqueue(async ct =>
@@ -588,6 +749,8 @@ public sealed class StashBoardViewModel : IDisposable
             try
             {
                 var result = await change(ct);
+                if (removed?.Invoke(result) is { } item)
+                    PushUndo(new ItemUndo(item));
                 if (isChanged(result))
                 {
                     try
@@ -656,9 +819,12 @@ public sealed class StashBoardViewModel : IDisposable
             next.Add(tab);
         }
 
-        next.Add(_frequentTab);
-        next.Add(_recentTab);
-        next.Add(_categoryTab);
+        if (_autoTabs.Frequent)
+            next.Add(_frequentTab);
+        if (_autoTabs.Recent)
+            next.Add(_recentTab);
+        if (_autoTabs.Category)
+            next.Add(_categoryTab);
 
         if (!next.SequenceEqual(Tabs))
         {
@@ -668,6 +834,15 @@ public sealed class StashBoardViewModel : IDisposable
         }
 
         var current = CurrentTab.Value;
+
+        // 起動して初めて読むときは、初期のタブを開く。読み終わる前に利用者がタブを選んでいたら、その選択を残す
+        if (!_initialTabApplied)
+        {
+            _initialTabApplied = true;
+            if (_tabSelections == 0)
+                current = InitialTabIn(next) ?? current;
+        }
+
         if (_selectTabAfterLoad is { } selectId && next.FirstOrDefault(tab => tab.IsManual && tab.Id == selectId) is { } selected)
             current = selected;
         else if (!next.Contains(current))
@@ -683,6 +858,10 @@ public sealed class StashBoardViewModel : IDisposable
         {
             UpdateDestinationTabs();
         }
+
+        // 隠していた自動のタブを出し直したときに、前に選んでいた印が残らないよう、開いているタブだけに印を付ける
+        foreach (var tab in Tabs)
+            tab.IsSelected.Value = ReferenceEquals(tab, CurrentTab.Value);
 
         foreach (var removed in existing.Values)
             removed.Dispose();
@@ -718,8 +897,8 @@ public sealed class StashBoardViewModel : IDisposable
 
         IReadOnlyList<AutoTabItem> auto = tab.Kind switch
         {
-            TabKind.Frequent => await _mediator.QueryAsync(new GetFrequentItemsQuery(Columns * VisibleRows), cancellationToken),
-            TabKind.Recent => await _mediator.QueryAsync(new GetRecentItemsQuery(Columns * VisibleRows * 2), cancellationToken),
+            TabKind.Frequent => await _mediator.QueryAsync(new GetFrequentItemsQuery(Layout.Value.ItemCapacity), cancellationToken),
+            TabKind.Recent => await _mediator.QueryAsync(new GetRecentItemsQuery(Layout.Value.ItemCapacity * 2), cancellationToken),
             _ => await _mediator.QueryAsync(new GetCategoryItemsQuery(), cancellationToken),
         };
         return auto.Select((item, i) => (new StashItem(AutoIdOf(item.Kind, item.Target), 0, item.Kind, item.Target, item.Name, i), item.IsStashed, item.Group)).ToList();
@@ -756,10 +935,20 @@ public sealed class StashBoardViewModel : IDisposable
 
         // 展開していた中身は、作り直した後も同じ項目(ID と対象が同じ)のマスがあれば、そのマスへ引き継ぐ。無ければ閉じる
         var expanded = DetachExpansion();
+
+        // 別の項目のメモを保存した後の読み直しなどで、書いている途中のメモを消さないよう、同じ項目のマスへ引き継ぐ
+        var editingMemo = Tiles.FirstOrDefault(tile => tile.IsEditingMemo.Value) is { Item: { } editingItem } editingTile
+            ? (Id: editingItem.Id, Text: editingTile.EditingMemo.Value)
+            : ((long Id, string Text)?)null;
         foreach (var tile in Tiles)
             tile.Dispose();
         Tiles.Clear();
         Groups.Clear();
+
+        // 保存の直後に必ず読み直すので、ここへ来るのは保存より後に読んだ結果だけ。
+        // 保存できたメモは、ほかのタブの項目のものも、次に出すときに読み直すので、覚えておかなくてよい
+        foreach (var savedId in _pendingMemos.Where(pending => pending.Value.Saved).Select(pending => pending.Key).ToList())
+            _pendingMemos.Remove(savedId);
 
         if (tab.IsManual)
         {
@@ -789,6 +978,28 @@ public sealed class StashBoardViewModel : IDisposable
 
         if (selectedId is { } id)
             SelectedIndex.Value = Tiles.FirstOrDefault(tile => tile.Item?.Id == id)?.Index ?? -1;
+
+        // 読み込みに失敗して項目が消えたときも、書いている途中の文を、次に項目を出したときに続けられるようにする
+        if (editingMemo is { } lost && Tiles.All(tile => tile.Item?.Id != lost.Id))
+            _unsavedMemos[lost.Id] = lost.Text;
+
+        if (tab.IsManual && editingMemo is { } memo && Tiles.FirstOrDefault(tile => tile.Item?.Id == memo.Id) is { } memoTile)
+        {
+            // 同じ項目の保存できなかった入力は、今書いている文の元になっているので、後から戻さない
+            _unsavedMemos.Remove(memo.Id);
+            memoTile.EditingMemo.Value = memo.Text;
+            memoTile.KeepsMemoSelection.Value = true;
+            memoTile.IsEditingMemo.Value = true;
+        }
+        else if (tab.IsManual && editingMemo is null
+            && Tiles.FirstOrDefault(tile => tile.Item is { } item && _unsavedMemos.ContainsKey(item.Id)) is { Item: { } unsavedItem } unsavedTile)
+        {
+            // 保存できなかったメモは、入力した文のまま編集を続ける。編集できるのは 1 つずつなので、ほかの項目の分は次の読み込みまで残す
+            unsavedTile.EditingMemo.Value = _unsavedMemos[unsavedItem.Id];
+            _unsavedMemos.Remove(unsavedItem.Id);
+            unsavedTile.KeepsMemoSelection.Value = true;
+            unsavedTile.IsEditingMemo.Value = true;
+        }
 
         if (expanded is var (parent, expansion))
             AttachExpansion(parent, expansion);
@@ -1177,6 +1388,8 @@ public sealed class StashBoardViewModel : IDisposable
     /// <param name="tab">開くタブ。</param>
     private void SelectTab(TabViewModel tab)
     {
+        // 開いているタブを選び直したときも、利用者が選んだものとして数え、待っている初期のタブの選び直しで上書きしない
+        _tabSelections++;
         if (ReferenceEquals(tab, CurrentTab.Value) || !Tabs.Contains(tab))
             return;
 
@@ -1222,6 +1435,90 @@ public sealed class StashBoardViewModel : IDisposable
         tab.EditingName.Value = tab.Name.Value;
         tab.IsEditing.Value = true;
     }
+
+    /// <summary>
+    /// 項目のメモを書き始める。ほかの項目で書いている途中のメモは確定しない。
+    /// </summary>
+    /// <param name="tile">マス。</param>
+    private void BeginMemo(StashTileViewModel tile)
+    {
+        if (tile.Item is not { } item)
+            return;
+
+        SelectedIndex.Value = -1;
+        CollapseExpansion();
+        foreach (var other in Tiles.Where(other => !ReferenceEquals(other, tile)))
+            other.IsEditingMemo.Value = false;
+
+        // 保存できなかった入力があれば、その続きから書く。やめたら捨てる
+        tile.EditingMemo.Value = _unsavedMemos.Remove(item.Id, out var unsaved) ? unsaved : LatestMemo(item);
+        tile.KeepsMemoSelection.Value = false;
+        tile.IsEditingMemo.Value = true;
+    }
+
+    /// <summary>
+    /// 書いたメモを保存し、タブを読み直す。変わっていなければ保存しない。
+    /// </summary>
+    /// <param name="tile">マス。</param>
+    private void CommitMemo(StashTileViewModel tile)
+    {
+        if (!tile.IsEditingMemo.Value || tile.Item is not { } item)
+            return;
+
+        tile.IsEditingMemo.Value = false;
+        var text = tile.EditingMemo.Value;
+        var memo = SetItemMemoCommandHandler.Normalize(text);
+
+        // 確定したので、前に保存できなかった入力は、書き込むかどうかにかかわらず戻さない
+        _unsavedMemos.Remove(item.Id);
+
+        // 保存を待っているメモがあれば、表示のメモは古いので、そちらと比べる
+        if (memo == LatestMemo(item))
+            return;
+
+        var commit = ++_memoCommits;
+        _pendingMemos[item.Id] = (memo, commit, false);
+
+        // 保存し直すときに、前の失敗の案内を残さない
+        Message.Value = string.Empty;
+
+        Enqueue(async ct =>
+        {
+            var saved = await TryRunAsync(() => _mediator.SendAsync(new SetItemMemoCommand(item.Id, memo), ct), "メモの保存");
+
+            // 同じ項目を後から確定していたら、その値を残す
+            if (_pendingMemos.TryGetValue(item.Id, out var pending) && pending.Commit == commit)
+            {
+                if (saved is { Succeeded: true, Value: true })
+                {
+                    // 読み直して表示に出るまで覚えておく
+                    _pendingMemos[item.Id] = (memo, commit, true);
+                }
+                else if (saved.Succeeded)
+                {
+                    // 保存を待つ間に、外したり、同じ対象のある別のタブへ移したりして、項目が無くなっていた
+                    _pendingMemos.Remove(item.Id);
+                    Message.Value = $"「{item.DisplayName}」が無くなっていたため、メモを保存できませんでした。";
+                }
+                else
+                {
+                    // 表示のメモが正しいので外し、次の読み込みで、入力した文のまま編集を続ける
+                    _pendingMemos.Remove(item.Id);
+                    _unsavedMemos[item.Id] = text;
+                }
+            }
+
+            await LoadAsync(ct);
+        });
+    }
+
+    /// <summary>
+    /// 項目の、最後に確定したメモを返す。
+    /// </summary>
+    /// <param name="item">項目。</param>
+    /// <returns>まだ表示に出ていないメモがあればそれ。無ければ、表示しているメモ。</returns>
+    private string LatestMemo(StashItem item) =>
+        _pendingMemos.TryGetValue(item.Id, out var pending) ? pending.Memo : item.Memo;
 
     /// <summary>
     /// タブの名前を確定する。空白だけなら元の名前に戻す。

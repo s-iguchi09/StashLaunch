@@ -9,7 +9,7 @@ namespace StashLaunch.Shared.Persistence;
 public sealed class StashDatabase
 {
     /// <summary>このアプリが扱えるスキーマの版。<c>PRAGMA user_version</c> に記録する。</summary>
-    public const int SchemaVersion = 2;
+    public const int SchemaVersion = 3;
 
     /// <summary>最初から用意しておく「Stash」タブの ID。</summary>
     public const long DefaultTabId = 1;
@@ -54,6 +54,10 @@ public sealed class StashDatabase
         CREATE INDEX launch_log_launched_at ON launch_log(launched_at);
         CREATE TABLE tab_id_sequence (last INTEGER NOT NULL);
         INSERT INTO tab_id_sequence (last) SELECT COALESCE(MAX(id), 0) FROM tabs;
+        """,
+        // 版 3: 縦型のリストで、名前の下に出すメモ。書いていない項目は空のまま
+        """
+        ALTER TABLE items ADD COLUMN memo TEXT NOT NULL DEFAULT '';
         """,
     ];
 

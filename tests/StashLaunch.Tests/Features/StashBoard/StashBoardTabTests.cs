@@ -308,9 +308,9 @@ public class StashBoardTabTests
         for (var i = 0; i < 5; i++)
             Execute(board.MoveSelectionCommand, 1);
         var end = board.SelectedIndex.Value;
-        Execute(board.MoveSelectionCommand, StashBoardViewModel.Columns);
+        Execute(board.MoveSelectionCommand, board.Columns);
         var below = board.SelectedIndex.Value;
-        Execute(board.MoveSelectionCommand, StashBoardViewModel.Columns);
+        Execute(board.MoveSelectionCommand, board.Columns);
 
         board.Groups.Select(g => (g.Title, g.Tiles.Count)).Should().Equal(("アプリ", 12), ("ファイル", 6));
         end.Should().Be(5);

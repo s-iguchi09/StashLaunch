@@ -46,6 +46,9 @@ internal static class User32
     /// <summary>MonitorFromPoint: 該当する画面が無ければ最も近い画面を返す。</summary>
     public const uint MONITOR_DEFAULTTONEAREST = 2;
 
+    /// <summary>MonitorFromPoint: 該当する画面が無ければプライマリ画面を返す。</summary>
+    public const uint MONITOR_DEFAULTTOPRIMARY = 1;
+
     /// <summary>TrackPopupMenuEx: 選ばれた項目の番号を戻り値で返す。</summary>
     public const uint TPM_RETURNCMD = 0x0100;
 

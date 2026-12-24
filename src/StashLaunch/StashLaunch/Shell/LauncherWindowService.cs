@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using StashLaunch.Features.Settings;
 using StashLaunch.Shared.Interop;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -28,6 +29,9 @@ public sealed class LauncherWindowService(
     /// <summary>窓の大きさ(拡大率100%のとき)。</summary>
     private Size _size;
 
+    /// <summary>今の設定。窓の大きさ、出す位置を決めるのに使う。</summary>
+    private AppSettings _settings = new();
+
     /// <summary>窓のハンドル。</summary>
     private nint _handle;
 
@@ -55,7 +59,12 @@ public sealed class LauncherWindowService(
         Dwmapi.SetRoundCorner(_handle);
         Dwmapi.SetAcrylic(_handle);
 
-        window.Deactivated += (_, _) => Close();
+        // 自動で隠す設定で、📌のロックをしていなければ、フォーカスが外れたら隠す
+        window.Deactivated += (_, _) =>
+        {
+            if (viewModel.HidesOnDeactivate)
+                Close();
+        };
 
         // Alt+F4 などで閉じられても、窓は捨てずに隠すだけにする。
         // アプリの終了やログオフでは WPF が取り消しを無視して閉じるので、ここで止めても終了は妨げない。
@@ -109,7 +118,7 @@ public sealed class LauncherWindowService(
         }
 
         var desktopChecked = Stopwatch.GetTimestamp();
-        var isDpiChanged = MoveToCursorMonitor();
+        var isDpiChanged = MoveToMonitor();
         var moved = Stopwatch.GetTimestamp();
 
         // 呼び出し直後の入力を受け取れるよう、見せるより先にフォーカスを移す。
@@ -131,6 +140,18 @@ public sealed class LauncherWindowService(
             Stopwatch.GetElapsedTime(desktopChecked, moved).TotalMilliseconds,
             Stopwatch.GetElapsedTime(moved, activated).TotalMilliseconds,
             Stopwatch.GetElapsedTime(activated).TotalMilliseconds);
+    }
+
+    /// <summary>
+    /// 設定を受け取る。窓の大きさと出す位置は、次に出すときに合わせる。UI スレッドで呼ぶ。
+    /// </summary>
+    /// <param name="settings">設定。</param>
+    public void ApplySettings(AppSettings settings)
+    {
+        _settings = settings;
+        if (!settings.AutoHide)
+            viewModel.IsPinned.Value = false;
+        viewModel.AutoHide.Value = settings.AutoHide;
     }
 
     /// <summary>
@@ -179,13 +200,15 @@ public sealed class LauncherWindowService(
     }
 
     /// <summary>
-    /// カーソルのある画面の中央へ移す。
+    /// 設定の位置(カーソルのある画面の中央、プライマリ画面の中央、カーソルの近く)へ移し、設定と画面の大きさに合わせて窓の大きさを決める。
     /// </summary>
     /// <returns>移したことで窓の DPI が変わったら <see langword="true"/>。</returns>
-    private bool MoveToCursorMonitor()
+    private bool MoveToMonitor()
     {
         User32.GetCursorPos(out var cursor);
-        var monitor = User32.MonitorFromPoint(cursor, User32.MONITOR_DEFAULTTONEAREST);
+        var monitor = _settings.WindowPosition == WindowPosition.PrimaryMonitorCenter
+            ? User32.MonitorFromPoint(default, User32.MONITOR_DEFAULTTOPRIMARY)
+            : User32.MonitorFromPoint(cursor, User32.MONITOR_DEFAULTTONEAREST);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (!User32.GetMonitorInfoW(monitor, ref info)
             || User32.GetDpiForMonitor(monitor, 0, out var dpi, out _) != 0)
@@ -195,8 +218,17 @@ public sealed class LauncherWindowService(
         }
 
         var area = info.WorkArea;
-        var bounds = WindowPlacement.CenterIn(
-            new(area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top), _size, dpi);
+        var workArea = new Int32Rect(area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top);
+
+        // 列と行の数とマスの大きさから窓の大きさを決める。画面に入りきらなければ行と列を減らす。
+        // 列か行の数が変わったときだけ、グリッドがマスを作り直す
+        var metrics = LayoutMetrics.From(_settings, WindowPlacement.ToDeviceIndependent(workArea, dpi));
+        viewModel.Board.ApplyLayout(metrics, _settings.ShowLabels);
+        _size = new(metrics.WindowWidth, metrics.WindowHeight);
+
+        var bounds = _settings.WindowPosition == WindowPosition.NearCursor
+            ? WindowPlacement.NearCursor(workArea, cursor.X, cursor.Y, _size, dpi)
+            : WindowPlacement.CenterIn(workArea, _size, dpi);
 
         var previousDpi = User32.GetDpiForWindow(_handle);
         SetBounds(bounds);

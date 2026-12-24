@@ -8,7 +8,7 @@ namespace StashLaunch.Features.StashBoard;
 internal static class StashItemRows
 {
     /// <summary>項目を読むときの列。<see cref="Read"/> の順と合わせる。</summary>
-    private const string Columns = "id, tab_id, kind, target, display_name, position";
+    private const string Columns = "id, tab_id, kind, target, display_name, position, memo";
 
     /// <summary>
     /// タブの項目を並び順に読む。
@@ -61,8 +61,8 @@ internal static class StashItemRows
         command.Transaction = transaction;
         command.CommandText =
             """
-            INSERT INTO items (id, tab_id, kind, target, display_name, position, created_at)
-            VALUES ($id, $tab, $kind, $target, $name, $position, $created)
+            INSERT INTO items (id, tab_id, kind, target, display_name, position, memo, created_at)
+            VALUES ($id, $tab, $kind, $target, $name, $position, $memo, $created)
             RETURNING id;
             """;
         command.Parameters.AddWithValue("$id", item.Id == 0 ? DBNull.Value : item.Id);
@@ -71,8 +71,30 @@ internal static class StashItemRows
         command.Parameters.AddWithValue("$target", item.Target);
         command.Parameters.AddWithValue("$name", item.DisplayName);
         command.Parameters.AddWithValue("$position", item.Position);
+        command.Parameters.AddWithValue("$memo", item.Memo);
         command.Parameters.AddWithValue("$created", createdAt.ToString("O"));
         return (long)command.ExecuteScalar()!;
+    }
+
+    /// <summary>
+    /// 同じ対象の項目が先にあって、その項目を残すときに、こちらのメモを引き継ぐ。
+    /// 残す項目にメモが無いときだけ書く。メモがあれば、利用者が後から書いたものとして残す。
+    /// </summary>
+    /// <param name="connection">接続。</param>
+    /// <param name="transaction">トランザクション。</param>
+    /// <param name="existing">残す項目。</param>
+    /// <param name="memo">引き継ぐメモ。</param>
+    public static void KeepMemo(SqliteConnection connection, SqliteTransaction transaction, StashItem existing, string memo)
+    {
+        if (existing.Memo.Length > 0 || memo.Length == 0)
+            return;
+
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "UPDATE items SET memo = $memo WHERE id = $id;";
+        command.Parameters.AddWithValue("$memo", memo);
+        command.Parameters.AddWithValue("$id", existing.Id);
+        command.ExecuteNonQuery();
     }
 
     /// <summary>
@@ -107,5 +129,6 @@ internal static class StashItemRows
         (StashItemKind)reader.GetInt32(2),
         reader.GetString(3),
         reader.GetString(4),
-        reader.GetInt32(5));
+        reader.GetInt32(5),
+        reader.GetString(6));
 }
