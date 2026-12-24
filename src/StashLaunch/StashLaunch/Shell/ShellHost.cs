@@ -152,6 +152,7 @@ public sealed class ShellHost : IDisposable
         builder.Services.AddSingleton<HotkeyFallbackNotifier>();
         builder.Services.AddSingleton<SettingsWindowService>();
         builder.Services.AddSingleton<ISettingsWindow>(services => services.GetRequiredService<SettingsWindowService>());
+        builder.Services.AddSingleton<IFolderPicker, FolderPickerService>();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<StashDatabase>();
         builder.Services.AddSingleton<IconCache>();

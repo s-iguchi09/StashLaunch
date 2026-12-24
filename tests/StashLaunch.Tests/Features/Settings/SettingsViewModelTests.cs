@@ -23,6 +23,9 @@ public sealed class SettingsViewModelTests : IDisposable
     /// <summary>窓を開いた回数を数える偽物。</summary>
     private readonly FakeSettingsWindow _window = new();
 
+    /// <summary>選んだことにするフォルダを返す偽物。</summary>
+    private readonly FakeFolderPicker _picker = new();
+
     /// <summary>前のキーへ戻したことの知らせ。</summary>
     private readonly HotkeyFallbackNotifier _fallback = new();
 
@@ -56,7 +59,7 @@ public sealed class SettingsViewModelTests : IDisposable
     {
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
-        using var viewModel = new SettingsViewModel(Mediator, _fallback);
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
         var changed = new List<AppSettings>();
         using var subscription = _store.Changed.Subscribe(s => changed.Add(s));
 
@@ -68,19 +71,21 @@ public sealed class SettingsViewModelTests : IDisposable
         changed.Select(s => s.ShowHotkey).Should().Equal("Ctrl+Alt+K");
     }
 
-    /// <summary>入力の後の待ち時間の途中で閉じても、打ったホットキーを保存する。</summary>
+    /// <summary>入力の後の待ち時間の途中で閉じても、打ったホットキーと、保存を待っている変更を保存する。</summary>
     [Fact]
     public async Task FlushAsync_待ち時間の途中でも保存する()
     {
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
-        var viewModel = new SettingsViewModel(Mediator, _fallback);
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
 
         viewModel.ShowHotkey.Value = "Ctrl+Alt+J";
+        viewModel.ShowRecentTab.Value = false;
         await viewModel.FlushAsync();
         viewModel.Dispose();
 
         _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+J");
+        _store.Current.ShowRecentTab.Should().BeFalse();
     }
 
     /// <summary>登録できずに前のキーへ戻されたホットキーは、窓を閉じるときに保存し直さない。</summary>
@@ -90,7 +95,7 @@ public sealed class SettingsViewModelTests : IDisposable
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
         var previous = _store.Current.ShowHotkey;
-        var viewModel = new SettingsViewModel(Mediator, _fallback);
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
         viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
         await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+K");
 
@@ -110,7 +115,7 @@ public sealed class SettingsViewModelTests : IDisposable
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
         var previous = _store.Current.ShowHotkey;
-        var viewModel = new SettingsViewModel(Mediator, _fallback);
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
         viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
         await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+K");
         _store.Save(_store.Current with { ShowHotkey = previous });
@@ -131,7 +136,7 @@ public sealed class SettingsViewModelTests : IDisposable
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
         var previous = _store.Current.ShowHotkey;
-        var viewModel = new SettingsViewModel(Mediator, _fallback);
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
         viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
         await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+K");
 
@@ -154,7 +159,7 @@ public sealed class SettingsViewModelTests : IDisposable
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
         var previous = _store.Current.ShowHotkey;
-        var viewModel = new SettingsViewModel(Mediator, _fallback);
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
         viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
         await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+K");
 
@@ -175,7 +180,7 @@ public sealed class SettingsViewModelTests : IDisposable
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
         var previous = _store.Current.ShowHotkey;
-        var viewModel = new SettingsViewModel(Mediator, _fallback);
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
         viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
         await WaitUntilAsync(() => _store.Current.ShowHotkey == "Ctrl+Alt+K");
         viewModel.ShowHotkey.Value = "Ctrl+Alt+J";
@@ -196,12 +201,137 @@ public sealed class SettingsViewModelTests : IDisposable
     {
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
-        using var viewModel = new SettingsViewModel(Mediator, _fallback);
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
 
         viewModel.ShowHotkey.Value = "K";
         await WaitUntilAsync(() => viewModel.HotkeyError.Value.Length > 0);
 
         _store.Current.ShowHotkey.Should().Be(AppSettings.DefaultShowHotkey);
+    }
+
+    /// <summary>選択肢や切り替えを変えると、その項目だけを保存する。</summary>
+    [Fact]
+    public async Task 選択肢を変えると保存する()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        viewModel.Columns.Value = 8;
+        viewModel.TileSize.Value = TileSize.Large;
+        viewModel.ShowRecentTab.Value = false;
+        await WaitUntilAsync(() => !_store.Current.ShowRecentTab);
+
+        _store.Current.Columns.Should().Be(8);
+        _store.Current.Rows.Should().Be(AppSettings.DefaultRows);
+        _store.Current.TileSize.Should().Be(TileSize.Large);
+        _store.Current.ShowFrequentTab.Should().BeTrue();
+    }
+
+    /// <summary>検索の対象のフォルダは、選んだものを足し、足してあるものは足さず、外せる。</summary>
+    [Fact]
+    public async Task フォルダを足して外す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+        var folder = Path.Combine(_directory.Path, "Docs");
+
+        _picker.Next = folder;
+        viewModel.AddFolderCommand.Execute(Unit.Default);
+        _picker.Next = folder.ToUpperInvariant();
+        viewModel.AddFolderCommand.Execute(Unit.Default);
+        _picker.Next = null;
+        viewModel.AddFolderCommand.Execute(Unit.Default);
+        await WaitUntilAsync(() => _store.Current.IndexFolders.Count == 1);
+        var added = viewModel.IndexFolders.ToList();
+
+        viewModel.RemoveFolderCommand.Execute(folder);
+        await WaitUntilAsync(() => _store.Current.IndexFolders.Count == 0);
+
+        added.Should().Equal(folder);
+        viewModel.IndexFolders.Should().BeEmpty();
+    }
+
+    /// <summary>保存できなかった変更は、ほかの項目を保存できても失敗のままにし、次の保存で当て直す。</summary>
+    [Fact]
+    public async Task 保存できなかった変更は次の保存で当て直す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        // 書き出しに使う一時ファイルの名前にフォルダを置き、書き込めなくする
+        var blocker = Directory.CreateDirectory(new AppPaths(Path.Combine(_directory.Path, "data")).SettingsFile + ".tmp");
+        viewModel.Columns.Value = 8;
+        await WaitUntilAsync(() => viewModel.Message.Value.Length > 0);
+        blocker.Delete();
+        viewModel.TileSize.Value = TileSize.Large;
+        var saved = await viewModel.FlushAsync();
+        viewModel.Dispose();
+
+        saved.Should().BeTrue();
+        viewModel.Message.Value.Should().BeEmpty();
+        _store.Current.Columns.Should().Be(8);
+        _store.Current.TileSize.Should().Be(TileSize.Large);
+    }
+
+    /// <summary>書き込めないままなら、ほかの項目の保存を試みても、閉じるときに失敗を返す。</summary>
+    [Fact]
+    public async Task 保存できない変更が残っていれば失敗を返す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+        var blocker = Directory.CreateDirectory(new AppPaths(Path.Combine(_directory.Path, "data")).SettingsFile + ".tmp");
+
+        viewModel.Columns.Value = 8;
+        viewModel.TileSize.Value = TileSize.Large;
+        var saved = await viewModel.FlushAsync();
+        viewModel.Dispose();
+        blocker.Delete();
+
+        saved.Should().BeFalse();
+        viewModel.Message.Value.Should().Be(SettingsViewModel.SaveFailedMessage);
+    }
+
+    /// <summary>窓を開いている間にファイルで外したフォルダは、窓でほかのフォルダを足しても書き戻さない。</summary>
+    [Fact]
+    public async Task ファイルで外したフォルダを書き戻さない()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var first = Path.Combine(_directory.Path, "First");
+        var second = Path.Combine(_directory.Path, "Second");
+        _store.Save(_store.Current with { IndexFolders = [first] });
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        // 窓を開いた後に、利用者がファイルからフォルダを外したとする
+        _store.Save(_store.Current with { IndexFolders = [] });
+        _picker.Next = second;
+        viewModel.AddFolderCommand.Execute(Unit.Default);
+        await viewModel.FlushAsync();
+        viewModel.Dispose();
+
+        _store.Current.IndexFolders.Should().Equal(second);
+    }
+
+    /// <summary>大文字と小文字だけが違うフォルダは、表示の一覧からもまとめて外す。</summary>
+    [Fact]
+    public async Task 大文字と小文字だけが違うフォルダはまとめて外す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        var folder = Path.Combine(_directory.Path, "Docs");
+        _store.Save(_store.Current with { IndexFolders = [folder, folder.ToUpperInvariant()] });
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        viewModel.RemoveFolderCommand.Execute(folder);
+        await viewModel.FlushAsync();
+        viewModel.Dispose();
+
+        viewModel.IndexFolders.Should().BeEmpty();
+        _store.Current.IndexFolders.Should().BeEmpty();
     }
 
     /// <summary>設定の窓を開く要求で、窓を開く。</summary>
@@ -238,6 +368,21 @@ public sealed class SettingsViewModelTests : IDisposable
                 throw new TimeoutException("条件が満たされませんでした。");
             await Task.Delay(10);
         }
+    }
+
+    /// <summary>
+    /// 選んだことにするフォルダを返す偽物。
+    /// </summary>
+    private sealed class FakeFolderPicker : IFolderPicker
+    {
+        /// <summary>次に返すフォルダ。<see langword="null"/> なら選ばなかったことにする。</summary>
+        public string? Next { get; set; }
+
+        /// <summary>
+        /// 決めておいたフォルダを返す。
+        /// </summary>
+        /// <returns>決めておいたフォルダ。</returns>
+        public string? Pick() => Next;
     }
 
     /// <summary>

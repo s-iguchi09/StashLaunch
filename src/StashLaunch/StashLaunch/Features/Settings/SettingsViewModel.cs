@@ -1,6 +1,7 @@
 using R3;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shell;
+using System.Collections.ObjectModel;
 
 namespace StashLaunch.Features.Settings;
 
@@ -15,6 +16,18 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>要求の送り先。</summary>
     private readonly IMediator _mediator;
 
+    /// <summary>フォルダを選ばせるダイアログ。</summary>
+    private readonly IFolderPicker _folderPicker;
+
+    /// <summary>設定の変え方の通知元。変えた順に 1 つずつ保存する。</summary>
+    private readonly Subject<Func<AppSettings, AppSettings>> _changes = new();
+
+    /// <summary>保存を待っている変更の数。</summary>
+    private int _pendingSaves;
+
+    /// <summary>保存を待っている変更が無くなったときに完了する。<see cref="FlushAsync"/> で待つのに使う。</summary>
+    private TaskCompletionSource? _idle;
+
     /// <summary>まとめて破棄するものの一覧。</summary>
     private DisposableBag _disposables;
 
@@ -22,16 +35,35 @@ public sealed class SettingsViewModel : IDisposable
     /// 今の設定を読んで初期化する。
     /// </summary>
     /// <param name="mediator">要求の送り先。</param>
+    /// <param name="folderPicker">フォルダを選ばせるダイアログ。</param>
     /// <param name="hotkeyFallback">入れたホットキーを登録できず、前のキーへ戻したことの知らせ。</param>
-    public SettingsViewModel(IMediator mediator, HotkeyFallbackNotifier hotkeyFallback)
+    public SettingsViewModel(IMediator mediator, IFolderPicker folderPicker, HotkeyFallbackNotifier hotkeyFallback)
     {
         _mediator = mediator;
+        _folderPicker = folderPicker;
+        _changes.AddTo(ref _disposables);
+        _changes
+            .SubscribeAwait(
+                async (change, ct) =>
+                {
+                    try
+                    {
+                        await SaveAsync(change, ct);
+                    }
+                    finally
+                    {
+                        if (Interlocked.Decrement(ref _pendingSaves) == 0)
+                            _idle?.TrySetResult();
+                    }
+                },
+                AwaitOperation.Sequential)
+            .AddTo(ref _disposables);
+
         var current = mediator.QueryAsync(new GetSettingsQuery()).GetAwaiter().GetResult();
 
         ShowHotkey = new BindableReactiveProperty<string>(current.ShowHotkey).AddTo(ref _disposables);
         HotkeyError = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
         Message = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
-
         ShowHotkey
             .Skip(1)
             .Where(_ => !_showingFallback)
@@ -39,14 +71,71 @@ public sealed class SettingsViewModel : IDisposable
             .Select(text => (Text: text, Version: _inputVersion))
             .Debounce(TypingDelay)
             .ObserveOnCurrentSynchronizationContext()
-            .SubscribeAwait(async (input, ct) => await SaveHotkeyAsync(input.Text, input.Version, ct), AwaitOperation.Switch)
+            .Subscribe(input => OnHotkeyTyped(input.Text, input.Version))
             .AddTo(ref _disposables);
+
+        Layout = Bind(current.Layout, (settings, value) => settings with { Layout = value });
+        Columns = Bind(current.Columns, (settings, value) => settings with { Columns = value });
+        Rows = Bind(current.Rows, (settings, value) => settings with { Rows = value });
+        TileSize = Bind(current.TileSize, (settings, value) => settings with { TileSize = value });
+        ShowLabels = Bind(current.ShowLabels, (settings, value) => settings with { ShowLabels = value });
+        InitialTab = Bind(current.InitialTab, (settings, value) => settings with { InitialTab = value });
+        WindowPosition = Bind(current.WindowPosition, (settings, value) => settings with { WindowPosition = value });
+        AutoHide = Bind(current.AutoHide, (settings, value) => settings with { AutoHide = value });
+        ShowFrequentTab = Bind(current.ShowFrequentTab, (settings, value) => settings with { ShowFrequentTab = value });
+        ShowRecentTab = Bind(current.ShowRecentTab, (settings, value) => settings with { ShowRecentTab = value });
+        ShowCategoryTab = Bind(current.ShowCategoryTab, (settings, value) => settings with { ShowCategoryTab = value });
+
+        IndexFolders = new ObservableCollection<string>(current.IndexFolders);
+        AddFolderCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
+        AddFolderCommand.Subscribe(_ => AddFolder()).AddTo(ref _disposables);
+        RemoveFolderCommand = new ReactiveCommand<string>().AddTo(ref _disposables);
+        RemoveFolderCommand.Subscribe(RemoveFolder).AddTo(ref _disposables);
 
         hotkeyFallback.FellBack
             .ObserveOnCurrentSynchronizationContext()
             .Subscribe(ShowFallback)
             .AddTo(ref _disposables);
     }
+
+    /// <summary>表示形式の選択肢。</summary>
+    public IReadOnlyList<SettingsChoice<BoardLayout>> LayoutChoices { get; } =
+    [
+        new(BoardLayout.Grid, "グリッド"),
+        new(BoardLayout.List, "縦型のリスト"),
+    ];
+
+    /// <summary>列数の選択肢。</summary>
+    public IReadOnlyList<int> ColumnChoices { get; } =
+        Enumerable.Range(AppSettings.MinColumns, AppSettings.MaxColumns - AppSettings.MinColumns + 1).ToList();
+
+    /// <summary>行数の選択肢。</summary>
+    public IReadOnlyList<int> RowChoices { get; } =
+        Enumerable.Range(AppSettings.MinRows, AppSettings.MaxRows - AppSettings.MinRows + 1).ToList();
+
+    /// <summary>マスの大きさの選択肢。</summary>
+    public IReadOnlyList<SettingsChoice<TileSize>> TileSizeChoices { get; } =
+    [
+        new(Settings.TileSize.Small, "小"),
+        new(Settings.TileSize.Medium, "中"),
+        new(Settings.TileSize.Large, "大"),
+    ];
+
+    /// <summary>初期タブの選択肢。</summary>
+    public IReadOnlyList<SettingsChoice<InitialTab>> InitialTabChoices { get; } =
+    [
+        new(Settings.InitialTab.FirstTab, "最初のタブ"),
+        new(Settings.InitialTab.Frequent, "よく使う"),
+        new(Settings.InitialTab.LastOpened, "前に開いていたタブ"),
+    ];
+
+    /// <summary>窓を出す位置の選択肢。</summary>
+    public IReadOnlyList<SettingsChoice<WindowPosition>> WindowPositionChoices { get; } =
+    [
+        new(Settings.WindowPosition.CursorMonitorCenter, "カーソルのある画面の中央"),
+        new(Settings.WindowPosition.PrimaryMonitorCenter, "メインの画面の中央"),
+        new(Settings.WindowPosition.NearCursor, "カーソルの近く"),
+    ];
 
     /// <summary>窓を出すホットキー。「Ctrl+Alt+S」のように書く。</summary>
     public BindableReactiveProperty<string> ShowHotkey { get; }
@@ -57,10 +146,69 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>保存できなかったときなどのお知らせ。無ければ空。</summary>
     public BindableReactiveProperty<string> Message { get; }
 
+    /// <summary>表示形式。</summary>
+    public BindableReactiveProperty<BoardLayout> Layout { get; }
+
+    /// <summary>列数。</summary>
+    public BindableReactiveProperty<int> Columns { get; }
+
+    /// <summary>行数。</summary>
+    public BindableReactiveProperty<int> Rows { get; }
+
+    /// <summary>マスの大きさ。</summary>
+    public BindableReactiveProperty<TileSize> TileSize { get; }
+
+    /// <summary>マスの下に名前を出すかどうか。</summary>
+    public BindableReactiveProperty<bool> ShowLabels { get; }
+
+    /// <summary>窓を出したときに開くタブ。</summary>
+    public BindableReactiveProperty<InitialTab> InitialTab { get; }
+
+    /// <summary>窓を出す位置。</summary>
+    public BindableReactiveProperty<WindowPosition> WindowPosition { get; }
+
+    /// <summary>ほかの窓を選んだら自動で隠すかどうか。</summary>
+    public BindableReactiveProperty<bool> AutoHide { get; }
+
+    /// <summary>「よく使う」のタブを出すかどうか。</summary>
+    public BindableReactiveProperty<bool> ShowFrequentTab { get; }
+
+    /// <summary>「履歴」のタブを出すかどうか。</summary>
+    public BindableReactiveProperty<bool> ShowRecentTab { get; }
+
+    /// <summary>「カテゴリ」のタブを出すかどうか。</summary>
+    public BindableReactiveProperty<bool> ShowCategoryTab { get; }
+
+    /// <summary>検索の対象にするフォルダ。</summary>
+    public ObservableCollection<string> IndexFolders { get; }
+
+    /// <summary>検索の対象にするフォルダを選んで足すコマンド。</summary>
+    public ReactiveCommand<Unit> AddFolderCommand { get; }
+
+    /// <summary>検索の対象からフォルダを外すコマンド。</summary>
+    public ReactiveCommand<string> RemoveFolderCommand { get; }
+
     /// <summary>
     /// 購読とプロパティを破棄する。
     /// </summary>
     public void Dispose() => _disposables.Dispose();
+
+    /// <summary>
+    /// 値を変えたらすぐ保存するプロパティを作る。
+    /// </summary>
+    /// <typeparam name="T">値の型。</typeparam>
+    /// <param name="initial">今の設定の値。</param>
+    /// <param name="apply">設定に値を入れる処理。</param>
+    /// <returns>プロパティ。</returns>
+    private BindableReactiveProperty<T> Bind<T>(T initial, Func<AppSettings, T, AppSettings> apply)
+    {
+        var property = new BindableReactiveProperty<T>(initial).AddTo(ref _disposables);
+        property
+            .Skip(1)
+            .Subscribe(value => Enqueue(settings => apply(settings, value)))
+            .AddTo(ref _disposables);
+        return property;
+    }
 
     /// <summary>
     /// ホットキーの入力欄を書き換えた回数。同じ文字に打ち直したときも、新しい入力として数える。
@@ -71,6 +219,12 @@ public sealed class SettingsViewModel : IDisposable
     /// 最後に保存を試みたときの <see cref="_inputVersion"/>。登録できずに前のキーへ戻されたキーを、窓を閉じるときに保存し直さないために使う。
     /// </summary>
     private int _handledVersion;
+
+    /// <summary>
+    /// 保存できなかった変更。次に保存するときに、新しい変更より先に当て直す。
+    /// ほかの項目の保存ができても、この変更が保存されるまでは、保存できなかったことを知らせ続けるために使う。
+    /// </summary>
+    private readonly List<Func<AppSettings, AppSettings>> _unsavedChanges = [];
 
     /// <summary>
     /// 最後に保存を試みたホットキー。前のキーへ戻した知らせが、それより後に入れたキーのものでないかを確かめるのに使う。
@@ -109,25 +263,37 @@ public sealed class SettingsViewModel : IDisposable
     }
 
     /// <summary>
-    /// 入力の後の待ち時間を待たずに、まだ保存を試みていないホットキーを確かめて保存する。窓を閉じるときに呼ぶ。
+    /// 入力の後の待ち時間を待たずに、まだ保存を試みていないホットキーを確かめて保存し、保存を待っている変更が無くなるまで待つ。窓を閉じるときに呼ぶ。
     /// </summary>
-    /// <returns>保存できたか、保存するものが無ければ <see langword="true"/>。保存できなかったら <see langword="false"/>。</returns>
+    /// <returns>変更をすべて保存できたか、保存するものが無ければ <see langword="true"/>。保存できていない変更が残っていれば <see langword="false"/>。</returns>
     public async Task<bool> FlushAsync()
     {
-        if (_handledVersion == _inputVersion)
-            return true;
+        if (_handledVersion != _inputVersion)
+            OnHotkeyTyped(ShowHotkey.Value, _inputVersion);
 
-        return await SaveHotkeyAsync(ShowHotkey.Value, _inputVersion, CancellationToken.None);
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _idle = idle;
+        if (Volatile.Read(ref _pendingSaves) > 0)
+            await idle.Task;
+        return _unsavedChanges.Count == 0;
     }
 
     /// <summary>
-    /// 書き方が正しければホットキーを保存する。正しくなければお知らせを出し、保存しない。
+    /// 変更を、保存の順番待ちに入れる。
+    /// </summary>
+    /// <param name="change">設定に変更を入れる処理。</param>
+    private void Enqueue(Func<AppSettings, AppSettings> change)
+    {
+        Interlocked.Increment(ref _pendingSaves);
+        _changes.OnNext(change);
+    }
+
+    /// <summary>
+    /// 打ち終えたホットキーの書き方を確かめ、正しければ保存する。正しくなければお知らせを出し、保存しない。
     /// </summary>
     /// <param name="text">ホットキー。</param>
     /// <param name="version">この入力をしたときの、入力欄を書き換えた回数。</param>
-    /// <param name="cancellationToken">中断の通知。</param>
-    /// <returns>保存できたか、書き方が正しくなくて保存しなかったら <see langword="true"/>。保存できなかったら <see langword="false"/>。</returns>
-    private async ValueTask<bool> SaveHotkeyAsync(string text, int version, CancellationToken cancellationToken)
+    private void OnHotkeyTyped(string text, int version)
     {
         var hotkey = text.Trim();
         _handledVersion = version;
@@ -135,23 +301,69 @@ public sealed class SettingsViewModel : IDisposable
         if (!HotkeyGesture.TryParse(text, out _))
         {
             HotkeyError.Value = "「Ctrl+Alt+S」のように、修飾キーとキーを + でつないで書いてください。";
-            return true;
+            return;
         }
 
         HotkeyError.Value = string.Empty;
-        return await SaveAsync(settings => settings with { ShowHotkey = hotkey }, cancellationToken);
+        Enqueue(settings => settings with { ShowHotkey = hotkey });
     }
 
     /// <summary>
-    /// 今の設定の一部を変えて保存する。
+    /// フォルダを選ばせて、検索の対象に足す。足してあるフォルダは足さない。
+    /// </summary>
+    /// <remarks>
+    /// 保存では、窓が持っている一覧ではなく、保存の直前に読み直した一覧に足す。
+    /// 窓を開いている間に利用者がファイルで外したフォルダを、書き戻さないため。
+    /// </remarks>
+    private void AddFolder()
+    {
+        if (_folderPicker.Pick() is not { } folder || IndexFolders.Contains(folder, StringComparer.OrdinalIgnoreCase))
+            return;
+
+        IndexFolders.Add(folder);
+        Enqueue(settings => settings.IndexFolders.Contains(folder, StringComparer.OrdinalIgnoreCase)
+            ? settings
+            : settings with { IndexFolders = [.. settings.IndexFolders, folder] });
+    }
+
+    /// <summary>
+    /// 検索の対象からフォルダを外す。保存では、保存の直前に読み直した一覧から外す。
+    /// 大文字と小文字だけが違うものは同じフォルダとみなし、表示の一覧からも保存する一覧からもまとめて外す。
+    /// </summary>
+    /// <param name="folder">外すフォルダ。</param>
+    private void RemoveFolder(string folder)
+    {
+        var matches = IndexFolders.Where(item => string.Equals(item, folder, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (matches.Count == 0)
+            return;
+
+        foreach (var match in matches)
+            IndexFolders.Remove(match);
+
+        Enqueue(settings => settings with
+        {
+            IndexFolders = settings.IndexFolders.Where(item => !string.Equals(item, folder, StringComparison.OrdinalIgnoreCase)).ToList(),
+        });
+    }
+
+    /// <summary>
+    /// 今の設定の一部を変えて保存する。前に保存できなかった変更があれば、先に当て直して一緒に保存する。
     /// </summary>
     /// <param name="change">設定の変え方。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>保存できたら <see langword="true"/>。</returns>
     private async ValueTask<bool> SaveAsync(Func<AppSettings, AppSettings> change, CancellationToken cancellationToken)
     {
-        var saved = await _mediator.SendAsync(new SaveSettingsCommand(change), cancellationToken);
-        Message.Value = saved ? string.Empty : SaveFailedMessage;
+        var changes = _unsavedChanges.Append(change).ToList();
+        var saved = await _mediator.SendAsync(
+            new SaveSettingsCommand(settings => changes.Aggregate(settings, (current, apply) => apply(current))),
+            cancellationToken);
+        if (saved)
+            _unsavedChanges.Clear();
+        else
+            _unsavedChanges.Add(change);
+
+        Message.Value = _unsavedChanges.Count == 0 ? string.Empty : SaveFailedMessage;
         return saved;
     }
 

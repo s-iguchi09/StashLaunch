@@ -6,10 +6,10 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:settings="clr-namespace:StashLaunch.Features.Settings"
     Title="StashLaunch の設定"
-    Width="520"
-    Height="420"
-    MinWidth="420"
-    MinHeight="300"
+    Width="560"
+    Height="680"
+    MinWidth="440"
+    MinHeight="320"
     Background="{DynamicResource ApplicationBackgroundBrush}"
     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
     d:DataContext="{d:DesignInstance Type=settings:SettingsViewModel}"
@@ -17,15 +17,43 @@
     mc:Ignorable="d">
     <!--  変えた値はすぐに保存して反映するので、保存のボタンは置かない。  -->
     <!--  Window を派生させた窓にはテーマの既定のスタイルが当たらないので、背景と文字の色をここで指定する。  -->
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="24,16,24,24">
-            <TextBlock
-                Margin="0,0,0,8"
-                FontSize="20"
-                FontWeight="SemiBold"
-                Text="呼び出し" />
+    <Window.Resources>
+        <!--  節の見出し  -->
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,24,0,8" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <!--  項目の名前  -->
+        <Style x:Key="ItemLabel" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,12,0,4" />
+        </Style>
+        <!--  補足の説明  -->
+        <Style x:Key="Note" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,4,0,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <!--  選択肢から選ぶ欄。値は Value、名前は Label  -->
+        <Style x:Key="ChoiceBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="MinWidth" Value="240" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="DisplayMemberPath" Value="Label" />
+            <Setter Property="SelectedValuePath" Value="Value" />
+        </Style>
+    </Window.Resources>
 
-            <TextBlock Margin="0,8,0,4" Text="窓を出すホットキー" />
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,0,24,24">
+            <TextBlock
+                Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                Text="{Binding Message.Value}"
+                TextWrapping="Wrap" />
+
+            <!--  呼び出し  -->
+            <TextBlock Style="{StaticResource SectionHeader}" Text="呼び出し" />
+            <TextBlock Style="{StaticResource ItemLabel}" Text="窓を出すホットキー" />
             <TextBox
                 AutomationProperties.AutomationId="ShowHotkey"
                 AutomationProperties.Name="窓を出すホットキー"
@@ -35,18 +63,132 @@
                 Foreground="{DynamicResource SystemFillColorCriticalBrush}"
                 Text="{Binding HotkeyError.Value}"
                 TextWrapping="Wrap" />
-            <TextBlock
-                Margin="0,4,0,0"
-                FontSize="12"
-                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                Text="例: Alt+Shift+Space、Ctrl+Alt+S、F9。ほかのアプリが使っているキーは登録できません。"
-                TextWrapping="Wrap" />
+            <TextBlock Style="{StaticResource Note}" Text="例: Alt+Shift+Space、Ctrl+Alt+S、F9。ほかのアプリが使っているキーは登録できません。" />
 
-            <TextBlock
+            <TextBlock Style="{StaticResource ItemLabel}" Text="窓を出す位置" />
+            <ComboBox
+                AutomationProperties.AutomationId="WindowPosition"
+                AutomationProperties.Name="窓を出す位置"
+                ItemsSource="{Binding WindowPositionChoices}"
+                SelectedValue="{Binding WindowPosition.Value}"
+                Style="{StaticResource ChoiceBox}" />
+
+            <TextBlock Style="{StaticResource ItemLabel}" Text="窓を出したときに開くタブ" />
+            <ComboBox
+                AutomationProperties.AutomationId="InitialTab"
+                AutomationProperties.Name="窓を出したときに開くタブ"
+                ItemsSource="{Binding InitialTabChoices}"
+                SelectedValue="{Binding InitialTab.Value}"
+                Style="{StaticResource ChoiceBox}" />
+
+            <CheckBox
                 Margin="0,16,0,0"
-                Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                Text="{Binding Message.Value}"
-                TextWrapping="Wrap" />
+                AutomationProperties.AutomationId="AutoHide"
+                Content="ほかの窓を選んだら隠す"
+                IsChecked="{Binding AutoHide.Value}" />
+
+            <!--  表示  -->
+            <TextBlock Style="{StaticResource SectionHeader}" Text="表示" />
+            <TextBlock Style="{StaticResource ItemLabel}" Text="表示形式" />
+            <ComboBox
+                AutomationProperties.AutomationId="Layout"
+                AutomationProperties.Name="表示形式"
+                ItemsSource="{Binding LayoutChoices}"
+                SelectedValue="{Binding Layout.Value}"
+                Style="{StaticResource ChoiceBox}" />
+
+            <TextBlock Style="{StaticResource ItemLabel}" Text="列数と行数" />
+            <StackPanel Orientation="Horizontal">
+                <ComboBox
+                    MinWidth="96"
+                    AutomationProperties.AutomationId="Columns"
+                    AutomationProperties.Name="列数"
+                    ItemsSource="{Binding ColumnChoices}"
+                    SelectedItem="{Binding Columns.Value}" />
+                <TextBlock
+                    Margin="8,0,16,0"
+                    VerticalAlignment="Center"
+                    Text="列" />
+                <ComboBox
+                    MinWidth="96"
+                    AutomationProperties.AutomationId="Rows"
+                    AutomationProperties.Name="行数"
+                    ItemsSource="{Binding RowChoices}"
+                    SelectedItem="{Binding Rows.Value}" />
+                <TextBlock
+                    Margin="8,0,0,0"
+                    VerticalAlignment="Center"
+                    Text="行" />
+            </StackPanel>
+            <TextBlock Style="{StaticResource Note}" Text="画面に収まらないときは、収まるまで行と列を減らして出します。" />
+
+            <TextBlock Style="{StaticResource ItemLabel}" Text="マスの大きさ" />
+            <ComboBox
+                AutomationProperties.AutomationId="TileSize"
+                AutomationProperties.Name="マスの大きさ"
+                ItemsSource="{Binding TileSizeChoices}"
+                SelectedValue="{Binding TileSize.Value}"
+                Style="{StaticResource ChoiceBox}" />
+
+            <CheckBox
+                Margin="0,16,0,0"
+                AutomationProperties.AutomationId="ShowLabels"
+                Content="マスの下に名前を出す"
+                IsChecked="{Binding ShowLabels.Value}" />
+
+            <!--  タブ  -->
+            <TextBlock Style="{StaticResource SectionHeader}" Text="自動のタブ" />
+            <CheckBox
+                AutomationProperties.AutomationId="ShowFrequentTab"
+                Content="よく使う"
+                IsChecked="{Binding ShowFrequentTab.Value}" />
+            <CheckBox
+                Margin="0,8,0,0"
+                AutomationProperties.AutomationId="ShowRecentTab"
+                Content="履歴"
+                IsChecked="{Binding ShowRecentTab.Value}" />
+            <CheckBox
+                Margin="0,8,0,0"
+                AutomationProperties.AutomationId="ShowCategoryTab"
+                Content="カテゴリ"
+                IsChecked="{Binding ShowCategoryTab.Value}" />
+
+            <!--  検索  -->
+            <TextBlock Style="{StaticResource SectionHeader}" Text="検索" />
+            <TextBlock Style="{StaticResource Note}" Text="アプリとデスクトップのほかに、ここに足したフォルダの中も検索します(下の階層も含みます)。" />
+            <ItemsControl
+                Margin="0,8,0,0"
+                AutomationProperties.AutomationId="IndexFolders"
+                ItemsSource="{Binding IndexFolders}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Text="{Binding}"
+                                TextTrimming="CharacterEllipsis"
+                                ToolTip="{Binding}" />
+                            <Button
+                                Grid.Column="1"
+                                Margin="8,0,0,0"
+                                AutomationProperties.Name="{Binding StringFormat={}{0} を外す}"
+                                Command="{Binding DataContext.RemoveFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding}"
+                                Content="外す" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button
+                Margin="0,8,0,0"
+                HorizontalAlignment="Left"
+                AutomationProperties.AutomationId="AddFolder"
+                Command="{Binding AddFolderCommand}"
+                Content="フォルダを足す" />
         </StackPanel>
     </ScrollViewer>
 </Window>

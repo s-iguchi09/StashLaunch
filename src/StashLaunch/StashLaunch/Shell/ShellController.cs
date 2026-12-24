@@ -52,6 +52,9 @@ public sealed class ShellController(
     /// <summary>最後に登録しようとしたホットキーの設定値。設定が変わったときに、登録し直すかを決めるのに使う。</summary>
     private string? _registeredHotkey;
 
+    /// <summary>索引に使っている、検索の対象のフォルダ。設定が変わったときに、読み直すかを決めるのに使う。</summary>
+    private IReadOnlyList<string> _indexFolders = [];
+
     /// <summary>登録できているホットキーと、その設定値。登録できていなければ <see langword="null"/>。</summary>
     private (HotkeyGesture Gesture, string Text)? _activeHotkey;
 
@@ -76,6 +79,17 @@ public sealed class ShellController(
         settings.Changed
             .Where(current => !_restoringHotkey && current.ShowHotkey != _registeredHotkey)
             .Subscribe(_ => ChangeHotkey())
+            .AddTo(ref _disposables);
+
+        // 設定の窓で検索の対象のフォルダを変えたら、見張り直して読み直す
+        settings.Changed
+            .Select(current => current.IndexFolders)
+            .Where(folders => !folders.SequenceEqual(_indexFolders, StringComparer.OrdinalIgnoreCase))
+            .Subscribe(folders =>
+            {
+                _indexFolders = folders;
+                indexer.UpdateFolders(folders);
+            })
             .AddTo(ref _disposables);
 
         // 右クリックメニューからのパスはスレッドプールで届くので、UI スレッドに移してからグリッドの待ち行列に入れる
@@ -103,7 +117,8 @@ public sealed class ShellController(
             tray.ShowWarning("設定を読み込めませんでした", "settings.json が壊れているため、既定の設定で動いています。");
         RegisterHotkey();
         _ = OpenDatabaseAsync();
-        indexer.Start(settings.Current.IndexFolders);
+        _indexFolders = settings.Current.IndexFolders;
+        indexer.Start(_indexFolders);
         _ = RefreshContextMenuStateAsync();
     }
 
