@@ -39,7 +39,7 @@ public class WriteContextMenuTabsCommandTests
         using var directory = new TemporaryDirectory();
         var (handler, file) = CreateHandler(context, directory);
         File.WriteAllText(file, "9\t古い\n");
-        var reading = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reading = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
 
         // 置き換える前のファイルができたら、書く側は置き換えを試している
         var writing = handler.HandleAsync(new(), default).AsTask();

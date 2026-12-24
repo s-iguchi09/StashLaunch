@@ -1,6 +1,7 @@
 using System.IO;
 using StashLaunch.Features.ContextMenu;
 using StashLaunch.Features.StashBoard;
+using StashLaunch.Features.Tabs;
 using StashLaunch.Shared.Persistence;
 using StashLaunch.Tests.Features.StashBoard;
 
@@ -44,6 +45,24 @@ public class StashFromContextMenuCommandTests
 
         result.Added.Should().Equal("a.txt");
         result.Skipped.Should().Be(2);
+        (await context.TargetsAsync()).Should().Equal(a);
+    }
+
+    /// <summary>選んだタブにだけ登録し、最初のタブは変えない。</summary>
+    [Fact]
+    public async Task Stash_選んだタブにだけ登録する()
+    {
+        using var context = new StashTestContext();
+        var a = context.CreateFile("a.txt");
+        var b = context.CreateFile("b.txt");
+        await context.Mediator.SendAsync(new StashItemsCommand(Tab, [a], 0));
+        var work = await context.Mediator.SendAsync(new AddTabCommand("仕事"));
+
+        var result = await context.Mediator.SendAsync(new StashFromContextMenuCommand(work.Id, [a, b]));
+
+        result.Tab!.Id.Should().Be(work.Id);
+        result.Added.Should().Equal("a.txt", "b.txt");
+        (await context.Mediator.QueryAsync(new GetTabItemsQuery(work.Id))).Select(item => item.Target).Should().Equal(a, b);
         (await context.TargetsAsync()).Should().Equal(a);
     }
 
