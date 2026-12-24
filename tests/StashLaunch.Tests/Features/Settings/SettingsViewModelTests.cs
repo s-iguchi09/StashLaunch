@@ -130,6 +130,31 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.StashHotkey.Should().Be("shift+alt+space");
     }
 
+    /// <summary>窓を出すホットキーが前のキーへ戻り、登録するホットキーと同じになったら、登録するほうも前のキーに戻して知らせる。</summary>
+    [Fact]
+    public async Task FellBack_登録するホットキーと同じになったら戻す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        // ほかのアプリが使っているキーとして、前のキーへ戻す
+        using var subscription = _store.Changed.Where(s => s.ShowHotkey == "Ctrl+Alt+F5").Subscribe(_ =>
+        {
+            _store.Update(s => s with { ShowHotkey = AppSettings.DefaultShowHotkey });
+            _fallback.Report("Ctrl+Alt+F5", AppSettings.DefaultShowHotkey);
+        });
+        viewModel.StashHotkey.Value = AppSettings.DefaultShowHotkey;
+        await viewModel.FlushAsync();
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+F5";
+        await viewModel.FlushAsync();
+        await WaitUntilAsync(() => viewModel.StashHotkeyError.Value.Length > 0 && viewModel.HotkeyError.Value.Length > 0);
+        await viewModel.FlushAsync();
+
+        _store.Current.ShowHotkey.Should().Be(AppSettings.DefaultShowHotkey);
+        _store.Current.StashHotkey.Should().Be("Ctrl+Alt+P");
+    }
+
     /// <summary>窓を出すホットキーに、登録するホットキーと同じキーは入れられない。登録するほうを使わなくしたら保存する。</summary>
     [Fact]
     public async Task ShowHotkey_登録するホットキーと同じなら空くまで保存しない()

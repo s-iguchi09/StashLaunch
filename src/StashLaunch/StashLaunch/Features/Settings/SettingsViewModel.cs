@@ -264,6 +264,9 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>最後に受け付けた、登録するホットキー。窓を出すホットキーと同じキーを受け付けないために使う。</summary>
     private string _acceptedStashHotkey;
 
+    /// <summary>その前に受け付けていた、登録するホットキー。窓を出すホットキーが前のキーへ戻って同じキーになったときに、戻すのに使う。</summary>
+    private string _previousStashHotkey = string.Empty;
+
     /// <summary>最後に確かめた、登録するホットキー。まだ確かめていない入力があるかを見分けるのに使う。</summary>
     private string? _handledStashText;
 
@@ -285,6 +288,7 @@ public sealed class SettingsViewModel : IDisposable
             return;
 
         _acceptedShowHotkey = fallback.Restored;
+        RevertDuplicateStashHotkey();
         HotkeyError.Value = $"{fallback.Failed} はほかのアプリが使っているようです。{fallback.Restored} のままにしました。";
         if (_handledVersion != _inputVersion)
             return;
@@ -384,11 +388,12 @@ public sealed class SettingsViewModel : IDisposable
         if (IsSameHotkey(hotkey, _acceptedShowHotkey))
         {
             _isStashHotkeyDuplicate = true;
-            StashHotkeyError.Value = "窓を出すホットキーと同じです。別のキーにしてください。";
+            StashHotkeyError.Value = DuplicateStashHotkeyMessage;
             return;
         }
 
         StashHotkeyError.Value = string.Empty;
+        _previousStashHotkey = _acceptedStashHotkey;
         _acceptedStashHotkey = hotkey;
         Enqueue(settings => settings with { StashHotkey = hotkey });
 
@@ -396,6 +401,28 @@ public sealed class SettingsViewModel : IDisposable
         if (_isShowHotkeyDuplicate && _handledVersion == _inputVersion)
             OnHotkeyTyped(ShowHotkey.Value, _inputVersion);
     }
+
+    /// <summary>
+    /// 窓を出すホットキーが前のキーへ戻ったために、登録するホットキーと同じキーになったら、登録するほうを前に受け付けたキーに戻して知らせる。
+    /// 窓を出すホットキーを変えて空いたキーを、登録するほうに入れた後で起きる。
+    /// </summary>
+    private void RevertDuplicateStashHotkey()
+    {
+        if (!IsSameHotkey(_acceptedStashHotkey, _acceptedShowHotkey))
+            return;
+
+        // 前のキーまで同じなら、使わない設定にする
+        var restored = IsSameHotkey(_previousStashHotkey, _acceptedShowHotkey) ? string.Empty : _previousStashHotkey;
+        _acceptedStashHotkey = restored;
+
+        // 入力欄には断った入力を残し、窓を出すホットキーを変えたら確かめ直す
+        _isStashHotkeyDuplicate = true;
+        StashHotkeyError.Value = DuplicateStashHotkeyMessage;
+        Enqueue(settings => settings with { StashHotkey = restored });
+    }
+
+    /// <summary>登録するホットキーが、窓を出すホットキーと同じときのお知らせ。</summary>
+    private const string DuplicateStashHotkeyMessage = "窓を出すホットキーと同じです。別のキーにしてください。";
 
     /// <summary>
     /// 2 つのホットキーが、書き方の違いを除いて同じキーかどうかを返す。
