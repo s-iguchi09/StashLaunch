@@ -21,6 +21,20 @@ internal static class FullScreenDetector
     }
 
     /// <summary>
+    /// 前面の窓が、カーソルのある画面かどうかに関わらず、全画面のアプリの窓かどうかを返す。
+    /// キーでの呼び出しは、カーソルを別の画面に置いたまま、前面のアプリを操作している間にも起きる。
+    /// </summary>
+    /// <returns>全画面のアプリの窓なら <see langword="true"/>。</returns>
+    public static bool IsForegroundFullScreen()
+    {
+        var window = User32.GetForegroundWindow();
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        return window != 0
+            && User32.GetMonitorInfoW(User32.MonitorFromWindow(window, User32.MONITOR_DEFAULTTONEAREST), ref info)
+            && Covers(window, info.Monitor);
+    }
+
+    /// <summary>
     /// 全画面のアプリを使っているか、画面がロックされているかを返す。
     /// </summary>
     /// <param name="cursor">カーソルの位置。</param>

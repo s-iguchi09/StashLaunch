@@ -263,6 +263,10 @@ internal static class User32
     [DllImport("user32.dll")]
     public static extern nint GetAncestor(nint window, uint flags);
 
+    /// <summary>窓のある画面を返す。</summary>
+    [DllImport("user32.dll")]
+    public static extern nint MonitorFromWindow(nint window, uint flags);
+
     /// <summary>ダブルクリックとみなす間隔(ミリ秒)を返す。</summary>
     [DllImport("user32.dll")]
     public static extern uint GetDoubleClickTime();

@@ -180,7 +180,10 @@ public sealed class ShellController(
 
         // 隠すのは、全画面のアプリの上でも行う
         var hides = method == SummonMethod.DoubleTap && window.IsOpen;
-        if (!hides && FullScreenDetector.IsFullScreenAtCursor())
+        var isFullScreen = !hides
+            && (FullScreenDetector.IsFullScreenAtCursor()
+                || (method == SummonMethod.DoubleTap && FullScreenDetector.IsForegroundFullScreen()));
+        if (isFullScreen)
         {
             logger.LogDebug("全画面のアプリを使っているので、窓を出しませんでした。{Method}", method);
             return;
