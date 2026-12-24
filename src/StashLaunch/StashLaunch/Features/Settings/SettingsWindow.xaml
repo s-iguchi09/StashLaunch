@@ -65,6 +65,18 @@
                 TextWrapping="Wrap" />
             <TextBlock Style="{StaticResource Note}" Text="例: Alt+Shift+Space、Ctrl+Alt+S、F9。ほかのアプリが使っているキーは登録できません。" />
 
+            <TextBlock Style="{StaticResource ItemLabel}" Text="エクスプローラーで選んだ項目を登録するホットキー" />
+            <TextBox
+                AutomationProperties.AutomationId="StashHotkey"
+                AutomationProperties.Name="エクスプローラーで選んだ項目を登録するホットキー"
+                Text="{Binding StashHotkey.Value, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBlock
+                Margin="0,4,0,0"
+                Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                Text="{Binding StashHotkeyError.Value}"
+                TextWrapping="Wrap" />
+            <TextBlock Style="{StaticResource Note}" Text="エクスプローラーかデスクトップでファイルやフォルダを選んで押すと、最初のタブに登録します。空にすると使いません。" />
+
             <TextBlock Style="{StaticResource ItemLabel}" Text="窓を出す位置" />
             <ComboBox
                 AutomationProperties.AutomationId="WindowPosition"

@@ -145,7 +145,11 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
             ?? throw new JsonException("設定の中身が null です。");
 
         // null と書かれた項目は、書かれていない項目と同じく既定値にする
-        return loaded with { ShowHotkey = loaded.ShowHotkey ?? AppSettings.DefaultShowHotkey };
+        return loaded with
+        {
+            ShowHotkey = loaded.ShowHotkey ?? AppSettings.DefaultShowHotkey,
+            StashHotkey = loaded.StashHotkey ?? AppSettings.DefaultStashHotkey,
+        };
     }
 
     /// <summary>

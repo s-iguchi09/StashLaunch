@@ -76,6 +76,81 @@ public sealed class SettingsViewModelTests : IDisposable
         changed.Select(s => s.ShowHotkey).Should().Equal("Ctrl+Alt+K");
     }
 
+    /// <summary>登録するホットキーを変えたら保存し、空にしたら、使わない設定として保存する。</summary>
+    [Fact]
+    public async Task StashHotkey_保存し空なら使わない()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        viewModel.StashHotkey.Value.Should().Be("Ctrl+Alt+P");
+        viewModel.StashHotkey.Value = " Ctrl+Alt+K ";
+        await WaitUntilAsync(() => _store.Current.StashHotkey == "Ctrl+Alt+K");
+        viewModel.StashHotkey.Value = "";
+        await viewModel.FlushAsync();
+
+        _store.Current.StashHotkey.Should().BeEmpty();
+        viewModel.StashHotkeyError.Value.Should().BeEmpty();
+    }
+
+    /// <summary>登録するホットキーの書き方が正しくないときは、保存せずに知らせる。</summary>
+    [Fact]
+    public async Task StashHotkey_正しくなければ保存しない()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        viewModel.StashHotkey.Value = "P";
+        await viewModel.FlushAsync();
+
+        viewModel.StashHotkeyError.Value.Should().NotBeEmpty();
+        _store.Current.StashHotkey.Should().Be("Ctrl+Alt+P");
+    }
+
+    /// <summary>2 つのホットキーに同じキーは入れられない。もう一方を変えて空いたら、残っている入力を保存する。</summary>
+    [Fact]
+    public async Task StashHotkey_窓を出すホットキーと同じなら空くまで保存しない()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        viewModel.StashHotkey.Value = "shift+alt+space";
+        await viewModel.FlushAsync();
+        viewModel.StashHotkeyError.Value.Should().NotBeEmpty();
+        _store.Current.StashHotkey.Should().Be("Ctrl+Alt+P");
+
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+K";
+        await viewModel.FlushAsync();
+
+        viewModel.StashHotkeyError.Value.Should().BeEmpty();
+        _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+K");
+        _store.Current.StashHotkey.Should().Be("shift+alt+space");
+    }
+
+    /// <summary>窓を出すホットキーに、登録するホットキーと同じキーは入れられない。登録するほうを使わなくしたら保存する。</summary>
+    [Fact]
+    public async Task ShowHotkey_登録するホットキーと同じなら空くまで保存しない()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        viewModel.ShowHotkey.Value = "Ctrl+Alt+P";
+        await viewModel.FlushAsync();
+        viewModel.HotkeyError.Value.Should().NotBeEmpty();
+        _store.Current.ShowHotkey.Should().Be(AppSettings.DefaultShowHotkey);
+
+        viewModel.StashHotkey.Value = "";
+        await viewModel.FlushAsync();
+
+        viewModel.HotkeyError.Value.Should().BeEmpty();
+        _store.Current.ShowHotkey.Should().Be("Ctrl+Alt+P");
+        _store.Current.StashHotkey.Should().BeEmpty();
+    }
+
     /// <summary>入力の後の待ち時間の途中で閉じても、打ったホットキーと、保存を待っている変更を保存する。</summary>
     [Fact]
     public async Task FlushAsync_待ち時間の途中でも保存する()

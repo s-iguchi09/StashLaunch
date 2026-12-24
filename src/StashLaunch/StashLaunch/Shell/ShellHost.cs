@@ -158,6 +158,7 @@ public sealed class ShellHost : IDisposable
         builder.Services.AddSingleton<StashDatabase>();
         builder.Services.AddSingleton<IconCache>();
         builder.Services.AddSingleton<IClipboardReader, ClipboardReader>();
+        builder.Services.AddSingleton<ExplorerSelectionReader>();
         builder.Services.AddSingleton<IItemLauncher, ShellItemLauncher>();
         builder.Services.AddSingleton<AppIndex>();
         builder.Services.AddSingleton<IndexerService>();

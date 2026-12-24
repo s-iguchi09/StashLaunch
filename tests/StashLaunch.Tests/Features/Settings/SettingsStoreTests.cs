@@ -163,11 +163,12 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void Load_nullの項目は既定値にする()
     {
-        Write("{ \"showHotkey\": null }");
+        Write("{ \"showHotkey\": null, \"stashHotkey\": null }");
 
         _store.Load().Should().BeTrue();
 
         _store.Current.ShowHotkey.Should().Be(AppSettings.DefaultShowHotkey);
+        _store.Current.StashHotkey.Should().Be(AppSettings.DefaultStashHotkey);
     }
 
     /// <summary>レイアウトの項目を読み込む。列数と行数は範囲に収める。</summary>
