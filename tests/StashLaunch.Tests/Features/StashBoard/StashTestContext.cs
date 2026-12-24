@@ -39,6 +39,7 @@ internal sealed class StashTestContext : IDisposable
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(Index);
         services.AddSingleton<IItemLauncher>(Launcher);
+        services.AddSingleton<StashLaunch.Features.EasyRegister.IClipboardReader>(Clipboard);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddMediator(typeof(StashDatabase).Assembly);
         services.AddTransient<IQueryHandler<GetItemIconQuery, ImageSource?>, FakeIconHandler>();
@@ -56,6 +57,9 @@ internal sealed class StashTestContext : IDisposable
 
     /// <summary>起動を記録する偽物。</summary>
     public FakeLauncher Launcher { get; } = new();
+
+    /// <summary>クリップボードの偽物。</summary>
+    public EasyRegister.FakeClipboard Clipboard { get; } = new([]);
 
     /// <summary>項目を読み込んだ回数。</summary>
     public int LoadCount => Volatile.Read(ref _loadCount);

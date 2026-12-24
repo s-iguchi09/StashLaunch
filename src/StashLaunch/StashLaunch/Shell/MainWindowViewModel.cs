@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using R3;
+using StashLaunch.Features.EasyRegister;
 using StashLaunch.Features.InstantSearch;
 using StashLaunch.Features.StashBoard;
 using StashLaunch.Shared.Mediator;
@@ -21,7 +22,12 @@ public sealed class MainWindowViewModel : IDisposable
     /// <param name="mediator">要求の送り先。</param>
     /// <param name="boardLogger">Stash のグリッドのログの出力先。省略するとログを出さない。</param>
     /// <param name="searchLogger">検索の一覧のログの出力先。省略するとログを出さない。</param>
-    public MainWindowViewModel(IMediator mediator, ILogger<StashBoardViewModel>? boardLogger = null, ILogger<InstantSearchViewModel>? searchLogger = null)
+    /// <param name="clipboardLogger">コピーした項目を調べる処理のログの出力先。省略するとログを出さない。</param>
+    public MainWindowViewModel(
+        IMediator mediator,
+        ILogger<StashBoardViewModel>? boardLogger = null,
+        ILogger<InstantSearchViewModel>? searchLogger = null,
+        ILogger<ClipboardStashViewModel>? clipboardLogger = null)
     {
         SearchText = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
         AutoHide = new BindableReactiveProperty<bool>(true).AddTo(ref _disposables);
@@ -46,6 +52,12 @@ public sealed class MainWindowViewModel : IDisposable
             mediator,
             SearchText.Select(string.IsNullOrEmpty),
             boardLogger ?? NullLogger<StashBoardViewModel>.Instance).AddTo(ref _disposables);
+
+        Clipboard = new ClipboardStashViewModel(
+            mediator,
+            SearchText.Select(string.IsNullOrEmpty),
+            Board.StashToCurrentTab,
+            clipboardLogger ?? NullLogger<ClipboardStashViewModel>.Instance).AddTo(ref _disposables);
 
         // Esc は、フォルダの中身を展開していれば閉じ、検索欄に文字があれば消してグリッドに戻り、どちらも無ければ窓を隠す
         EscapeCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
@@ -84,6 +96,9 @@ public sealed class MainWindowViewModel : IDisposable
     /// <summary>検索の結果の一覧。</summary>
     public InstantSearchViewModel Search { get; }
 
+    /// <summary>コピーした項目を Stash するボタン。</summary>
+    public ClipboardStashViewModel Clipboard { get; }
+
     /// <summary>検索欄の文字列。</summary>
     public BindableReactiveProperty<string> SearchText { get; }
 
@@ -117,6 +132,7 @@ public sealed class MainWindowViewModel : IDisposable
         IsPinned.Value = false;
         Board.Reset();
         Search.Reset();
+        Clipboard.Reset();
     }
 
     /// <summary>

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using R3;
 using StashLaunch.Features.AppIndexing;
 using StashLaunch.Features.ContextMenu;
+using StashLaunch.Features.EasyRegister;
 using StashLaunch.Features.ItemExecution;
 using StashLaunch.Features.Settings;
 using StashLaunch.Features.StashBoard;
@@ -156,6 +157,7 @@ public sealed class ShellHost : IDisposable
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<StashDatabase>();
         builder.Services.AddSingleton<IconCache>();
+        builder.Services.AddSingleton<IClipboardReader, ClipboardReader>();
         builder.Services.AddSingleton<IItemLauncher, ShellItemLauncher>();
         builder.Services.AddSingleton<AppIndex>();
         builder.Services.AddSingleton<IndexerService>();

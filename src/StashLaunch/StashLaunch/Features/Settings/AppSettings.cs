@@ -83,6 +83,9 @@ public sealed record AppSettings
     /// <summary>フォーカスが外れたら窓を隠すか。窓の📌で一時的に止められる。</summary>
     public bool AutoHide { get; init; } = true;
 
+    /// <summary>窓を出したときにクリップボードを調べ、コピーした項目を登録するボタンを出すか。</summary>
+    public bool DetectClipboard { get; init; } = true;
+
     /// <summary>「よく使う」タブを出すか。</summary>
     public bool ShowFrequentTab { get; init; } = true;
 

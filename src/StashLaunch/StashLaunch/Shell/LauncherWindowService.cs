@@ -100,6 +100,7 @@ public sealed class LauncherWindowService(
             // 前の呼び出しで cloak を外せなかったときのため、見せる処理もやり直す
             Reveal();
             Activate();
+            viewModel.Clipboard.Detect();
             return;
         }
 
@@ -132,6 +133,9 @@ public sealed class LauncherWindowService(
         else
             Reveal();
 
+        // クリップボードは別のスレッドで調べるので、表示は待たせない
+        viewModel.Clipboard.Detect();
+
         logger.LogDebug(
             "表示の処理 開始={Started} 所要={Elapsed:F1}ms 内訳: デスクトップ={Desktop:F1} 位置={Move:F1} 前面={Activate:F1} 見せる={Reveal:F1}",
             started,
@@ -152,6 +156,7 @@ public sealed class LauncherWindowService(
         if (!settings.AutoHide)
             viewModel.IsPinned.Value = false;
         viewModel.AutoHide.Value = settings.AutoHide;
+        viewModel.Clipboard.IsEnabled = settings.DetectClipboard;
     }
 
     /// <summary>

@@ -87,6 +87,13 @@
                 Content="ほかの窓を選んだら隠す"
                 IsChecked="{Binding AutoHide.Value}" />
 
+            <CheckBox
+                Margin="0,8,0,0"
+                AutomationProperties.AutomationId="DetectClipboard"
+                Content="コピーした項目を Stash するボタンを出す"
+                IsChecked="{Binding DetectClipboard.Value}" />
+            <TextBlock Style="{StaticResource Note}" Text="窓を出したときだけクリップボードを調べ、ファイル、フォルダ、URL があればボタンを出します。" />
+
             <!--  表示  -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="表示" />
             <TextBlock Style="{StaticResource ItemLabel}" Text="表示形式" />

@@ -731,6 +731,16 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
+    /// ファイル、フォルダ、URL を、開いているタブの末尾に登録する。自動のタブを開いているときは、最初のタブに登録する。UI スレッドで呼ぶ。
+    /// </summary>
+    /// <param name="targets">パスか URL の一覧。</param>
+    public void StashToCurrentTab(IReadOnlyList<string> targets)
+    {
+        var tab = CurrentTab.Value.IsManual ? CurrentTab.Value : Tabs.First(t => t.IsManual);
+        TabDropCommand.Execute(new TabDrop(tab, targets, null, null));
+    }
+
+    /// <summary>
     /// 窓の外から受け取った変更(右クリックメニューからの登録など)を、ほかの変更の操作と同じ待ち行列で行う。UI スレッドで呼ぶ。
     /// </summary>
     /// <remarks>
