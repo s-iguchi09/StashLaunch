@@ -72,7 +72,7 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     internal static IReadOnlyList<string> ReadTargets(IDataObject data)
     {
         var targets = StashDropBehavior.ReadTargets(data);
-        return targets.Count > 0 ? targets.Where(Remains).ToList() : ReadText(data.GetData(DataFormats.UnicodeText) as string);
+        return targets.Count > 0 ? targets.Where(Remains).Select(Normalize).ToList() : ReadText(data.GetData(DataFormats.UnicodeText) as string);
     }
 
     /// <summary>
@@ -100,9 +100,19 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
         if (!lines.TrueForAll(line => StashDropBehavior.IsWebUrl(line) || IsLocalPath(line)))
             return [];
 
-        // 末尾の区切りや「/」の違いで、同じ場所を別のものとして登録しないよう、書き方をそろえる
-        return lines.Select(line => StashDropBehavior.IsWebUrl(line) ? line : Path.TrimEndingDirectorySeparator(Path.GetFullPath(line))).ToList();
+        return lines.Select(Normalize).ToList();
     }
+
+    /// <summary>
+    /// 末尾の区切りや「/」の違いで、同じ場所を別のものとして登録しないよう、パスの書き方をそろえる。
+    /// URL はそのまま返す。ネットワークの場所も、短い名前(<c>~</c> を含む名前)を直すために接続することがあるので、そのまま返す。
+    /// </summary>
+    /// <param name="target">パスか URL。</param>
+    /// <returns>そろえたパスか、そのままの URL。</returns>
+    private static string Normalize(string target) =>
+        StashDropBehavior.IsWebUrl(target) || StashTarget.IsRemotePath(target) || !Path.IsPathFullyQualified(target)
+            ? target
+            : Path.TrimEndingDirectorySeparator(Path.GetFullPath(target));
 
     /// <summary>
     /// 文字列が、ドライブの文字から始まり、実際にあるパスかを調べる。

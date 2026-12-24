@@ -8,13 +8,16 @@ namespace StashLaunch.Tests.Features.EasyRegister;
 /// </summary>
 public class ClipboardReaderTests
 {
-    /// <summary>エクスプローラーでコピーしたファイルは、コピーした後に消したものを除いて読む。ネットワークの場所は、調べずに受け取る。</summary>
+    /// <summary>エクスプローラーでコピーしたファイルは、コピーした後に消したものを除き、パスの書き方をそろえて読む。ネットワークの場所は、調べずに受け取る。</summary>
     [Fact]
     public void ReadTargets_コピーしたファイルを読む()
     {
         string[] files = [Environment.SystemDirectory, @"C:\消したフォルダ\a.txt", @"\\server\share\b.txt"];
 
         ClipboardReader.ReadTargets(new DataObject(DataFormats.FileDrop, files)).Should().Equal(files[0], files[2]);
+
+        string[] variants = [files[0].Replace('\\', '/'), files[0] + @"\", "//server/share/b.txt"];
+        ClipboardReader.ReadTargets(new DataObject(DataFormats.FileDrop, variants)).Should().Equal(files[0], files[0], variants[2]);
     }
 
     /// <summary>文字列は、すべての行が、あるパスか URL のときだけ読む。引用符は外す。</summary>
