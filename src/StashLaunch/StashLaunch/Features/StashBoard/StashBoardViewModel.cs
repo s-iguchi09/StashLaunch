@@ -58,6 +58,9 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>待ち行列に、終わっていない操作が無いかどうか。</summary>
     private readonly ReactiveProperty<bool> _isIdle = new(true);
 
+    /// <summary>項目の ID ごとの、メモを確定した回数。保存に失敗した入力を、後から確定した値より優先して戻さないために数える。</summary>
+    private readonly Dictionary<long, int> _memoCommits = [];
+
     /// <summary>展開した一覧でキーを受け取るかどうか。<see cref="UpdateExpansionKeys"/> で決める。</summary>
     private readonly ReactiveProperty<bool> _isExpanded = new(false);
 
@@ -423,6 +426,9 @@ public sealed class StashBoardViewModel : IDisposable
 
     /// <summary>スクロールせずに見える行の数。</summary>
     public int VisibleRows => Layout.Value.Rows;
+
+    /// <summary>待ち行列の操作(保存や読み込み)が残っていないかどうか。</summary>
+    public bool IsIdle => _isIdle.Value;
 
     /// <summary>窓を出したときに開くタブ。設定で変わる。</summary>
     public InitialTab InitialTab { get; set; } = InitialTab.FirstTab;
@@ -1349,10 +1355,11 @@ public sealed class StashBoardViewModel : IDisposable
     /// <param name="tab">開くタブ。</param>
     private void SelectTab(TabViewModel tab)
     {
+        // 開いているタブを選び直したときも、利用者が選んだものとして数え、待っている初期のタブの選び直しで上書きしない
+        _tabSelections++;
         if (ReferenceEquals(tab, CurrentTab.Value) || !Tabs.Contains(tab))
             return;
 
-        _tabSelections++;
         CollapseExpansion();
         SelectedIndex.Value = -1;
         Message.Value = string.Empty;
@@ -1410,6 +1417,7 @@ public sealed class StashBoardViewModel : IDisposable
         foreach (var other in Tiles.Where(other => !ReferenceEquals(other, tile)))
             other.IsEditingMemo.Value = false;
         tile.EditingMemo.Value = item.Memo;
+        tile.KeepsMemoSelection.Value = false;
         tile.IsEditingMemo.Value = true;
     }
 
@@ -1430,13 +1438,17 @@ public sealed class StashBoardViewModel : IDisposable
         if (memo == item.Memo && _pendingEdits == 0)
             return;
 
+        var commit = _memoCommits[item.Id] = _memoCommits.GetValueOrDefault(item.Id) + 1;
+
         Enqueue(async ct =>
         {
             var saved = await TryRunAsync(() => _mediator.SendAsync(new SetItemMemoCommand(item.Id, memo), ct), "メモの保存");
             await LoadAsync(ct);
 
-            // 保存できなかったら、入力した文のまま編集を続け、書き込めるようになってから確定し直せるようにする
+            // 保存できなかったら、入力した文のまま編集を続け、書き込めるようになってから確定し直せるようにする。
+            // 同じ項目を後から確定していたら、その値を残す
             if (saved is not { Succeeded: true }
+                && _memoCommits.GetValueOrDefault(item.Id) == commit
                 && !Tiles.Any(t => t.IsEditingMemo.Value)
                 && Tiles.FirstOrDefault(t => t.Item?.Id == item.Id) is { } again)
             {

@@ -183,6 +183,11 @@ public class StashBoardLayoutTests
         editing.Item!.Id.Should().Be(second.Item!.Id);
         editing.EditingMemo.Value.Should().Be("途中");
         editing.KeepsMemoSelection.Value.Should().BeTrue("書いている途中の文を全体選択して、次の入力で消さないため");
+
+        // やめてから改めて書き始めるときは、いつもどおり全体を選ぶ
+        Execute(board.CancelMemoCommand, editing);
+        Execute(board.BeginMemoCommand, editing);
+        editing.KeepsMemoSelection.Value.Should().BeFalse();
     }
 
     /// <summary>隠している間に「よく使う」を出し直して初期のタブにしたら、読み込みの後に「よく使う」を開いておく。</summary>
@@ -225,6 +230,26 @@ public class StashBoardLayoutTests
         board.CurrentTab.Value.Kind.Should().Be(TabKind.Recent);
     }
 
+    /// <summary>初期のタブの選び直しを待っている間に、開いているタブを選び直したときも、その選択を残す。</summary>
+    [Fact]
+    public async Task ApplyInitialTab_待つ間に開いているタブを選び直したら残す()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        await Task.Yield();
+        board.ApplyAutoTabs(frequent: false, recent: true, category: true);
+        await board.LoadAsync();
+        board.InitialTab = InitialTab.Frequent;
+
+        // 「よく使う」がまだ見出しに無いので、いったん先頭のタブが開く。それを選び直す
+        board.ApplyAutoTabs(frequent: true, recent: true, category: true);
+        board.ApplyInitialTab();
+        Execute(board.SelectTabCommand, board.CurrentTab.Value);
+        await WaitUntilAsync(() => board.Tabs.Count == 4 && board.IsIdle);
+
+        board.CurrentTab.Value.Kind.Should().Be(TabKind.Manual);
+    }
+
     /// <summary>保存の前に同じ項目のメモを開き直して元に戻したら、最後に確定した値を残す。</summary>
     [Fact]
     public async Task CommitMemo_保存の前に元へ戻した値を残す()
@@ -237,14 +262,16 @@ public class StashBoardLayoutTests
         await WaitUntilAsync(() => board.Tiles.Any(t => !t.IsEmpty));
         var tile = board.Tiles[0];
 
+        // データベースにだけ初めのメモを書き、表示のメモは空のままにする。どちらの確定も書き込まなければ、初めのメモが残る
+        await context.Mediator.SendAsync(new SetItemMemoCommand(tile.Item!.Id, "初め"));
+
         Execute(board.BeginMemoCommand, tile);
         tile.EditingMemo.Value = "A";
         Execute(board.CommitMemoCommand, tile);
         Execute(board.BeginMemoCommand, tile);
         tile.EditingMemo.Value = string.Empty;
         Execute(board.CommitMemoCommand, tile);
-        await board.LoadAsync();
-        await Task.Delay(200);
+        await WaitUntilAsync(() => board.IsIdle);
 
         var items = await context.Mediator.QueryAsync(new GetTabItemsQuery(StashLaunch.Shared.Persistence.StashDatabase.DefaultTabId));
         items.Single().Memo.Should().BeEmpty();
