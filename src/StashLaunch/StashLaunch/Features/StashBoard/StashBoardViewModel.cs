@@ -61,6 +61,12 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>項目の ID ごとの、メモを確定した回数。保存に失敗した入力を、後から確定した値より優先して戻さないために数える。</summary>
     private readonly Dictionary<long, int> _memoCommits = [];
 
+    /// <summary>項目の ID ごとの、確定して保存を待っているメモ。保存を待つ間に書き直すときは、表示の古いメモではなく、これを元にする。</summary>
+    private readonly Dictionary<long, string> _pendingMemos = [];
+
+    /// <summary>保存できなかったメモ。項目のマスを次に出したときに、入力した文のまま編集を続ける。読み込みにも失敗してマスが無いときのために、マスとは別に持つ。</summary>
+    private (long Id, int Commit, string Text)? _unsavedMemo;
+
     /// <summary>展開した一覧でキーを受け取るかどうか。<see cref="UpdateExpansionKeys"/> で決める。</summary>
     private readonly ReactiveProperty<bool> _isExpanded = new(false);
 
@@ -823,11 +829,12 @@ public sealed class StashBoardViewModel : IDisposable
 
         var current = CurrentTab.Value;
 
-        // 起動して初めて読むときは、初期のタブを開く
+        // 起動して初めて読むときは、初期のタブを開く。読み終わる前に利用者がタブを選んでいたら、その選択を残す
         if (!_initialTabApplied)
         {
             _initialTabApplied = true;
-            current = InitialTabIn(next) ?? current;
+            if (_tabSelections == 0)
+                current = InitialTabIn(next) ?? current;
         }
 
         if (_selectTabAfterLoad is { } selectId && next.FirstOrDefault(tab => tab.IsManual && tab.Id == selectId) is { } selected)
@@ -966,6 +973,18 @@ public sealed class StashBoardViewModel : IDisposable
             memoTile.EditingMemo.Value = memo.Text;
             memoTile.KeepsMemoSelection.Value = true;
             memoTile.IsEditingMemo.Value = true;
+        }
+        else if (tab.IsManual && editingMemo is null && _unsavedMemo is { } unsaved
+            && Tiles.FirstOrDefault(tile => tile.Item?.Id == unsaved.Id) is { } unsavedTile)
+        {
+            // 保存できなかったメモは、その後に同じ項目を確定していなければ、入力した文のまま編集を続ける
+            _unsavedMemo = null;
+            if (_memoCommits.GetValueOrDefault(unsaved.Id) == unsaved.Commit)
+            {
+                unsavedTile.EditingMemo.Value = unsaved.Text;
+                unsavedTile.KeepsMemoSelection.Value = true;
+                unsavedTile.IsEditingMemo.Value = true;
+            }
         }
 
         if (expanded is var (parent, expansion))
@@ -1416,7 +1435,7 @@ public sealed class StashBoardViewModel : IDisposable
         CollapseExpansion();
         foreach (var other in Tiles.Where(other => !ReferenceEquals(other, tile)))
             other.IsEditingMemo.Value = false;
-        tile.EditingMemo.Value = item.Memo;
+        tile.EditingMemo.Value = _pendingMemos.GetValueOrDefault(item.Id, item.Memo);
         tile.KeepsMemoSelection.Value = false;
         tile.IsEditingMemo.Value = true;
     }
@@ -1434,28 +1453,28 @@ public sealed class StashBoardViewModel : IDisposable
         var text = tile.EditingMemo.Value;
         var memo = SetItemMemoCommandHandler.Normalize(text);
 
-        // 前の保存が待ち行列に残っていると、表示のメモは古いので、同じでも書き込む
-        if (memo == item.Memo && _pendingEdits == 0)
+        // 保存を待っているメモがあれば、表示のメモは古いので、そちらと比べる
+        if (memo == _pendingMemos.GetValueOrDefault(item.Id, item.Memo))
             return;
 
         var commit = _memoCommits[item.Id] = _memoCommits.GetValueOrDefault(item.Id) + 1;
+        _pendingMemos[item.Id] = memo;
+        if (_unsavedMemo?.Id == item.Id)
+            _unsavedMemo = null;
 
         Enqueue(async ct =>
         {
             var saved = await TryRunAsync(() => _mediator.SendAsync(new SetItemMemoCommand(item.Id, memo), ct), "メモの保存");
-            await LoadAsync(ct);
 
-            // 保存できなかったら、入力した文のまま編集を続け、書き込めるようになってから確定し直せるようにする。
-            // 同じ項目を後から確定していたら、その値を残す
-            if (saved is not { Succeeded: true }
-                && _memoCommits.GetValueOrDefault(item.Id) == commit
-                && !Tiles.Any(t => t.IsEditingMemo.Value)
-                && Tiles.FirstOrDefault(t => t.Item?.Id == item.Id) is { } again)
+            // 同じ項目を後から確定していたら、その値を残す。保存できなかったら、次の読み込みで入力した文のまま編集を続ける
+            if (_memoCommits.GetValueOrDefault(item.Id) == commit)
             {
-                again.EditingMemo.Value = text;
-                again.KeepsMemoSelection.Value = true;
-                again.IsEditingMemo.Value = true;
+                _pendingMemos.Remove(item.Id);
+                if (saved is not { Succeeded: true })
+                    _unsavedMemo = (item.Id, commit, text);
             }
+
+            await LoadAsync(ct);
         });
     }
 

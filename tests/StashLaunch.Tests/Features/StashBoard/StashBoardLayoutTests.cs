@@ -250,6 +250,44 @@ public class StashBoardLayoutTests
         board.CurrentTab.Value.Kind.Should().Be(TabKind.Manual);
     }
 
+    /// <summary>初めの読み込みが終わる前に選んだタブは、初期のタブで上書きしない。</summary>
+    [Fact]
+    public async Task LoadAsync_初めの読み込みの前に選んだタブを残す()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        board.InitialTab = InitialTab.FirstTab;
+        Execute(board.SelectTabCommand, board.Tabs.Single(t => t.Kind == TabKind.Recent));
+        await Task.Yield();
+
+        await board.LoadAsync();
+        await WaitUntilAsync(() => board.IsIdle);
+
+        board.CurrentTab.Value.Kind.Should().Be(TabKind.Recent);
+    }
+
+    /// <summary>保存を待つ間に同じ項目のメモを書き直すときは、確定したメモから書き始める。</summary>
+    [Fact]
+    public async Task BeginMemo_保存を待つ間は確定したメモから書き始める()
+    {
+        using var context = new StashTestContext();
+        using var board = CreateBoard(context);
+        await Task.Yield();
+        await board.LoadAsync();
+        Execute(board.DropCommand, new StashDrop(0, [context.CreateFile("a.txt")], null));
+        await WaitUntilAsync(() => board.Tiles.Any(t => !t.IsEmpty) && board.IsIdle);
+        var tile = board.Tiles[0];
+
+        Execute(board.BeginMemoCommand, tile);
+        tile.EditingMemo.Value = "A";
+        Execute(board.CommitMemoCommand, tile);
+        Execute(board.BeginMemoCommand, tile);
+
+        tile.EditingMemo.Value.Should().Be("A");
+        Execute(board.CancelMemoCommand, tile);
+        await WaitUntilAsync(() => board.IsIdle);
+    }
+
     /// <summary>保存の前に同じ項目のメモを開き直して元に戻したら、最後に確定した値を残す。</summary>
     [Fact]
     public async Task CommitMemo_保存の前に元へ戻した値を残す()
