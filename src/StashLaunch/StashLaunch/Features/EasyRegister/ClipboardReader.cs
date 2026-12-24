@@ -30,6 +30,12 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     /// <summary>文字列から読み取る長さの上限。長い文章を調べないため。</summary>
     private const int MaxTextLength = 32 * 1024;
 
+    /// <summary>中身を取れなかったときに読む回数の上限。</summary>
+    private const int MaxAttempts = 6;
+
+    /// <summary>中身を取れなかったときに、次に読むまで待つ時間。</summary>
+    private static readonly TimeSpan RetryInterval = TimeSpan.FromMilliseconds(50);
+
     /// <summary>クリップボードを読む専用スレッド。クリップボードは STA のスレッドからしか読めない。</summary>
     private readonly StaWorker _worker = new("StashLaunch.Clipboard");
 
@@ -54,7 +60,7 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     {
         try
         {
-            return Clipboard.GetDataObject() is { } data ? ReadTargets(data) : [];
+            return ReadTargets(Clipboard.GetDataObject);
         }
         catch (Exception ex) when (ex is ExternalException or OutOfMemoryException)
         {
@@ -62,6 +68,49 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
             logger.LogInformation("クリップボードを読めませんでした。{Type} 0x{HResult:X8}", ex.GetType().Name, ex.HResult);
             return [];
         }
+    }
+
+    /// <summary>
+    /// クリップボードから、登録できるものを読む。中身を取れなければ、少し待って読み直す。
+    /// コピーした直後は、クリップボードの履歴などが同時に開いていて、エラーにならずに中身だけ取れないことがあるため。
+    /// </summary>
+    /// <param name="getData">クリップボードのデータを取る処理。</param>
+    /// <returns>パスか URL の一覧。</returns>
+    internal static IReadOnlyList<string> ReadTargets(Func<IDataObject?> getData)
+    {
+        for (var attempt = 1; getData() is { } data; attempt++)
+        {
+            var isComplete = TryCopy(data, out var copy);
+            var targets = ReadTargets(copy);
+            if (targets.Count > 0 || isComplete || attempt == MaxAttempts)
+                return targets;
+            Thread.Sleep(RetryInterval);
+        }
+
+        return [];
+    }
+
+    /// <summary>
+    /// 登録に使う形式の中身を写し取る。同じ形式を 2 回読むと、取れたり取れなかったりするので、1 回だけ読む。
+    /// </summary>
+    /// <param name="data">クリップボードのデータ。</param>
+    /// <param name="copy">写し。取れなかった形式は入らない。</param>
+    /// <returns>ある形式の中身をすべて取れたら <see langword="true"/>。</returns>
+    private static bool TryCopy(IDataObject data, out DataObject copy)
+    {
+        copy = new DataObject();
+        var isComplete = true;
+        foreach (var format in (string[])[DataFormats.FileDrop, StashDropBehavior.UrlFormat, DataFormats.UnicodeText])
+        {
+            if (!data.GetDataPresent(format))
+                continue;
+            if (data.GetData(format) is { } value)
+                copy.SetData(format, value);
+            else
+                isComplete = false;
+        }
+
+        return isComplete;
     }
 
     /// <summary>

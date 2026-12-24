@@ -22,6 +22,26 @@ public class ClipboardReaderTests
         ClipboardReader.ReadTargets(new DataObject(DataFormats.FileDrop, variants)).Should().Equal(files[0], files[0], @"\\server\share\b~1");
     }
 
+    /// <summary>コピーした直後で中身を取れなければ読み直す。取れないままなら諦め、登録できないものがあるだけなら読み直さない。</summary>
+    [Fact]
+    public void ReadTargets_中身を取れなければ読み直す()
+    {
+        string[] files = [Environment.SystemDirectory];
+        var reads = 0;
+
+        ClipboardReader.ReadTargets(() => ++reads < 3 ? new BusyDataObject(DataFormats.FileDrop) : new DataObject(DataFormats.FileDrop, files))
+            .Should().Equal(files);
+        reads.Should().Be(3);
+
+        reads = 0;
+        ClipboardReader.ReadTargets(() => ++reads > 0 ? new BusyDataObject(DataFormats.UnicodeText) : null).Should().BeEmpty();
+        reads.Should().BeInRange(2, 10);
+
+        reads = 0;
+        ClipboardReader.ReadTargets(() => ++reads > 0 ? new DataObject(DataFormats.UnicodeText, "ただの文章") : null).Should().BeEmpty();
+        reads.Should().Be(1);
+    }
+
     /// <summary>文字列は、すべての行が、あるパスか URL のときだけ読む。引用符は外す。</summary>
     [Fact]
     public void ReadTargets_パスとURLの文字列を読む()

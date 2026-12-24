@@ -97,9 +97,13 @@ public sealed class PathInspector(Func<string, string?>? readLink = null)
     {
         var target = _readLink(path);
 
-        // フォルダに割り当てたディスクは、この PC の中なので、そのままのパスで続ける
-        if (target is null || target.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase))
+        if (target is null)
             return path;
+
+        // フォルダに割り当てたディスクは、この PC の中なので、そのままのパスで続ける。
+        // 同じ名前で始まる相対のリンクと見分けられないので、相対のリンクだとしてもネットワークに着かないことを確かめる
+        if (target.StartsWith("Volume{", StringComparison.OrdinalIgnoreCase))
+            return Resolve(Tidy(target, parent), links + 1) is null ? null : path;
 
         // 「\??\UNC\」の大文字と小文字が違うと、先頭が「\\」にならずに届く
         return target.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase) ? null : Resolve(Tidy(target, parent), links + 1);

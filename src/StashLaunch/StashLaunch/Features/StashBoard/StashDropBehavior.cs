@@ -24,7 +24,7 @@ public static class StashDropBehavior
     internal static long? DraggingItemId { get; set; }
 
     /// <summary>ブラウザが URL を渡すときのデータ形式。</summary>
-    private const string UrlFormat = "UniformResourceLocatorW";
+    internal const string UrlFormat = "UniformResourceLocatorW";
 
     /// <summary>落としたときに <see cref="StashDrop"/> を受け取るコマンド。</summary>
     public static readonly DependencyProperty DropCommandProperty = DependencyProperty.RegisterAttached(

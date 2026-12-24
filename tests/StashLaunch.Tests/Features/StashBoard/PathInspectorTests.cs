@@ -18,6 +18,8 @@ public class PathInspectorTests
         [@"C:\disk"] = @"Volume{01234567-89ab-cdef-0123-456789abcdef}\",
         [@"C:\disk\far"] = @"\\server\share",
         [@"C:\unc"] = @"unc\server\share",
+        [@"C:\alias"] = @"Volume{local}\remote",
+        [@"C:\Volume{local}\remote"] = @"\\server\share",
     };
 
     /// <summary>途中のリンクの先がネットワークの場所かを見分ける。リンクが輪になっていても終わる。</summary>
@@ -40,6 +42,7 @@ public class PathInspectorTests
     [InlineData(@"C:\disk\a.txt", false)]
     [InlineData(@"C:\disk\far\a.txt", true)]
     [InlineData(@"C:\unc\a.txt", true)]
+    [InlineData(@"C:\alias\a.txt", true)]
     public void ReachesNetwork_リンクの先を見分ける(string path, bool expected) =>
         new PathInspector(Links.GetValueOrDefault).ReachesNetwork(path).Should().Be(expected);
 
