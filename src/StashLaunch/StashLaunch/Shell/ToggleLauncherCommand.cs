@@ -6,7 +6,8 @@ namespace StashLaunch.Shell;
 /// <summary>
 /// 窓が出ていれば隠し、隠れていれば出す要求。
 /// </summary>
-public sealed record ToggleLauncherCommand : ICommand<Unit>;
+/// <param name="Method">呼び出した方法。</param>
+public sealed record ToggleLauncherCommand(SummonMethod Method = SummonMethod.Direct) : ICommand<Unit>;
 
 /// <summary>
 /// <see cref="ToggleLauncherCommand"/> を処理する。
@@ -22,7 +23,7 @@ public sealed class ToggleLauncherCommandHandler(ILauncherWindow window) : IComm
         if (window.IsOpen)
             window.Close();
         else
-            window.Open();
+            window.Open(command.Method);
 
         return ValueTask.FromResult(Unit.Default);
     }

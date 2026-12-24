@@ -1,4 +1,5 @@
 using StashLaunch.Shared.Interop;
+using System.Runtime.InteropServices;
 
 namespace StashLaunch.Shell;
 
@@ -7,6 +8,18 @@ namespace StashLaunch.Shell;
 /// </summary>
 internal static class FullScreenDetector
 {
+    /// <summary>
+    /// カーソルのある画面で、全画面のアプリを使っているか、画面がロックされているかを返す。
+    /// </summary>
+    /// <returns>使っていれば <see langword="true"/>。カーソルや画面の情報を読めないときも <see langword="true"/>。</returns>
+    public static bool IsFullScreenAtCursor()
+    {
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        return !User32.GetCursorPos(out var cursor)
+            || !User32.GetMonitorInfoW(User32.MonitorFromPoint(cursor, User32.MONITOR_DEFAULTTONEAREST), ref info)
+            || IsFullScreen(cursor, info.Monitor);
+    }
+
     /// <summary>
     /// 全画面のアプリを使っているか、画面がロックされているかを返す。
     /// </summary>

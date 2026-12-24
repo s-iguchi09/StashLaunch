@@ -6,8 +6,8 @@ namespace StashLaunch.Shell;
 /// <summary>
 /// 窓を出す要求。
 /// </summary>
-/// <param name="ByMouse">マウスで呼び出したかどうか。マウスのときは、カーソルの近くに出す。</param>
-public sealed record ShowLauncherCommand(bool ByMouse = false) : ICommand<Unit>;
+/// <param name="Method">呼び出した方法。</param>
+public sealed record ShowLauncherCommand(SummonMethod Method = SummonMethod.Direct) : ICommand<Unit>;
 
 /// <summary>
 /// <see cref="ShowLauncherCommand"/> を処理する。
@@ -20,7 +20,7 @@ public sealed class ShowLauncherCommandHandler(ILauncherWindow window) : IComman
     /// </summary>
     public ValueTask<Unit> HandleAsync(ShowLauncherCommand command, CancellationToken cancellationToken)
     {
-        window.Open(command.ByMouse);
+        window.Open(command.Method);
         return ValueTask.FromResult(Unit.Default);
     }
 }

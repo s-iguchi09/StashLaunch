@@ -551,8 +551,8 @@ public sealed class SettingsViewModelTests : IDisposable
         /// <summary>
         /// 出したことにする。
         /// </summary>
-        /// <param name="byMouse">マウスで呼び出したかどうか。</param>
-        public void Open(bool byMouse = false) => IsOpen = true;
+        /// <param name="method">呼び出した方法。</param>
+        public void Open(SummonMethod method = SummonMethod.Direct) => IsOpen = true;
 
         /// <summary>
         /// 隠した回数を数える。
