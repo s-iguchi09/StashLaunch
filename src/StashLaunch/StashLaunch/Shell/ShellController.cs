@@ -375,6 +375,7 @@ public sealed class ShellController(
         // 前のキーを窓を出すホットキーに使ったときは、使わない設定にする
         var restored = HotkeyGesture.TryParse(previous, out var fallback) && fallback != gesture ? previous : string.Empty;
         logger.LogWarning("選んだ項目を登録するホットキーが、窓を出すホットキーと同じなので戻しました。{Hotkey}", text);
+        var saved = true;
         try
         {
             _restoringHotkey = true;
@@ -383,6 +384,7 @@ public sealed class ShellController(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "選んだ項目を登録するホットキーの設定を戻せませんでした。");
+            saved = false;
             settings.SetCurrentUnsaved(settings.Current with { StashHotkey = restored });
         }
         finally
@@ -390,12 +392,17 @@ public sealed class ShellController(
             _restoringHotkey = false;
         }
 
+        // 窓を出すホットキーの設定をファイルに戻せていないと、読み直した使えないキーが今の設定に入るので、登録しているキーに合わせる
+        if (_registeredHotkey is { } shown && settings.Current.ShowHotkey != shown)
+            settings.SetCurrentUnsaved(settings.Current with { ShowHotkey = shown });
+
         hotkeyFallback.ReportStash(text, restored);
         tray.ShowWarning(
             $"{text} を使えません",
-            restored.Length > 0
+            (restored.Length > 0
                 ? $"窓を出すホットキーと同じです。選んだ項目を登録するホットキーは {restored} のままにしました。"
-                : "窓を出すホットキーと同じです。選んだ項目を登録するホットキーは、使わない設定にしました。");
+                : "窓を出すホットキーと同じです。選んだ項目を登録するホットキーは、使わない設定にしました。")
+            + (saved ? string.Empty : "設定を保存できなかったので、起動し直すと使えなくなることがあります。設定の窓で、もう一度キーを確かめてください。"));
     }
 
     /// <summary>
