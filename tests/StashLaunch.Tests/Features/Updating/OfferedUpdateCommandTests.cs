@@ -48,6 +48,31 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         _offer.Current.Value.Should().NotBeNull();
     }
 
+    /// <summary>取得している間に自動の更新を切られたら、入れ替えを頼まず、取得した版も残さない。</summary>
+    [Fact]
+    public async Task 取得の途中で切られたら更新しない()
+    {
+        _updater.OnDownload = () => _offer.Current.Value = null;
+
+        (await DownloadAsync(now: true)).Should().BeFalse();
+
+        _updater.AppliedAfterExit.Should().BeNull();
+        _updater.Downloaded.Should().BeNull();
+    }
+
+    /// <summary>入れ替えに失敗して残っていた版も、飛ばしたら消し、次の起動で入れ替わらないようにする。</summary>
+    [Fact]
+    public async Task 飛ばしたら取得済みの版も消す()
+    {
+        var update = _offer.Current.Value;
+        await DownloadAsync(now: true);
+        _offer.Current.Value = update;
+
+        await SkipAsync(new FakeMediator { CanSave = true });
+
+        _updater.Downloaded.Should().BeNull();
+    }
+
     /// <summary>飛ばすと、版を設定に書き、選んでもらうのをやめる。保存できなかったことは結果で返す。</summary>
     /// <param name="canSave">保存できるかどうか。</param>
     [Theory]
@@ -57,8 +82,7 @@ public sealed class OfferedUpdateCommandTests : IDisposable
     {
         var mediator = new FakeMediator { CanSave = canSave };
 
-        var saved = await new SkipOfferedUpdateCommandHandler(_offer, mediator, NullLogger<SkipOfferedUpdateCommandHandler>.Instance)
-            .HandleAsync(new SkipOfferedUpdateCommand(), default);
+        var saved = await SkipAsync(mediator);
 
         saved.Should().Be(canSave);
         mediator.Settings.SkippedVersion.Should().Be("1.3.0");
@@ -69,10 +93,19 @@ public sealed class OfferedUpdateCommandTests : IDisposable
     /// 選んだ版の取得を処理する。
     /// </summary>
     /// <param name="now">今すぐ更新するかどうか。</param>
-    /// <returns>処理の完了。</returns>
-    private async Task DownloadAsync(bool now) =>
+    /// <returns>取得したかどうか。</returns>
+    private async Task<bool> DownloadAsync(bool now) =>
         await new DownloadOfferedUpdateCommandHandler(_updater, _offer, NullLogger<DownloadOfferedUpdateCommandHandler>.Instance)
             .HandleAsync(new DownloadOfferedUpdateCommand(now), default);
+
+    /// <summary>
+    /// 版を飛ばす要求を処理する。
+    /// </summary>
+    /// <param name="mediator">設定の保存を受けるもの。</param>
+    /// <returns>保存できたかどうか。</returns>
+    private async Task<bool> SkipAsync(IMediator mediator) =>
+        await new SkipOfferedUpdateCommandHandler(_updater, _offer, mediator, NullLogger<SkipOfferedUpdateCommandHandler>.Instance)
+            .HandleAsync(new SkipOfferedUpdateCommand(), default);
 
     /// <summary>
     /// 選んでもらう版の流れを閉じる。

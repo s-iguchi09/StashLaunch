@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using R3;
 using StashLaunch.Shared.Mediator;
 
 namespace StashLaunch.Features.Updating;
@@ -10,7 +9,7 @@ namespace StashLaunch.Features.Updating;
 /// <param name="AppliesAfterExit">
 /// アプリを終了したらすぐに入れ替えて起動し直すかどうか。<see langword="false"/> なら、次に起動したときに入れ替える。
 /// </param>
-public sealed record DownloadOfferedUpdateCommand(bool AppliesAfterExit) : ICommand<Unit>;
+public sealed record DownloadOfferedUpdateCommand(bool AppliesAfterExit) : ICommand<bool>;
 
 /// <summary>
 /// <see cref="DownloadOfferedUpdateCommand"/> を処理する。
@@ -21,22 +20,29 @@ public sealed record DownloadOfferedUpdateCommand(bool AppliesAfterExit) : IComm
 public sealed class DownloadOfferedUpdateCommandHandler(
     IAppUpdater updater,
     UpdateOffer offer,
-    ILogger<DownloadOfferedUpdateCommandHandler> logger) : ICommandHandler<DownloadOfferedUpdateCommand, Unit>
+    ILogger<DownloadOfferedUpdateCommandHandler> logger) : ICommandHandler<DownloadOfferedUpdateCommand, bool>
 {
     /// <summary>
     /// 新しい版を取得する。終えたら、選んでもらう版を無しにする。失敗したら、もう一度選べるよう残す。
     /// </summary>
-    /// <returns>処理の完了。</returns>
+    /// <returns>取得したら <see langword="true"/>。取得している間に自動の更新を切られ、取り消したら <see langword="false"/>。</returns>
     /// <exception cref="InvalidOperationException">選んでもらっている版が無いとき。</exception>
-    public async ValueTask<Unit> HandleAsync(DownloadOfferedUpdateCommand command, CancellationToken cancellationToken)
+    public async ValueTask<bool> HandleAsync(DownloadOfferedUpdateCommand command, CancellationToken cancellationToken)
     {
         var update = offer.Current.Value ?? throw new InvalidOperationException("取得する新しい版がありません。");
         await updater.DownloadAsync(update, cancellationToken);
+        if (offer.Current.Value != update)
+        {
+            updater.Discard(update);
+            logger.LogInformation("取得している間に自動の更新を切られたので、版 {Version} には更新しません。", update.Version);
+            return false;
+        }
+
         logger.LogInformation("利用者が選んだ版 {Version} を取得しました。", update.Version);
         if (command.AppliesAfterExit)
             updater.ApplyAfterExit(update);
 
         offer.Current.Value = null;
-        return Unit.Default;
+        return true;
     }
 }

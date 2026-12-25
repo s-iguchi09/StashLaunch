@@ -1,4 +1,5 @@
 using Velopack;
+using Velopack.Locators;
 using Velopack.Sources;
 
 namespace StashLaunch.Features.Updating;
@@ -50,6 +51,17 @@ public sealed class VelopackAppUpdater : IAppUpdater
             update.Package?.TargetFullRelease ?? throw new ArgumentException("入れ替えに使う情報がありません。", nameof(update)),
             silent: false,
             restart: true);
+
+    /// <summary>
+    /// 取得しておいた版を消し、次に起動しても入れ替わらないようにする。取得していなければ何もしない。
+    /// </summary>
+    /// <param name="update">消す版。</param>
+    public void Discard(AvailableUpdate update)
+    {
+        // 起動したときに入れ替わるのは、このフォルダにある一番新しい版
+        if (update.Package is { } package && VelopackLocator.Current.PackagesDir is { } directory)
+            System.IO.File.Delete(System.IO.Path.Combine(directory, package.TargetFullRelease.FileName));
+    }
 
     /// <summary>
     /// 取得元を決めて、更新の管理を作る。

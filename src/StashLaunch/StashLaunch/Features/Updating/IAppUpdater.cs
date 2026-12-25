@@ -36,4 +36,12 @@ public interface IAppUpdater
     /// </summary>
     /// <param name="update">入れ替える版。</param>
     void ApplyAfterExit(AvailableUpdate update);
+
+    /// <summary>
+    /// 取得しておいた版を消し、次に起動しても入れ替わらないようにする。取得していなければ何もしない。
+    /// </summary>
+    /// <param name="update">消す版。</param>
+    /// <exception cref="System.IO.IOException">消せなかったとき。</exception>
+    /// <exception cref="UnauthorizedAccessException">消す権限が無いとき。</exception>
+    void Discard(AvailableUpdate update);
 }

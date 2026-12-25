@@ -413,8 +413,9 @@ public sealed class ShellController(
         try
         {
             tray.ShowInfo($"新しい版 {version} を取得しています", now ? "終わったら、StashLaunch を起動し直します。" : "終わったらお知らせします。");
-            await mediator.SendAsync(new DownloadOfferedUpdateCommand(AppliesAfterExit: now));
-            if (now)
+            if (!await mediator.SendAsync(new DownloadOfferedUpdateCommand(AppliesAfterExit: now)))
+                tray.ShowInfo("更新を取り消しました", "取得している間に、自動の更新がオフになりました。");
+            else if (now)
                 Send(new ExitApplicationCommand());
             else
                 tray.ShowInfo($"新しい版 {version} を取得しました", "次に起動したときに更新します。");
@@ -422,7 +423,7 @@ public sealed class ShellController(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "新しい版に更新できませんでした。{Version}", version);
-            tray.ShowWarning("更新できませんでした", "通信できるかを確かめて、トレイのメニューからもう一度選んでください。詳しくはログを確かめてください。");
+            tray.ShowWarning("更新できませんでした", "しばらくしてから、トレイのメニューでもう一度選んでください。詳しくはログを確かめてください。");
         }
         finally
         {
@@ -444,6 +445,7 @@ public sealed class ShellController(
         catch (Exception ex)
         {
             logger.LogError(ex, "新しい版を飛ばせませんでした。");
+            tray.ShowWarning("この版を飛ばせませんでした", "トレイのメニューでもう一度選んでください。詳しくはログを確かめてください。");
         }
     }
 
