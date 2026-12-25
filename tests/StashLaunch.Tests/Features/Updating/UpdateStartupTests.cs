@@ -1,4 +1,6 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging.Abstractions;
+using StashLaunch.Features.Settings;
 using StashLaunch.Features.Updating;
 using StashLaunch.Shared;
 using StashLaunch.Shared.Interop;
@@ -61,6 +63,21 @@ public sealed class UpdateStartupTests : IDisposable
         File.WriteAllText(_paths.SettingsFile, approved is null ? "{}" : $$"""{ "approvedVersion": "{{approved}}" }""");
 
         UpdateStartup.CanApply(_paths, Executable, ToVersion(current), ToVersion(downloaded)).Should().Be(expected);
+    }
+
+    /// <summary>更新を選んだ後で自動更新を切ったら、選んだことも取り消す。切っている間に選んだことにしようとしても残さず、自動更新を戻しても入れ替えない。</summary>
+    [Fact]
+    public void CanApply_自動更新を切ったら選んだことも取り消す()
+    {
+        using var settings = new SettingsStore(_paths, NullLogger<SettingsStore>.Instance);
+        settings.Save(new AppSettings { ApprovedVersion = "1.3.0" });
+        UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeTrue();
+
+        settings.Update(current => current with { AutoUpdate = false });
+        settings.Update(current => current with { ApprovedVersion = "1.3.0" });
+        settings.Update(current => current with { AutoUpdate = true });
+
+        UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeFalse();
     }
 
     /// <summary>

@@ -140,6 +140,10 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <param name="settings">新しい設定。</param>
     private void Write(AppSettings settings)
     {
+        // 自動の更新を切ったら、前に選んだ更新も取り消す。残すと、後で自動の更新を戻したときに、その版へ入れ替わってしまう
+        if (!settings.AutoUpdate)
+            settings = settings with { ApprovedVersion = null };
+
         Directory.CreateDirectory(paths.DataDirectory);
         BackUpUnreadableFile();
         var temporary = paths.SettingsFile + ".tmp";

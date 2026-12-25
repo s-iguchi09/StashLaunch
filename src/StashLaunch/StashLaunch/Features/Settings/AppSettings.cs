@@ -111,7 +111,7 @@ public sealed record AppSettings
     /// <summary>利用者が飛ばすことにした版。もっと新しい版が出るまで知らせない。無ければ <see langword="null"/>。</summary>
     public string? SkippedVersion { get; init; }
 
-    /// <summary>利用者が、次に起動したときに更新することを選んだ版。無ければ <see langword="null"/>。</summary>
+    /// <summary>利用者が、次に起動したときに更新することを選んだ版。無ければ <see langword="null"/>。自動の更新を切って保存すると消える。</summary>
     public string? ApprovedVersion { get; init; }
 
     /// <summary>窓を出したときに開くタブ。</summary>
