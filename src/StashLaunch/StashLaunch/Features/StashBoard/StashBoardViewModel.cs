@@ -446,6 +446,25 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>待ち行列の操作(保存や読み込み)がすべて終わった。</summary>
     public Observable<Unit> Settled => _isIdle.Skip(1).Where(isIdle => isIdle).AsUnitObservable();
 
+    /// <summary>
+    /// 待ち行列の操作(保存や読み込み)がすべて終わるまで待つ。UI スレッドで呼ぶ。
+    /// </summary>
+    /// <param name="timeout">待つ長さの上限。応答の無いネットワークの項目を起動しているときなど、すぐには終わらない操作もあるため。</param>
+    /// <returns>すべて終わったら <see langword="true"/>。上限まで待っても残っていれば <see langword="false"/>。</returns>
+    public async Task<bool> WaitUntilSettledAsync(TimeSpan timeout)
+    {
+        using var cancellation = new CancellationTokenSource(timeout);
+        try
+        {
+            await _isIdle.FirstAsync(isIdle => isIdle, cancellation.Token);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>窓を出したときに開くタブ。設定で変わる。</summary>
     public InitialTab InitialTab { get; set; } = InitialTab.FirstTab;
 
