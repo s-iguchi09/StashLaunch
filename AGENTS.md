@@ -77,6 +77,8 @@ Windows 11 用ランチャー。AI エージェント（Claude / その他モデ
 
 - 本体の csproj の `Version`（3桁）だけで管理する。ファイルバージョンは4桁で、4桁目は常に 0。
 - `Microsoft.Extensions.*` は .NET 10 に合わせて 10 系に固定する。
+- 配布するときは、`Version` を上げて `main` に入れてから、同じ版のタグ（`v0.1.0` など）を付けて push する。GitHub Actions（`.github/workflows/build.yml`）がインストーラーを作り、下書きのリリースに載せる。**公開は、中身を確かめてから人が行う。**
+- インストーラーにはまだ署名をしていない。
 
 ## 動作確認
 

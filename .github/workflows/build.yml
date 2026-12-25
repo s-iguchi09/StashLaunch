@@ -1,0 +1,79 @@
+# ビルド、テスト、インストーラーの作成。版のタグ(v0.1.0 など)を付けたときは、公開前の下書きのリリースも作る。
+name: build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  # タグのビルドは途中で止めない
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: タグと版が同じかを確かめる
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $version = dotnet msbuild src/StashLaunch/StashLaunch/StashLaunch.csproj -getProperty:Version
+          if ($env:GITHUB_REF_NAME -cne "v$version") { throw "タグ $env:GITHUB_REF_NAME と、csproj の版 $version が違います。" }
+
+      - name: ビルド
+        run: dotnet build src/StashLaunch/StashLaunch.slnx -v:minimal
+
+      - name: テスト
+        run: dotnet test tests/StashLaunch.Tests/StashLaunch.Tests.csproj --no-build
+
+      - name: インストーラーを作る
+        shell: powershell
+        run: ./installer/pack.ps1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: artifacts/installer
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: installer-files
+
+      # 下書きのうちは、入れてある本体の更新の確認からも見えない。中身を確かめてから、人が公開する
+      - name: 下書きのリリースを作る
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" installer-files/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "StashLaunch ${GITHUB_REF_NAME#v}" --notes-file installer/release-notes.md --generate-notes

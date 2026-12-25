@@ -1,4 +1,4 @@
-StashLaunch は、次のライブラリを使っています。それぞれのライセンスの全文は、この後に続きます。
+StashLaunch は、次のライブラリを使っています。Microsoft Windows SDK のもの以外は、ライセンスの全文がこの後に続きます。
 
 MIT License（.NET Foundation and Contributors）
 - Microsoft.Data.Sqlite
@@ -24,6 +24,7 @@ Apache License 2.0（SourceGear, LLC）
 
 Microsoft Windows SDK の使用許諾条件（https://aka.ms/WinSDKLicenseURL）
 - Microsoft.Windows.SDK.NET.Ref
+（Microsoft.Windows.SDK.NET.dll を、変えずに同梱しています。このファイルの利用には、上の使用許諾条件が適用されます）
 
 ==============================================================================
 .NET ランタイム、WPF、Microsoft.Data.Sqlite、Microsoft.Extensions
