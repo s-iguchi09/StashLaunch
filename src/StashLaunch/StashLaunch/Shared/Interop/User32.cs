@@ -228,6 +228,11 @@ internal static class User32
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern nint FindWindowExW(nint parent, nint childAfter, string? className, string? windowName);
 
+    /// <summary>窓のタイトルを変える。</summary>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetWindowTextW(nint window, string text);
+
     /// <summary>名前に対応する、システム全体で共通のメッセージ番号を返す。</summary>
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern uint RegisterWindowMessageW(string name);
