@@ -23,16 +23,37 @@ public sealed class RefreshContextMenuPackageCommandTests
     public async Task HandleAsync_古いときだけ登録し直す(bool outdated, bool hidden, bool packaged, int registerCount)
     {
         var package = new FakePackage { Outdated = outdated, Hidden = hidden };
-        var handler = new RefreshContextMenuPackageCommandHandler(package, NullLogger<RefreshContextMenuPackageCommandHandler>.Instance, () => packaged);
+        var handler = new RefreshContextMenuPackageCommandHandler(package, NullLogger<RefreshContextMenuPackageCommandHandler>.Instance, TimeSpan.FromSeconds(30), () => packaged);
 
         await handler.HandleAsync(new RefreshContextMenuPackageCommand(), CancellationToken.None);
 
         package.RegisterCount.Should().Be(registerCount);
     }
 
-    /// <summary>ビルドで写したマニフェストの版が、アプリの版に 0 を足したものになっている。</summary>
+    /// <summary>Windows の登録の処理が戻らないときは、待つのをやめる。</summary>
+    /// <returns>テストの完了。</returns>
     [Fact]
-    public void ReadManifestVersion_アプリの版と合う()
+    public async Task HandleAsync_登録が戻らなければ待つのをやめる()
+    {
+        var package = new FakePackage { Outdated = true, Hangs = true };
+        var handler = new RefreshContextMenuPackageCommandHandler(package, NullLogger<RefreshContextMenuPackageCommandHandler>.Instance, TimeSpan.FromMilliseconds(100), () => false);
+
+        var act = async () => await handler.HandleAsync(new RefreshContextMenuPackageCommand(), CancellationToken.None);
+
+        await act.Should().ThrowAsync<TimeoutException>();
+    }
+
+    /// <summary>無いフォルダだけを、無くなったとみなす。</summary>
+    [Fact]
+    public void IsDirectoryGone_無いときだけtrueになる()
+    {
+        ContextMenuPackage.IsDirectoryGone(AppContext.BaseDirectory).Should().BeFalse();
+        ContextMenuPackage.IsDirectoryGone(Path.Combine(AppContext.BaseDirectory, "無いフォルダ", "current")).Should().BeTrue();
+    }
+
+    /// <summary>マニフェストに書かれた版を読む。</summary>
+    [Fact]
+    public void ReadManifestVersion_書かれた版を読む()
     {
         var version = typeof(ContextMenuPackage).Assembly.GetName().Version;
         var directory = Directory.CreateTempSubdirectory("StashLaunchTests");
@@ -61,6 +82,9 @@ public sealed class RefreshContextMenuPackageCommandTests
         /// <summary>項目を隠しているかどうか。</summary>
         public bool Hidden { get; init; }
 
+        /// <summary>登録の処理を戻さないかどうか。</summary>
+        public bool Hangs { get; init; }
+
         /// <summary>登録した回数。</summary>
         public int RegisterCount { get; private set; }
 
@@ -77,7 +101,7 @@ public sealed class RefreshContextMenuPackageCommandTests
         public override Task RegisterAsync(CancellationToken cancellationToken)
         {
             RegisterCount++;
-            return Task.CompletedTask;
+            return Hangs ? Task.Delay(Timeout.Infinite, cancellationToken) : Task.CompletedTask;
         }
     }
 }

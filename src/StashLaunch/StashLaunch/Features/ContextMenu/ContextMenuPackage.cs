@@ -116,7 +116,7 @@ public class ContextMenuPackage
         var othersRemain = false;
         foreach (var package in FindPackages(manager))
         {
-            if (IsThisDirectory(package) || !HasDirectory(package))
+            if (IsThisDirectory(package) || IsDirectoryGone(package))
                 await RemoveAsync(manager, package, cancellationToken);
             else
                 othersRemain = true;
@@ -141,7 +141,7 @@ public class ContextMenuPackage
             return new Version(version.Major, version.Minor, version.Build, version.Revision) != ReadManifestVersion();
         }
 
-        return packages.Count > 0 && !packages.Any(HasDirectory);
+        return packages.Count > 0 && packages.All(IsDirectoryGone);
     }
 
     /// <summary>
@@ -184,12 +184,48 @@ public class ContextMenuPackage
         string.Equals(FindDirectory(package), Directory, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// パッケージの置き場所のフォルダが、今もあるかを調べる。
+    /// パッケージの置き場所のフォルダが、無くなったとはっきりわかるかを調べる。
     /// </summary>
     /// <param name="package">パッケージ。</param>
-    /// <returns>あれば <see langword="true"/>。</returns>
-    private static bool HasDirectory(Windows.ApplicationModel.Package package) =>
-        System.IO.Directory.Exists(FindDirectory(package));
+    /// <returns>無くなっていれば <see langword="true"/>。フォルダがあるときと、読めずに確かめられないときは <see langword="false"/>。</returns>
+    private static bool IsDirectoryGone(Windows.ApplicationModel.Package package)
+    {
+        try
+        {
+            return IsDirectoryGone(package.InstalledPath);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// フォルダが、無くなったとはっきりわかるかを調べる。
+    /// </summary>
+    /// <remarks><see cref="System.IO.Directory.Exists"/> は、読む権限が無いときも <see langword="false"/> を返すので使わない。</remarks>
+    /// <param name="directory">フォルダ。</param>
+    /// <returns>無くなっていれば <see langword="true"/>。</returns>
+    internal static bool IsDirectoryGone(string directory)
+    {
+        try
+        {
+            File.GetAttributes(directory);
+            return false;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// パッケージの置き場所を調べる。

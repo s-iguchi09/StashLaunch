@@ -14,10 +14,12 @@ public sealed record RefreshContextMenuPackageCommand : ICommand<Unit>;
 /// </summary>
 /// <param name="package">右クリックメニューのパッケージ。</param>
 /// <param name="logger">ログの出力先。</param>
+/// <param name="timeout">Windows の登録を待つ長さ。</param>
 /// <param name="isPackaged">本体がパッケージの環境で動いているかを返す処理。</param>
 public sealed class RefreshContextMenuPackageCommandHandler(
     ContextMenuPackage package,
     ILogger<RefreshContextMenuPackageCommandHandler> logger,
+    TimeSpan timeout,
     Func<bool> isPackaged)
     : ICommandHandler<RefreshContextMenuPackageCommand, Unit>
 {
@@ -27,7 +29,7 @@ public sealed class RefreshContextMenuPackageCommandHandler(
     /// <param name="package">右クリックメニューのパッケージ。</param>
     /// <param name="logger">ログの出力先。</param>
     public RefreshContextMenuPackageCommandHandler(ContextMenuPackage package, ILogger<RefreshContextMenuPackageCommandHandler> logger)
-        : this(package, logger, Shared.Interop.Kernel32.HasPackageIdentity)
+        : this(package, logger, SetContextMenuEnabledCommandHandler.DefaultTimeout, Shared.Interop.Kernel32.HasPackageIdentity)
     {
     }
 
@@ -40,7 +42,8 @@ public sealed class RefreshContextMenuPackageCommandHandler(
         if (isPackaged() || package.IsHidden() || package.FindMissingFiles().Count > 0)
             return Unit.Default;
 
-        // 登録の一覧を読むのにも、登録し直すのにも時間がかかるので、UI スレッドでは行わない
+        // 登録の一覧を読むのにも、登録し直すのにも時間がかかるので、UI スレッドでは行わない。
+        // Windows の処理が戻らないことがあるので、呼び出し元が先へ進めるよう、待つ長さを限る
         await Task.Run(async () =>
         {
             if (!package.IsOutdated())
@@ -48,7 +51,7 @@ public sealed class RefreshContextMenuPackageCommandHandler(
 
             await package.RegisterAsync(cancellationToken);
             logger.LogInformation("アプリが更新されたので、右クリックメニューを登録し直しました。");
-        }, cancellationToken);
+        }, cancellationToken).WaitAsync(timeout, cancellationToken);
         return Unit.Default;
     }
 }
