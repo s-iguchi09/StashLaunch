@@ -18,18 +18,20 @@ public class ContextMenuPipeServiceTests
     {
         var name = $"StashLaunch.Tests.{Guid.NewGuid():N}";
         using var service = new ContextMenuPipeService(name, NullLogger<ContextMenuPipeService>.Instance);
-        var received = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var subscription = service.Received.Subscribe(paths => received.TrySetResult(paths));
+        var received = new TaskCompletionSource<RegisterRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var subscription = service.Received.Subscribe(request => received.TrySetResult(request));
         await service.StartAsync(CancellationToken.None);
         service.StartAccepting();
 
         await using (var pipe = new NamedPipeClientStream(".", name, PipeDirection.Out, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous))
         {
             await pipe.ConnectAsync(5000);
-            await pipe.WriteAsync(RegisterProtocol.Encode([@"C:\a.txt", @"C:\b"]));
+            await pipe.WriteAsync(RegisterProtocol.Encode(new(3, [@"C:\a.txt", @"C:\b"])));
         }
 
-        (await received.Task.WaitAsync(TimeSpan.FromSeconds(10))).Should().Equal(@"C:\a.txt", @"C:\b");
+        var request = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        request.TabId.Should().Be(3);
+        request.Paths.Should().Equal(@"C:\a.txt", @"C:\b");
         await service.StopAsync(CancellationToken.None);
     }
 
@@ -53,7 +55,7 @@ public class ContextMenuPipeServiceTests
     public async Task ReadAsync_途中で切れたものは捨てる()
     {
         using var service = new ContextMenuPipeService("unused", NullLogger<ContextMenuPipeService>.Instance);
-        var message = RegisterProtocol.Encode([@"C:\a.txt"]);
+        var message = RegisterProtocol.Encode(new(null, [@"C:\a.txt"]));
         using var stream = new MemoryStream(message, 0, message.Length - 1);
 
         (await service.ReadAsync(stream, CancellationToken.None)).Should().BeNull();

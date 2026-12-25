@@ -1,14 +1,23 @@
 using System.IO;
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 
 namespace StashLaunch.ShellExtension;
+
+/// <summary>
+/// 右クリックメニューから本体への要求。
+/// </summary>
+/// <param name="TabId">登録先のタブの ID。最初のタブなら <see langword="null"/>。</param>
+/// <param name="Paths">選んだファイルやフォルダのパス。</param>
+public sealed record RegisterRequest(long? TabId, IReadOnlyList<string> Paths);
 
 /// <summary>
 /// 右クリックメニューから本体へパスを送るときの形式。右クリックメニューの DLL と本体の両方で使う。
 /// </summary>
 /// <remarks>
 /// 先頭の 4 バイトに本文の長さ(リトルエンディアン)を置き、続けて UTF-8 の本文を置く。本文はパスを改行(\n)でつないだもの。
+/// 登録先のタブを選んだときは、最初の行に <see cref="TabLinePrefix"/> とタブの ID を置く。
 /// 受け手は、長さのとおりに受け取れたときだけ登録する。送り手は期限付きで送るので、途中で切れることがあるため。
 /// </remarks>
 internal static class RegisterProtocol
@@ -21,6 +30,9 @@ internal static class RegisterProtocol
 
     /// <summary>本文の長さの上限。これを超える長さが届いたら、壊れたものとして捨てる。</summary>
     public const int MaxBodySize = 4 * 1024 * 1024;
+
+    /// <summary>登録先のタブを示す、本文の最初の行の始まり。パスには使えない文字を含めて、パスと区別する。</summary>
+    private const string TabLinePrefix = "?tab=";
 
     /// <summary>本体を起動するときに渡す引数。窓を出さずに常駐だけを始める(すでに常駐していれば何もしない)。</summary>
     public const string BackgroundArgument = "--background";
@@ -37,13 +49,15 @@ internal static class RegisterProtocol
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StashLaunch", "contextmenu-hidden");
 
     /// <summary>
-    /// パスの一覧を、送る形にする。
+    /// 要求を、送る形にする。
     /// </summary>
-    /// <param name="paths">パスの一覧。</param>
+    /// <param name="request">要求。</param>
     /// <returns>送るバイト列。</returns>
-    public static byte[] Encode(IReadOnlyList<string> paths)
+    public static byte[] Encode(RegisterRequest request)
     {
-        var body = Encoding.UTF8.GetBytes(string.Join('\n', paths));
+        var body = Encoding.UTF8.GetBytes(string.Join('\n', request.TabId is { } tabId
+            ? [TabLinePrefix + tabId.ToString(CultureInfo.InvariantCulture), .. request.Paths]
+            : request.Paths));
         var message = new byte[HeaderSize + body.Length];
         BinaryPrimitives.WriteInt32LittleEndian(message, body.Length);
         body.CopyTo(message, HeaderSize);
@@ -63,10 +77,17 @@ internal static class RegisterProtocol
     }
 
     /// <summary>
-    /// 本文をパスの一覧に戻す。空の行は捨てる。
+    /// 本文を要求に戻す。空の行は捨てる。
     /// </summary>
     /// <param name="body">本文。</param>
-    /// <returns>パスの一覧。</returns>
-    public static IReadOnlyList<string> DecodeBody(ReadOnlySpan<byte> body) =>
-        Encoding.UTF8.GetString(body).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    /// <returns>要求。</returns>
+    public static RegisterRequest DecodeBody(ReadOnlySpan<byte> body)
+    {
+        var lines = Encoding.UTF8.GetString(body).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        return lines is [var first, .. var paths]
+            && first.StartsWith(TabLinePrefix, StringComparison.Ordinal)
+            && long.TryParse(first.AsSpan(TabLinePrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var tabId)
+            ? new(tabId, paths)
+            : new(null, lines);
+    }
 }

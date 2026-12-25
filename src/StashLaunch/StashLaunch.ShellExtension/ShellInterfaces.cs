@@ -58,6 +58,29 @@ internal partial interface IExplorerCommand
 }
 
 /// <summary>
+/// 子のメニュー項目の一覧。
+/// </summary>
+[GeneratedComInterface, Guid("a88826f8-186f-4987-aade-ea0cef8fbfe8")]
+internal unsafe partial interface IEnumExplorerCommand
+{
+    /// <summary>次の項目を返す。</summary>
+    [PreserveSig]
+    int Next(uint count, nint* commands, uint* fetched);
+
+    /// <summary>項目を飛ばす。</summary>
+    [PreserveSig]
+    int Skip(uint count);
+
+    /// <summary>最初の項目に戻す。</summary>
+    [PreserveSig]
+    int Reset();
+
+    /// <summary>写しを作る。</summary>
+    [PreserveSig]
+    int Clone(out nint copy);
+}
+
+/// <summary>
 /// エクスプローラーで選択中の項目の一覧。
 /// </summary>
 [GeneratedComInterface, Guid("b63ea76d-1f85-456f-a19c-48159efa858b")]

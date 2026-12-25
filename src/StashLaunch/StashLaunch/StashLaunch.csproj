@@ -17,9 +17,10 @@
     <InternalsVisibleTo Include="StashLaunch.Tests" />
   </ItemGroup>
 
-  <!--  右クリックメニューの DLL と送受信の形式を共有する。  -->
+  <!--  右クリックメニューの DLL と送受信の形式と、タブの一覧のファイルの形式を共有する。  -->
   <ItemGroup>
     <Compile Include="..\StashLaunch.ShellExtension\RegisterProtocol.cs" Link="Features\ContextMenu\RegisterProtocol.cs" />
+    <Compile Include="..\StashLaunch.ShellExtension\TabListFile.cs" Link="Features\ContextMenu\TabListFile.cs" />
   </ItemGroup>
 
   <!--

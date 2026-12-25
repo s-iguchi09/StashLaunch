@@ -55,6 +55,9 @@ public sealed class StashBoardViewModel : IDisposable
     /// </summary>
     private readonly Subject<Func<CancellationToken, ValueTask>> _edits = new();
 
+    /// <summary>利用者のタブの一覧が変わったかもしれないことの通知元。</summary>
+    private readonly Subject<Unit> _tabsChanged = new();
+
     /// <summary>待ち行列に、終わっていない操作が無いかどうか。</summary>
     private readonly ReactiveProperty<bool> _isIdle = new(true);
 
@@ -135,6 +138,7 @@ public sealed class StashBoardViewModel : IDisposable
         _mediator = mediator;
         _logger = logger;
         _launched.AddTo(ref _disposables);
+        _tabsChanged.AddTo(ref _disposables);
         _isIdle.AddTo(ref _disposables);
         _isExpanded.AddTo(ref _disposables);
         _edits.AddTo(ref _disposables);
@@ -594,6 +598,12 @@ public sealed class StashBoardViewModel : IDisposable
     private int ItemCount => Tiles.Count(tile => !tile.IsEmpty);
 
     /// <summary>
+    /// 利用者のタブの一覧が変わったかもしれないことの知らせ。一覧を読み込んだときと、名前の変更を保存したときに、UI スレッドで通知する。
+    /// 読み込みと変更は重なることがあるので、一覧そのものは渡さない。受け取った側が、そのときのものを読む。
+    /// </summary>
+    public Observable<Unit> TabsChanged => _tabsChanged;
+
+    /// <summary>
     /// タブの一覧と、今のタブの項目を読み込み直し、マスを作り直す。リンク切れとアイコンは、待たずにあとから順に反映する。
     /// </summary>
     /// <param name="cancellationToken">中断の通知。</param>
@@ -609,6 +619,7 @@ public sealed class StashBoardViewModel : IDisposable
             if (generation != _generation)
                 return;
             SyncTabs(tabs);
+            _tabsChanged.OnNext(Unit.Default);
             tab = CurrentTab.Value;
             rows = await LoadRowsAsync(tab, cancellationToken);
         }
@@ -1557,6 +1568,8 @@ public sealed class StashBoardViewModel : IDisposable
                 await LoadAsync(ct);
                 return;
             }
+
+            _tabsChanged.OnNext(Unit.Default);
 
             // 保存を待つ間に、先に始まっていた読み込みが古い名前に戻していることがあるので、保存した名前に合わせ直す
             if (!tab.IsEditing.Value)

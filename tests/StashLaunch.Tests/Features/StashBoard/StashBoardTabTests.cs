@@ -37,6 +37,27 @@ public class StashBoardTabTests
         board.Tabs.Select(t => t.Kind).Should().Equal(TabKind.Manual, TabKind.Manual, TabKind.Frequent, TabKind.Recent, TabKind.Category);
     }
 
+    /// <summary>タブを足したときも、名前を変えたときも、保存した後に知らせる。</summary>
+    [Fact]
+    public async Task TabsChanged_足したときと名前を変えたときに知らせる()
+    {
+        using var context = new StashTestContext();
+        using var board = await CreateLoadedBoardAsync(context);
+        IReadOnlyList<StashTab> latest = [];
+        using var subscription = board.TabsChanged.SubscribeAwait(
+            async (_, ct) => latest = await context.Mediator.QueryAsync(new GetTabsQuery(), ct),
+            AwaitOperation.Sequential);
+
+        var tab = await AddTabAsync(board);
+        await WaitUntilAsync(() => latest.Count == 2);
+        Execute(board.BeginRenameCommand, tab);
+        tab.EditingName.Value = "仕事";
+        Execute(board.CommitRenameCommand, tab);
+        await WaitUntilAsync(() => latest.Any(t => t.Name == "仕事"));
+
+        latest.Select(t => t.Name).Should().Equal("Stash", "仕事");
+    }
+
     /// <summary>開いているタブに登録し、ほかのタブには登録しない。</summary>
     [Fact]
     public async Task Drop_開いているタブに登録する()
