@@ -1,3 +1,4 @@
+using StashLaunch.Shared.Interop;
 using System.Windows.Interop;
 
 namespace StashLaunch.Shell;
@@ -27,6 +28,11 @@ public sealed class ShellMessageWindow : IDisposable
     /// </summary>
     /// <param name="hook">受け取る処理。</param>
     public void AddHook(HwndSourceHook hook) => _source.AddHook(hook);
+
+    /// <summary>
+    /// ほかのプロセスが、この窓をタイトルで見つけられないようにする。窓は使い続けられる。
+    /// </summary>
+    public void Hide() => User32.SetWindowTextW(Handle, string.Empty);
 
     /// <summary>
     /// 窓を破棄する。

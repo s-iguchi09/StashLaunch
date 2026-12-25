@@ -24,16 +24,19 @@ public class SingleInstanceGuardTests
         next.Should().NotBeNull();
     }
 
-    /// <summary>終了の途中で目印だけを手放すと、次の起動が1つ目になれる。</summary>
+    /// <summary>1つ目が終わりかけていて頼めなければ、終わるのを待って1つ目になる。</summary>
     [Fact]
-    public void Release_次の起動が1つ目になれる()
+    public async Task AcquireOrNotify_終わるのを待って目印を取る()
     {
         var paths = new AppPaths($@"C:\StashLaunch.Tests\{Guid.NewGuid()}");
-        using var first = SingleInstanceGuard.TryAcquire(paths);
+        var first = SingleInstanceGuard.TryAcquire(paths)!;
 
-        first!.Release();
+        var waiting = Task.Run(() => SingleInstanceGuard.AcquireOrNotify(paths, requestsShow: true));
+        await Task.Delay(200);
+        waiting.IsCompleted.Should().BeFalse();
+        first.Dispose();
 
-        using var next = SingleInstanceGuard.TryAcquire(paths);
+        using var next = await waiting.WaitAsync(TimeSpan.FromSeconds(10));
         next.Should().NotBeNull();
     }
 }

@@ -11,8 +11,8 @@ namespace StashLaunch.Shell;
 /// </summary>
 public sealed class SingleInstanceGuard : IDisposable
 {
-    /// <summary>1つ目の起動が受け取れるようになるのを待つ長さ。</summary>
-    private static readonly TimeSpan NotifyTimeout = TimeSpan.FromSeconds(5);
+    /// <summary>1つ目の起動が受け取れるようになるか、終わるのを待つ長さ。終わるときの保存の待ちと、サービスを止める時間より長くする。</summary>
+    private static readonly TimeSpan WaitTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>窓を出すよう頼むメッセージの番号。</summary>
     private static readonly uint ShowMessage = User32.RegisterWindowMessageW("StashLaunch.Show");
@@ -55,50 +55,41 @@ public sealed class SingleInstanceGuard : IDisposable
     public static string GetMessageWindowTitle(AppPaths paths) => $"{paths.InstanceName}.MessageWindow";
 
     /// <summary>
-    /// 1つ目の起動に、窓を出すよう頼む。1つ目が起動の途中なら、受け取れるようになるまで待つ。
+    /// 1つ目の起動なら目印を取る。すでに常駐していれば、必要なら窓を出すよう頼む。
     /// </summary>
+    /// <remarks>
+    /// 1つ目が起動の途中なら、頼めるようになるまで待つ。終わりかけているなら、終わるまで待って目印を取る。
+    /// 2つの本体が同じデータを読み書きしないよう、1つ目が終わる前には始めない。
+    /// </remarks>
     /// <param name="paths">データの置き場所。</param>
-    /// <returns>頼めたら <see langword="true"/>。</returns>
-    public static bool RequestShow(AppPaths paths)
-    {
-        var window = WaitForWindow(paths, out var processId);
-        if (window == 0)
-            return false;
-
-        // いま前面に出る権利を持つのはこのプロセスなので、1つ目に譲る
-        User32.AllowSetForegroundWindow(processId);
-        return User32.PostMessageW(window, ShowMessage, 0, 0);
-    }
-
-    /// <summary>
-    /// 1つ目の起動が通知を受け取れる状態かを調べる。1つ目が起動の途中なら、受け取れるようになるまで待つ。
-    /// </summary>
-    /// <param name="paths">データの置き場所。</param>
-    /// <returns>受け取れる状態なら <see langword="true"/>。終わりかけているときなどは <see langword="false"/>。</returns>
-    public static bool IsRunning(AppPaths paths) => WaitForWindow(paths, out _) != 0;
-
-    /// <summary>
-    /// 1つ目の起動の、通知を受け取る窓ができるのを待つ。
-    /// </summary>
-    /// <param name="paths">データの置き場所。</param>
-    /// <param name="processId">見つけた窓のプロセス ID。</param>
-    /// <returns>見つけた窓。待っても無ければ 0。</returns>
-    private static nint WaitForWindow(AppPaths paths, out uint processId)
+    /// <param name="requestsShow">すでに常駐しているときに、窓を出すよう頼むかどうか。</param>
+    /// <returns>目印。すでに常駐しているか、待っても終わらなければ <see langword="null"/>。</returns>
+    public static SingleInstanceGuard? AcquireOrNotify(AppPaths paths, bool requestsShow)
     {
         var title = GetMessageWindowTitle(paths);
         var started = Stopwatch.GetTimestamp();
         do
         {
-            var window = FindOwnWindow(title, out processId);
+            if (TryAcquire(paths) is { } guard)
+                return guard;
+
+            var window = FindOwnWindow(title, out var processId);
             if (window != 0)
-                return window;
+            {
+                if (!requestsShow)
+                    return null;
+
+                // いま前面に出る権利を持つのはこのプロセスなので、1つ目に譲る
+                User32.AllowSetForegroundWindow(processId);
+                if (User32.PostMessageW(window, ShowMessage, 0, 0))
+                    return null;
+            }
 
             Thread.Sleep(50);
         }
-        while (Stopwatch.GetElapsedTime(started) < NotifyTimeout);
+        while (Stopwatch.GetElapsedTime(started) < WaitTimeout);
 
-        processId = 0;
-        return 0;
+        return null;
     }
 
     /// <summary>
@@ -156,11 +147,6 @@ public sealed class SingleInstanceGuard : IDisposable
 
         return 0;
     }
-
-    /// <summary>
-    /// 目印だけを手放し、次の起動が1つ目になれるようにする。
-    /// </summary>
-    public void Release() => _mutex.Dispose();
 
     /// <summary>
     /// 目印を手放す。

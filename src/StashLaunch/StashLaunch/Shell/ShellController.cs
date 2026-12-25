@@ -620,11 +620,13 @@ public sealed class ShellController(
     }
 
     /// <summary>
-    /// 新しい操作の受け付けをやめ、次に起動する本体へ譲る。
+    /// 新しい操作の受け付けをやめる。受け取り終えた操作は、そのまま続ける。
     /// </summary>
-    /// <returns>譲り終えたら完了するタスク。</returns>
+    /// <returns>やめ終えたら完了するタスク。</returns>
     public async Task StopAcceptingAsync()
     {
+        // 多重起動の目印は、終わるまで持ち続ける。次に起動した本体は、この窓が見つからなければ、目印が空くのを待ってから始める
+        messageWindow.Hide();
         _intake.Dispose();
         foreach (var action in Enum.GetValues<HotkeyAction>())
             hotkey.Unregister(action);
@@ -633,9 +635,6 @@ public sealed class ShellController(
         // 必ず譲り、渡ったパスが待ち行列に入ってから先へ進む
         await contextMenuPipe.StopAsync(CancellationToken.None);
         await Task.Yield();
-
-        // パイプとホットキーを空けてから目印を手放し、次の本体がどちらも使えるようにする
-        singleInstance.Release();
     }
 
     /// <summary>
