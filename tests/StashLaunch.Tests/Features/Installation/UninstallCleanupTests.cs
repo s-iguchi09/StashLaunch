@@ -51,6 +51,19 @@ public sealed class UninstallCleanupTests
         startup.Command.Should().BeNull();
     }
 
+    /// <summary>自動起動の登録を消せなくても、例外を出さず、右クリックメニューの登録と隠す印は消す。</summary>
+    [Fact]
+    public void Run_自動起動の登録を消せなくても残りを続ける()
+    {
+        var startup = new FakeStartupEntry { Command = SetStartupEnabledCommandHandler.CommandLine, FailsToDelete = true };
+        var package = new FakePackage();
+
+        Run(package, startup);
+
+        package.UnregisterCount.Should().Be(1);
+        package.Hidden.Should().BeFalse();
+    }
+
     /// <summary>
     /// 後始末をする。
     /// </summary>

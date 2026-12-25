@@ -113,7 +113,8 @@ public sealed class WindowsPackageDeployment : IPackageDeployment
         {
             return Path.TrimEndingDirectorySeparator(package.InstalledPath);
         }
-        catch (Exception ex) when (ex is FileNotFoundException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException
+            or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         {
             // 置き場所のフォルダが消えているときなど
             return null;

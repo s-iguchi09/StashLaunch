@@ -73,7 +73,7 @@ public sealed class SetContextMenuEnabledCommandHandler(
             {
                 package.SetHidden(false);
                 logger.LogInformation("右クリックメニューの項目を出しました(登録済み)。");
-                return new(true, string.Empty, package.IsClassicOnly());
+                return new(true, string.Empty, await IsClassicOnlyAsync(cancellationToken));
             }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or System.Runtime.InteropServices.COMException)
@@ -107,13 +107,31 @@ public sealed class SetContextMenuEnabledCommandHandler(
 
             package.SetHidden(false);
             logger.LogInformation("右クリックメニューに項目を出しました。");
-            return new(true, string.Empty, package.IsClassicOnly());
+            return new(true, string.Empty, await IsClassicOnlyAsync(cancellationToken));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Windows の理由はログに残す
             logger.LogWarning(ex, "右クリックメニューに項目を出せませんでした。");
             return new(false, "Windows に登録できませんでした。詳しくはログを確かめてください。");
+        }
+    }
+
+    /// <summary>
+    /// 項目が従来のメニューだけに出るかを、UI スレッドの外で調べる。項目はもう出ているので、調べられなくても失敗とはしない。
+    /// </summary>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>従来のメニューだけに出るなら <see langword="true"/>。調べられなければ <see langword="false"/>。</returns>
+    private async Task<bool> IsClassicOnlyAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await Task.Run(package.IsClassicOnly, cancellationToken).WaitAsync(timeout, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "右クリックメニューの項目が出る場所を調べられませんでした。");
+            return false;
         }
     }
 
