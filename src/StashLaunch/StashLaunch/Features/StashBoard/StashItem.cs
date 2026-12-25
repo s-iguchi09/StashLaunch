@@ -1,3 +1,4 @@
+using StashLaunch.Shared.Interop;
 using System.IO;
 
 namespace StashLaunch.Features.StashBoard;
@@ -43,11 +44,42 @@ public sealed record StashItem(long Id, long TabId, StashItemKind Kind, string T
             if (Kind is StashItemKind.Url or StashItemKind.App)
                 return false;
 
-            // 「//server/share」のような書き方もあるので、区切りをそろえたルートで見分ける
-            var root = Path.GetPathRoot(Target) ?? string.Empty;
-            return root.StartsWith(@"\\", StringComparison.Ordinal)
-                || (root.Length >= 2 && root[1] == ':' && new DriveInfo(root).DriveType == DriveType.Network);
+            return IsRemotePath(Target, Kernel32.GetDriveTarget, root => new DriveInfo(root).DriveType == DriveType.Network);
         }
+    }
+
+    /// <summary>
+    /// パスがネットワークの場所にあるかを調べる。
+    /// </summary>
+    /// <remarks>
+    /// subst などでフォルダを割り当てたドライブは、種類を調べるだけで割り当て先の応答を待つので、先に割り当て先のパスへ直す。
+    /// </remarks>
+    /// <param name="path">パス。</param>
+    /// <param name="getDriveTarget">ドライブの名前(「C:」の形)から、割り当て先のデバイスの名前を調べる方法。</param>
+    /// <param name="isNetworkDrive">ドライブのルートから、ネットワークドライブかを調べる方法。</param>
+    /// <returns>ネットワークの場所なら <see langword="true"/>。</returns>
+    internal static bool IsRemotePath(string path, Func<string, string?> getDriveTarget, Func<string, bool> isNetworkDrive)
+    {
+        const string folderPrefix = @"\??\";
+
+        // 割り当てが輪になっていても終わるよう、たどるのはドライブの文字の数までにする
+        for (var i = 0; i < 26; i++)
+        {
+            // 「//server/share」のような書き方もあるので、区切りをそろえたルートで見分ける
+            var root = Path.GetPathRoot(path) ?? string.Empty;
+            if (root.StartsWith(@"\\", StringComparison.Ordinal))
+                return true;
+            if (root.Length < 2 || root[1] != ':')
+                return false;
+            if (getDriveTarget(root[..2]) is not { } target || !target.StartsWith(folderPrefix, StringComparison.Ordinal))
+                return isNetworkDrive(root);
+
+            path = target[folderPrefix.Length..];
+            if (path.StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>

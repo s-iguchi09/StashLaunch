@@ -38,6 +38,33 @@ public class StashTargetTests
     public void IsRemote_ネットワークの場所を見分ける(StashItemKind kind, string target, bool expected) =>
         new StashItem(1, 1, kind, target, "a", 0).IsRemote.Should().Be(expected);
 
+    /// <summary>フォルダを割り当てたドライブは、割り当て先で見分け、割り当てたドライブの種類は調べない(応答を待つことがあるため)。</summary>
+    /// <param name="target">X ドライブの割り当て先。</param>
+    /// <param name="expected">ネットワークの場所かどうか。</param>
+    /// <param name="checkedRoot">種類を調べるドライブ。調べないときは <see langword="null"/>。</param>
+    [Theory]
+    [InlineData(@"\??\UNC\server\share", true, null)]
+    [InlineData(@"\??\N:\folder", true, @"N:\")]
+    [InlineData(@"\??\C:\folder", false, @"C:\")]
+    [InlineData(@"\??\X:\folder", false, null)]
+    [InlineData(@"\Device\HarddiskVolume3", false, @"X:\")]
+    [InlineData(null, false, @"X:\")]
+    public void IsRemotePath_割り当て先で見分ける(string? target, bool expected, string? checkedRoot)
+    {
+        var roots = new List<string>();
+
+        StashItem.IsRemotePath(
+            @"X:\a.txt",
+            drive => drive == "X:" ? target : null,
+            root =>
+            {
+                roots.Add(root);
+                return root == @"N:\";
+            }).Should().Be(expected);
+
+        roots.Should().Equal(checkedRoot is null ? [] : [checkedRoot]);
+    }
+
     /// <summary>登録できない文字列は断る。</summary>
     [Theory]
     [InlineData("")]
