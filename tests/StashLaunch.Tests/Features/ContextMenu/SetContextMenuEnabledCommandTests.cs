@@ -148,9 +148,6 @@ public class SetContextMenuEnabledCommandTests
             return Change(true);
         }
 
-        /// <summary>外したことにする。</summary>
-        public override Task UnregisterAsync(CancellationToken cancellationToken) => Change(false);
-
         /// <summary>
         /// 登録の状態を変え、指定に応じて処理を戻さない。
         /// </summary>

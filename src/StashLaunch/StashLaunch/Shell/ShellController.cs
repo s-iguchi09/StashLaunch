@@ -170,7 +170,7 @@ public sealed class ShellController(
         _ = OpenDatabaseAsync();
         _indexFolders = settings.Current.IndexFolders;
         indexer.Start(_indexFolders);
-        _ = RefreshContextMenuStateAsync();
+        _ = PrepareContextMenuAsync();
     }
 
     /// <summary>
@@ -294,6 +294,24 @@ public sealed class ShellController(
             logger.LogError("{Source}から登録できませんでした。{Type} 0x{HResult:X8}", source, ex.GetType().Name, ex.HResult);
             tray.ShowWarning("Stash に追加できませんでした", "データベースに書き込めませんでした。詳しくはログを確かめてください。");
         }
+    }
+
+    /// <summary>
+    /// アプリの更新で右クリックメニューの登録が古くなっていれば登録し直し、状態をトレイのメニューに反映する。
+    /// </summary>
+    /// <returns>反映し終えたら完了するタスク。</returns>
+    private async Task PrepareContextMenuAsync()
+    {
+        try
+        {
+            await mediator.SendAsync(new RefreshContextMenuPackageCommand());
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "右クリックメニューを登録し直せませんでした。");
+        }
+
+        await RefreshContextMenuStateAsync();
     }
 
     /// <summary>
