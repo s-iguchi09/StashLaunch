@@ -7,9 +7,6 @@ namespace StashLaunch.Shared.Interop;
 /// </summary>
 internal static class User32
 {
-    /// <summary>何もしないメッセージ。</summary>
-    public const int WM_NULL = 0x0000;
-
     /// <summary>システムの設定が変わった通知。</summary>
     public const int WM_SETTINGCHANGE = 0x001A;
 
@@ -150,21 +147,6 @@ internal static class User32
 
     /// <summary>GetAncestor: 親をたどった、いちばん外の窓。</summary>
     public const uint GA_ROOT = 2;
-
-    /// <summary>TrackPopupMenuEx: 選ばれた項目の番号を戻り値で返す。</summary>
-    public const uint TPM_RETURNCMD = 0x0100;
-
-    /// <summary>TrackPopupMenuEx: 右ボタンでも項目を選べる。</summary>
-    public const uint TPM_RIGHTBUTTON = 0x0002;
-
-    /// <summary>AppendMenuW: 選べない(灰色の)項目。</summary>
-    public const uint MF_GRAYED = 0x0001;
-
-    /// <summary>AppendMenuW: 印の付いた項目。</summary>
-    public const uint MF_CHECKED = 0x0008;
-
-    /// <summary>AppendMenuW: 区切りの線。</summary>
-    public const uint MF_SEPARATOR = 0x0800;
 
     /// <summary>GetWindowLongPtr: スタイル。</summary>
     public const int GWL_STYLE = -16;
@@ -316,24 +298,6 @@ internal static class User32
     /// <summary>画面の DPI を返す。</summary>
     [DllImport("shcore.dll")]
     public static extern int GetDpiForMonitor(nint monitor, int dpiType, out uint dpiX, out uint dpiY);
-
-    /// <summary>空のポップアップメニューを作る。</summary>
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern nint CreatePopupMenu();
-
-    /// <summary>メニューに項目を足す。</summary>
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool AppendMenuW(nint menu, uint flags, nuint id, string text);
-
-    /// <summary>メニューを表示し、選ばれるまで待つ。</summary>
-    [DllImport("user32.dll", SetLastError = true)]
-    public static extern int TrackPopupMenuEx(nint menu, uint flags, int x, int y, nint window, nint parameters);
-
-    /// <summary>メニューを破棄する。</summary>
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool DestroyMenu(nint menu);
 
     /// <summary>実行ファイルに埋め込まれたアイコンなどを読み込む。</summary>
     [DllImport("user32.dll", SetLastError = true)]

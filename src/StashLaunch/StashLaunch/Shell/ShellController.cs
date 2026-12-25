@@ -21,6 +21,7 @@ namespace StashLaunch.Shell;
 /// <param name="mouseSummon">画面の隅と端での呼び出し。</param>
 /// <param name="inputSummon">Ctrl の 2 回押し、ホイールクリック、デスクトップのダブルクリックでの呼び出し。</param>
 /// <param name="tray">トレイのアイコン。</param>
+/// <param name="trayMenu">トレイのメニューの ViewModel。</param>
 /// <param name="singleInstance">多重起動の防止。</param>
 /// <param name="settings">設定。</param>
 /// <param name="hotkeyFallback">前のキーへ戻したことを、開いている設定の窓へ知らせるもの。</param>
@@ -38,6 +39,7 @@ public sealed class ShellController(
     MouseSummonService mouseSummon,
     InputSummonService inputSummon,
     TrayIconService tray,
+    TrayMenuViewModel trayMenu,
     SingleInstanceGuard singleInstance,
     SettingsStore settings,
     HotkeyFallbackNotifier hotkeyFallback,
@@ -104,11 +106,11 @@ public sealed class ShellController(
             .ObserveOn(SynchronizationContext.Current!)
             .Subscribe(OnInputSummoned)
             .AddTo(ref _intake);
-        tray.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _intake);
-        tray.ExitRequested.Subscribe(_ => Send(new ExitApplicationCommand())).AddTo(ref _intake);
+        trayMenu.ShowCommand.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _intake);
+        trayMenu.ExitCommand.Subscribe(_ => Send(new ExitApplicationCommand())).AddTo(ref _intake);
         singleInstance.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _intake);
-        tray.ContextMenuToggleRequested.Subscribe(unit => _ = ToggleContextMenuAsync()).AddTo(ref _intake);
-        tray.SettingsRequested.Subscribe(_ => Send(new OpenSettingsCommand())).AddTo(ref _intake);
+        trayMenu.ToggleContextMenuCommand.Subscribe(unit => _ = ToggleContextMenuAsync()).AddTo(ref _intake);
+        trayMenu.SettingsCommand.Subscribe(_ => Send(new OpenSettingsCommand())).AddTo(ref _intake);
 
         // 設定の窓でホットキーを変えたら、登録し直す
         settings.Changed
@@ -302,7 +304,7 @@ public sealed class ShellController(
     {
         try
         {
-            tray.ContextMenuState = await mediator.QueryAsync(new GetContextMenuStateQuery());
+            trayMenu.ContextMenuState.Value = await mediator.QueryAsync(new GetContextMenuStateQuery());
         }
         catch (Exception ex)
         {
@@ -322,7 +324,7 @@ public sealed class ShellController(
         _isChangingContextMenu = true;
         try
         {
-            var enable = tray.ContextMenuState != ContextMenuState.Enabled;
+            var enable = trayMenu.ContextMenuState.Value != ContextMenuState.Enabled;
             var result = await mediator.SendAsync(new SetContextMenuEnabledCommand(enable));
             await RefreshContextMenuStateAsync();
             if (result.Succeeded)
