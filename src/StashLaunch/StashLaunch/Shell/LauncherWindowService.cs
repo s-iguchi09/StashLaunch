@@ -23,6 +23,14 @@ public sealed class LauncherWindowService(
     MainWindowViewModel viewModel,
     ILogger<LauncherWindowService> logger) : ILauncherWindow
 {
+    /// <summary>テーマの色が入れ替わったことを知るために、窓に付けておく値。</summary>
+    private static readonly DependencyProperty ThemeMarkerProperty =
+        DependencyProperty.RegisterAttached(
+            "ThemeMarker",
+            typeof(object),
+            typeof(LauncherWindowService),
+            new PropertyMetadata((target, _) => RestoreAcrylic((Window)target)));
+
     /// <summary>仮想デスクトップの状態。</summary>
     private readonly VirtualDesktop _virtualDesktop = new();
 
@@ -58,6 +66,10 @@ public sealed class LauncherWindowService(
         source.AddHook(OnMessage);
         Dwmapi.SetRoundCorner(_handle);
         Dwmapi.SetAcrylic(_handle);
+
+        // テーマが変わると、WPF はテーマの色を入れ替えてから背景を設定し直す。知らせのメッセージがこの窓と WPF のどちらに先に届くかは
+        // 決まっていないので、色が入れ替わったことも合図にして、WPF の処理が終わってから Acrylic に戻す
+        window.SetResourceReference(ThemeMarkerProperty, "TextFillColorPrimaryBrush");
 
         // 自動で隠す設定で、📌のロックをしていなければ、フォーカスが外れたら隠す
         window.Deactivated += (_, _) =>
@@ -287,6 +299,13 @@ public sealed class LauncherWindowService(
         User32.SetWindowPos(_handle, 0, bounds.X, bounds.Y, bounds.Width, bounds.Height, User32.SWP_NOZORDER | User32.SWP_NOACTIVATE);
 
     /// <summary>
+    /// WPF の処理が終わってから、背景を Acrylic に戻す。
+    /// </summary>
+    /// <param name="window">ランチャーの窓。</param>
+    private static void RestoreAcrylic(Window window) =>
+        window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Dwmapi.SetAcrylic(new WindowInteropHelper(window).Handle));
+
+    /// <summary>
     /// メッセージを処理する。
     /// </summary>
     /// <param name="hwnd">窓のハンドル。</param>
@@ -304,11 +323,11 @@ public sealed class LauncherWindowService(
                 handled = true;
                 break;
 
-            // テーマの変更で WPF が背景を設定し直すため、WPF の処理が終わってから Acrylic に戻す
+            // WPF が背景を設定し直すことがあるため、WPF の処理が終わってから Acrylic に戻す
             case User32.WM_SETTINGCHANGE:
             case User32.WM_THEMECHANGED:
             case User32.WM_DWMCOMPOSITIONCHANGED:
-                window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Dwmapi.SetAcrylic(_handle));
+                RestoreAcrylic(window);
                 break;
         }
 
