@@ -13,15 +13,23 @@ internal sealed class FakeStartupEntry : IStartupEntry
     /// <summary>書き込みを失敗させるかどうか。</summary>
     public bool FailsToWrite { get; set; }
 
-    /// <inheritdoc/>
+    /// <summary>Windows の設定でオフになっていることにするかどうか。</summary>
     public bool IsBlocked { get; set; }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// 登録しているコマンドを返す。
+    /// </summary>
+    /// <returns>コマンド。</returns>
     public string? Read() => Command;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// コマンドを覚える。<see cref="FailsToWrite"/> なら例外を投げる。
+    /// </summary>
+    /// <param name="command">コマンド。</param>
     public void Write(string command) => Command = FailsToWrite ? throw new UnauthorizedAccessException() : command;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// コマンドを忘れる。
+    /// </summary>
     public void Delete() => Command = null;
 }

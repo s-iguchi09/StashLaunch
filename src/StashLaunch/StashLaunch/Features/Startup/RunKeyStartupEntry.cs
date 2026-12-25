@@ -1,5 +1,7 @@
 using Microsoft.Win32;
 using StashLaunch.Shared;
+using System.IO;
+using System.Security;
 
 namespace StashLaunch.Features.Startup;
 
@@ -15,7 +17,7 @@ public sealed class RunKeyStartupEntry(AppPaths paths) : IStartupEntry
     /// <summary>「スタートアップ アプリ」でのオンとオフを Windows が記録するキー。</summary>
     private const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
-    /// <inheritdoc/>
+    /// <summary>利用者が Windows の「スタートアップ アプリ」で、始めないようにしているかどうか。</summary>
     /// <remarks>
     /// 記録の形は公開されていない。先頭のバイトが奇数ならオフとして扱い、記録が無いか読み取れなければオンとみなす。
     /// </remarks>
@@ -23,26 +25,42 @@ public sealed class RunKeyStartupEntry(AppPaths paths) : IStartupEntry
     {
         get
         {
-            using var key = Registry.CurrentUser.OpenSubKey(ApprovedKey);
-            return key?.GetValue(paths.InstanceName) is byte[] { Length: > 0 } state && state[0] % 2 == 1;
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(ApprovedKey);
+                return key?.GetValue(paths.InstanceName) is byte[] { Length: > 0 } state && state[0] % 2 == 1;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException)
+            {
+                // 登録そのものはできているので、記録を読めないだけで失敗にしない
+                return false;
+            }
         }
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Run キーに登録しているコマンドを読む。
+    /// </summary>
+    /// <returns>コマンド。登録していなければ <see langword="null"/>。</returns>
     public string? Read()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKey);
         return key?.GetValue(paths.InstanceName) as string;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Run キーにコマンドを登録する。前の登録は置き換える。
+    /// </summary>
+    /// <param name="command">コマンド。</param>
     public void Write(string command)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
         key.SetValue(paths.InstanceName, command);
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Run キーから登録を消す。登録していなければ何もしない。
+    /// </summary>
     public void Delete()
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
