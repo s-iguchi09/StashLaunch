@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using Microsoft.Extensions.Logging.Abstractions;
 using StashLaunch.Features.ContextMenu;
 
@@ -29,6 +30,18 @@ public class SetContextMenuEnabledCommandTests
         var result = await CreateHandler(package).HandleAsync(new SetContextMenuEnabledCommand(true), default);
 
         result.Succeeded.Should().BeFalse();
+    }
+
+    /// <summary>パッケージの登録が戻らなくても、従来のメニューに出ていればできたとし、出る場所も知らせる。</summary>
+    [Fact]
+    public async Task Handle_戻らなくても従来のメニューに出ていればできたとする()
+    {
+        var package = new FakePackage { HangAfterChange = true, IgnoreChange = true, ClassicOnly = true, Hidden = true };
+
+        var result = await CreateHandler(package).HandleAsync(new SetContextMenuEnabledCommand(true), default);
+
+        result.Should().Be(new ContextMenuChangeResult(true, string.Empty, IsClassicOnly: true));
+        package.Hidden.Should().BeFalse();
     }
 
     /// <summary>パッケージの環境で動いているときは、切り替えない。</summary>
@@ -112,7 +125,7 @@ public class SetContextMenuEnabledCommandTests
     /// <summary>
     /// Windows に触れないパッケージ。
     /// </summary>
-    private sealed class FakePackage() : ContextMenuPackage(AppContext.BaseDirectory)
+    private sealed class FakePackage() : ContextMenuPackage(AppContext.BaseDirectory, new FakeDeployment(), Registry.CurrentUser)
     {
         /// <summary>登録しているかどうか。</summary>
         public bool Registered { get; set; }
@@ -122,6 +135,12 @@ public class SetContextMenuEnabledCommandTests
 
         /// <summary>登録が前の版のままかどうか。</summary>
         public bool Outdated { get; set; }
+
+        /// <summary>従来のメニューだけに出ているかどうか。</summary>
+        public bool ClassicOnly { get; set; }
+
+        /// <summary>従来のメニューだけに出ているかを返す。</summary>
+        public override bool IsClassicOnly() => ClassicOnly;
 
         /// <summary>登録した回数。</summary>
         public int RegisterCount { get; private set; }

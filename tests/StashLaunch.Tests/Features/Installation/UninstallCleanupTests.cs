@@ -1,3 +1,5 @@
+using Microsoft.Win32;
+using StashLaunch.Tests.Features.ContextMenu;
 using Microsoft.Extensions.Logging.Abstractions;
 using StashLaunch.Features.ContextMenu;
 using StashLaunch.Features.Installation;
@@ -60,7 +62,7 @@ public sealed class UninstallCleanupTests
     /// <summary>
     /// 実際には登録を変えない、右クリックメニューのパッケージ。
     /// </summary>
-    private sealed class FakePackage() : ContextMenuPackage(AppContext.BaseDirectory)
+    private sealed class FakePackage() : ContextMenuPackage(AppContext.BaseDirectory, new FakeDeployment(), Registry.CurrentUser)
     {
         /// <summary>別のフォルダの登録が残ることにするかどうか。</summary>
         public bool OthersRemain { get; init; }

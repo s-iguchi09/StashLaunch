@@ -50,7 +50,7 @@ public sealed class RefreshContextMenuPackageCommandHandler(
                 return;
 
             await package.RegisterAsync(cancellationToken);
-            logger.LogInformation("アプリが更新されたので、右クリックメニューを登録し直しました。");
+            logger.LogInformation("右クリックメニューの登録が今の本体や Windows の設定と合っていなかったので、登録し直しました。");
         }, cancellationToken).WaitAsync(timeout, cancellationToken);
         return Unit.Default;
     }

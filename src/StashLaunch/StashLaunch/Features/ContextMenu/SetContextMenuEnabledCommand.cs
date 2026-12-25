@@ -100,7 +100,7 @@ public sealed class SetContextMenuEnabledCommandHandler(
             catch (TimeoutException)
             {
                 // Windows の処理が戻らなくても、登録や解除そのものは済んでいることがある。実際の状態で決める
-                if (!IsUpToDate())
+                if (!IsUpToDate() && !package.IsClassicOnly())
                     throw;
                 logger.LogWarning("右クリックメニューの切り替えが {Seconds} 秒で終わりませんでしたが、切り替わっていました。", timeout.TotalSeconds);
             }
