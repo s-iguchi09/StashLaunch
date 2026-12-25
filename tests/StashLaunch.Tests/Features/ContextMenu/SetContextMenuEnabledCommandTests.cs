@@ -142,6 +142,13 @@ public class SetContextMenuEnabledCommandTests
         /// <summary>従来のメニューだけに出ているかを返す。</summary>
         public override bool IsClassicOnly() => ClassicOnly;
 
+        /// <summary>登録の処理が始まるまで待ってから、登録しているかを返す。</summary>
+        public override bool FinishRegistration()
+        {
+            _changed.Wait(TimeSpan.FromSeconds(30));
+            return Registered;
+        }
+
         /// <summary>登録した回数。</summary>
         public int RegisterCount { get; private set; }
 
@@ -157,18 +164,8 @@ public class SetContextMenuEnabledCommandTests
         /// <summary>登録の処理が始まった知らせ。</summary>
         private readonly ManualResetEventSlim _changed = new();
 
-        /// <summary>登録しているかを聞かれた回数。</summary>
-        private int _queries;
-
-        /// <summary>
-        /// 登録しているかを返す。戻らない処理を待つのをやめた後に聞かれたときは、PC が忙しくて登録の処理がまだ始まっていないことがあるので、始まるまで待つ。
-        /// </summary>
-        public override bool IsRegistered()
-        {
-            if (HangAfterChange && Interlocked.Increment(ref _queries) > 1)
-                _changed.Wait(TimeSpan.FromSeconds(30));
-            return Registered;
-        }
+        /// <summary>登録しているかを返す。</summary>
+        public override bool IsRegistered() => Registered;
 
         /// <summary>登録が前の版のままかを返す。</summary>
         public override bool IsOutdated() => Outdated;

@@ -121,12 +121,16 @@ public class ContextMenuPackage
     /// <returns>登録の完了。</returns>
     public virtual async Task RegisterAsync(CancellationToken cancellationToken)
     {
+        var usesPackage = _deployment.IsDeveloperMode();
+
+        // 前の切り替えで、パッケージの登録までは済んでいることがある。戻らなかった処理を、もう一度行わない
+        if (usesPackage && FinishRegistration())
+            return;
+
         // どこで止まっても項目が消えないよう、確実に出せる従来の登録を先に用意する
         _classic.Register();
-
-        var usesPackage = _deployment.IsDeveloperMode();
         foreach (var package in _deployment.Find().Where(package => !usesPackage || !IsThisDirectory(package)))
-            await _deployment.RemoveAsync(package.FullName, cancellationToken);
+            await TryRemoveAsync(package, cancellationToken);
 
         if (!usesPackage)
             return;
@@ -144,13 +148,44 @@ public class ContextMenuPackage
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // 前の版の登録が残っていて項目は出るので、二重に出ないようにする
-            _classic.Remove();
-            throw;
+            // 前の版の登録が残っていて項目は出るので、二重に出ないよう、下で従来の登録を外す
+            _logger.LogWarning(ex, "パッケージを登録し直せなかったので、前の版の登録のまま使います。");
         }
 
         // パッケージの項目は従来のメニューにも出るので、ほかのフォルダの登録も外して、二重に出ないようにする
         _classic.Remove();
+    }
+
+    /// <summary>
+    /// このフォルダの今の版のパッケージが登録済みなら、残っている従来の登録を外して、切り替えを終える。
+    /// </summary>
+    /// <returns>登録済みで、切り替えを終えたら <see langword="true"/>。</returns>
+    public virtual bool FinishRegistration()
+    {
+        var version = ReadManifestVersion();
+        if (!_deployment.Find().Any(package => IsThisDirectory(package) && package.Version == version))
+            return false;
+
+        _classic.Remove();
+        return true;
+    }
+
+    /// <summary>
+    /// パッケージの登録を外す。外せなくても項目は出せるので、ログに残して先へ進む。
+    /// </summary>
+    /// <param name="package">外すパッケージ。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>外し終えるか、あきらめたら完了するタスク。</returns>
+    private async Task TryRemoveAsync(RegisteredPackage package, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _deployment.RemoveAsync(package.FullName, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "前に登録したパッケージを外せませんでした。{Package}", package.FullName);
+        }
     }
 
     /// <summary>

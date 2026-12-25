@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Win32;
 using StashLaunch.Features.ContextMenu;
 using System.IO;
 
@@ -77,18 +79,55 @@ public sealed class ContextMenuPackageTests : IDisposable
         _package.IsOutdated().Should().BeTrue();
     }
 
-    /// <summary>前の版の登録が残っているときに失敗したら、二重に出ないよう従来の登録は外し、失敗を知らせる。</summary>
+    /// <summary>前の版の登録が残っているときに失敗したら、前の版のまま使い、二重に出ないよう従来の登録は外す。</summary>
     [Fact]
-    public async Task RegisterAsync_前の版が残っていれば失敗を知らせる()
+    public async Task RegisterAsync_前の版が残っていればそのまま使う()
     {
         _deployment.DeveloperMode = true;
         _deployment.Packages.Add(new("old", _package.Directory, IsDirectoryGone: false, new Version(0, 9, 0, 0)));
         _deployment.BeforeChange = () => throw new InvalidOperationException("失敗");
 
-        await FluentActions.Awaiting(() => _package.RegisterAsync(default)).Should().ThrowAsync<InvalidOperationException>();
+        await _package.RegisterAsync(default);
 
         _classic.IsRegistered().Should().BeFalse();
         _package.IsRegistered().Should().BeTrue();
+    }
+
+    /// <summary>登録は済んだのに処理が戻らなくても、できたとし、二重に出たままにせず、次の起動でもう一度登録しない。</summary>
+    [Fact]
+    public async Task 登録の処理が戻らなくても二重に出たままにしない()
+    {
+        _deployment.DeveloperMode = true;
+        _deployment.HangsAfterRegister = true;
+        var handler = new SetContextMenuEnabledCommandHandler(
+            new VisiblePackage(_registry.Directory.FullName, _deployment, _registry.Root),
+            NullLogger<SetContextMenuEnabledCommandHandler>.Instance,
+            TimeSpan.FromMilliseconds(500),
+            () => false);
+
+        var result = await handler.HandleAsync(new SetContextMenuEnabledCommand(true), default);
+
+        result.Should().Be(new ContextMenuChangeResult(true, string.Empty));
+        _classic.IsRegistered().Should().BeFalse();
+
+        // 従来の登録を外す前にアプリが終わった場合
+        _classic.Register();
+        _package.IsOutdated().Should().BeTrue();
+        await _package.RegisterAsync(default).WaitAsync(TimeSpan.FromSeconds(5));
+        _classic.IsRegistered().Should().BeFalse();
+        _deployment.RegisterCount.Should().Be(1);
+    }
+
+    /// <summary>前のパッケージを外せなくても、従来のメニューには出せたとする。</summary>
+    [Fact]
+    public async Task RegisterAsync_前のパッケージを外せなくても先へ進む()
+    {
+        _deployment.Packages.Add(new("old", AppContext.BaseDirectory, IsDirectoryGone: false, new Version(1, 0, 0, 0)));
+        _deployment.BeforeChange = () => throw new InvalidOperationException("失敗");
+
+        await _package.RegisterAsync(default);
+
+        _package.IsClassicOnly().Should().BeTrue();
     }
 
     /// <summary>切り替えの途中で止まっても項目は消えず、次の起動で登録し直すと、片方だけになる。</summary>
@@ -125,6 +164,26 @@ public sealed class ContextMenuPackageTests : IDisposable
 
         _classic.IsRegistered().Should().BeFalse();
         _deployment.Packages.Should().ContainSingle(package => package.FullName == "other");
+    }
+
+    /// <summary>
+    /// 要るファイルがすべてあり、項目を隠す印を持たない登録。印は本物のデータの置き場所にあるので、触れないようにする。
+    /// </summary>
+    /// <param name="directory">置き場所。</param>
+    /// <param name="deployment">パッケージの登録の偽物。</param>
+    /// <param name="root">従来の登録を書くレジストリ。</param>
+    private sealed class VisiblePackage(string directory, IPackageDeployment deployment, RegistryKey root)
+        : ContextMenuPackage(directory, deployment, root)
+    {
+        /// <summary>要るファイルはすべてあるとする。</summary>
+        /// <returns>空の一覧。</returns>
+        public override IReadOnlyList<string> FindMissingFiles() => [];
+
+        /// <summary>何もしない。</summary>
+        /// <param name="hidden">隠すかどうか。</param>
+        public override void SetHidden(bool hidden)
+        {
+        }
     }
 
     /// <summary>
