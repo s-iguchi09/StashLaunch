@@ -225,7 +225,8 @@
         <board:StashBoardView
             Grid.Row="1"
             Margin="-2,12,-2,0"
-            DataContext="{Binding Board}">
+            DataContext="{Binding Board}"
+            shell:AppearAnimation.IsEnabled="True">
             <board:StashBoardView.Style>
                 <Style TargetType="board:StashBoardView">
                     <Style.Triggers>
@@ -239,7 +240,8 @@
         <search:InstantSearchView
             Grid.Row="1"
             Margin="-2,12,-2,0"
-            DataContext="{Binding Search}">
+            DataContext="{Binding Search}"
+            shell:AppearAnimation.IsEnabled="True">
             <search:InstantSearchView.Style>
                 <Style TargetType="search:InstantSearchView">
                     <Setter Property="Visibility" Value="Collapsed" />
