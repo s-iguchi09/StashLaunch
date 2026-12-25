@@ -3,9 +3,11 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using R3;
 using StashLaunch.Features.Settings;
+using StashLaunch.Features.Startup;
 using StashLaunch.Shared;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shell;
+using StashLaunch.Tests.Features.Startup;
 using System.IO;
 
 namespace StashLaunch.Tests.Features.Settings;
@@ -33,6 +35,9 @@ public sealed class SettingsViewModelTests : IDisposable
     /// <summary>前のキーへ戻したことの知らせ。</summary>
     private readonly HotkeyFallbackNotifier _fallback = new();
 
+    /// <summary>Windows の起動時に始める登録の偽物。</summary>
+    private readonly FakeStartupEntry _startup = new();
+
     /// <summary>サービス。</summary>
     private readonly ServiceProvider _services;
 
@@ -49,6 +54,7 @@ public sealed class SettingsViewModelTests : IDisposable
         services.AddSingleton(paths);
         services.AddSingleton(_store);
         services.AddSingleton<ISettingsWindow>(_window);
+        services.AddSingleton<IStartupEntry>(_startup);
         services.AddSingleton<ILauncherWindow>(_launcher);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddMediator(typeof(SettingsStore).Assembly);
@@ -74,6 +80,21 @@ public sealed class SettingsViewModelTests : IDisposable
 
         viewModel.HotkeyError.Value.Should().BeEmpty();
         changed.Select(s => s.ShowHotkey).Should().Equal("Ctrl+Alt+K");
+    }
+
+    /// <summary>Windows の起動時に始める設定を変えられなければ、チェックを元に戻して理由を出す。</summary>
+    [Fact]
+    public async Task StartsWithWindows_変えられなければ元に戻す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        _startup.FailsToWrite = true;
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+
+        viewModel.StartsWithWindows.Value = true;
+        await WaitUntilAsync(() => viewModel.StartupMessage.Value.Length > 0);
+
+        viewModel.StartsWithWindows.Value.Should().BeFalse();
     }
 
     /// <summary>登録するホットキーを変えたら保存し、空にしたら、使わない設定として保存する。</summary>

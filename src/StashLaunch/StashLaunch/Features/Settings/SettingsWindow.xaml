@@ -51,6 +51,17 @@
                 Text="{Binding Message.Value}"
                 TextWrapping="Wrap" />
 
+            <!--  起動  -->
+            <TextBlock Style="{StaticResource SectionHeader}" Text="起動" />
+            <CheckBox
+                AutomationProperties.AutomationId="StartsWithWindows"
+                Content="Windows の起動時に始める"
+                IsChecked="{Binding StartsWithWindows.Value}" />
+            <TextBlock
+                Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                Text="{Binding StartupMessage.Value}"
+                TextWrapping="Wrap" />
+
             <!--  呼び出し  -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="呼び出し" />
             <TextBlock Style="{StaticResource ItemLabel}" Text="窓を出すホットキー" />
