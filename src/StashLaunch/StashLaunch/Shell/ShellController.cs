@@ -120,7 +120,7 @@ public sealed class ShellController(
         trayMenu.SkipUpdateCommand.Subscribe(unit => _ = SkipUpdateAsync()).AddTo(ref _intake);
         updateOffer.Current
             .ObserveOn(SynchronizationContext.Current!)
-            .Subscribe(OnUpdateOffered)
+            .Subscribe(_ => OnUpdateOffered())
             .AddTo(ref _intake);
 
         // 自動の更新を切ったら、見つけてあった版も勧めない
@@ -391,9 +391,10 @@ public sealed class ShellController(
     /// <summary>
     /// 新しい版があることをトレイのメニューに反映し、お知らせを出す。
     /// </summary>
-    /// <param name="update">選んでもらう版。無くなったときは <see langword="null"/>。</param>
-    private void OnUpdateOffered(AvailableUpdate? update)
+    private void OnUpdateOffered()
     {
+        // 自動更新を切るのと版が見つかるのが重なると、知らせは前後して届くことがある。届いた値ではなく、今の版を見る
+        var update = updateOffer.Current.Value;
         trayMenu.NewVersion.Value = update?.Version;
         if (update is not null && settings.Current.AutoUpdate)
             tray.ShowInfo($"新しい版 {update.Version} があります", "トレイのアイコンを右クリックすると、更新のしかたを選べます。");
