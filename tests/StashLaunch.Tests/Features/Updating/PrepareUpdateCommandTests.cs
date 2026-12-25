@@ -26,8 +26,11 @@ public sealed class PrepareUpdateCommandTests : IDisposable
     /// <summary>
     /// 既定の設定で始める。
     /// </summary>
-    public PrepareUpdateCommandTests() =>
+    public PrepareUpdateCommandTests()
+    {
         _settings = new SettingsStore(new AppPaths(_directory.FullName), NullLogger<SettingsStore>.Instance);
+        _settings.Load();
+    }
 
     /// <summary>3桁目だけが上がった版は取得し、それ以外は勝手に取得せず、選んでもらう。</summary>
     /// <param name="next">新しい版。</param>

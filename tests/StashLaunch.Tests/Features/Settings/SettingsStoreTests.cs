@@ -41,6 +41,29 @@ public sealed class SettingsStoreTests : IDisposable
         _store.Current.Should().BeEquivalentTo(new AppSettings());
     }
 
+    /// <summary>読み終えるまでは、自動の更新を切っておく。</summary>
+    [Fact]
+    public void Current_読み込む前は自動の更新を切っておく()
+    {
+        _store.Current.AutoUpdate.Should().BeFalse();
+
+        _store.Load();
+
+        _store.Current.AutoUpdate.Should().BeTrue();
+    }
+
+    /// <summary>設定のファイルがあるかを確かめられないときは、無いものとして扱わず、自動の更新を切る。</summary>
+    [Fact]
+    public void Load_ファイルとして読めなければ自動の更新を切る()
+    {
+        Directory.CreateDirectory(_paths.SettingsFile);
+
+        _store.Load().Should().BeFalse();
+
+        _store.Current.AutoUpdate.Should().BeFalse();
+        SettingsStore.ReadAutoUpdate(_paths).Should().BeFalse();
+    }
+
     /// <summary>書かれた値を読み込む。コメント、末尾のカンマ、知らない項目があってもよい。</summary>
     [Fact]
     public void Load_書かれた値を読み込む()

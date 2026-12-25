@@ -35,8 +35,11 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <summary>ファイルの読み直しと保存を、同時に 1 つだけ行うための鍵。</summary>
     private readonly Lock _gate = new();
 
-    /// <summary>現在の設定。<see cref="Load"/> を呼ぶまでは既定値。</summary>
-    public AppSettings Current { get; private set; } = new();
+    /// <summary>
+    /// 現在の設定。<see cref="Load"/> を呼ぶまでは既定値。
+    /// 自動の更新だけは、利用者が切っているかもしれないので、読み終えるまで切っておく。
+    /// </summary>
+    public AppSettings Current { get; private set; } = new() { AutoUpdate = false };
 
     /// <summary>保存して設定が変わったときに、新しい設定を流す。保存した呼び出し元のスレッドで流れる。</summary>
     public Observable<AppSettings> Changed => _changed;
@@ -49,17 +52,17 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <returns>読み込めた、または新しく作るときは <see langword="true"/>。壊れていて既定値にしたときは <see langword="false"/>。</returns>
     public bool Load()
     {
-        Current = new();
         _loadFailed = false;
         try
         {
-            if (!File.Exists(paths.SettingsFile))
-            {
-                CreateDefaultFile();
-                return true;
-            }
-
             Current = Read(paths);
+            return true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // File.Exists は読む権限が無いときも false を返すので、読んでみて、無いとはっきりわかったときだけ作る
+            Current = new();
+            CreateDefaultFile();
             return true;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
