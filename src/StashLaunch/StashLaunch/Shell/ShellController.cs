@@ -440,7 +440,7 @@ public sealed class ShellController(
         try
         {
             if (!await mediator.SendAsync(new SkipOfferedUpdateCommand()))
-                tray.ShowWarning("設定を保存できませんでした", "この版は、次に起動したときにまたお知らせします。");
+                tray.ShowWarning("この版を飛ばせませんでした", "設定を保存できませんでした。トレイのメニューでもう一度選んでください。");
         }
         catch (Exception ex)
         {

@@ -92,7 +92,7 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         _mediator.Settings.ApprovedVersion.Should().BeNull();
     }
 
-    /// <summary>飛ばすと、版を設定に書き、選んでもらうのをやめる。保存できなかったことは結果で返す。</summary>
+    /// <summary>飛ばすと、版を設定に書き、選んでもらうのをやめる。保存できなければ結果で知らせ、もう一度選べるようにする。</summary>
     /// <param name="canSave">保存できるかどうか。</param>
     [Theory]
     [InlineData(true)]
@@ -104,8 +104,8 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         var saved = await SkipAsync();
 
         saved.Should().Be(canSave);
-        _mediator.Settings.SkippedVersion.Should().Be("1.3.0");
-        _offer.Current.Value.Should().BeNull();
+        _mediator.Settings.SkippedVersion.Should().Be(canSave ? "1.3.0" : null);
+        (_offer.Current.Value is null).Should().Be(canSave);
     }
 
     /// <summary>
@@ -150,7 +150,8 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         /// <returns>保存できるかどうか。</returns>
         public ValueTask<T> SendAsync<T>(ICommand<T> command, CancellationToken cancellationToken = default)
         {
-            Settings = ((SaveSettingsCommand)(object)command).Change(Settings);
+            if (CanSave)
+                Settings = ((SaveSettingsCommand)(object)command).Change(Settings);
             return ValueTask.FromResult((T)(object)CanSave);
         }
 
