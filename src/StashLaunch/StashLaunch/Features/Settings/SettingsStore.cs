@@ -55,7 +55,10 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
         _loadFailed = false;
         try
         {
-            Current = Read(paths);
+            var loaded = Read(paths);
+            Current = DropApprovalIfOff(loaded);
+            if (loaded.ApprovedVersion != Current.ApprovedVersion)
+                SaveDroppedApproval();
             return true;
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
@@ -174,21 +177,36 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
             ?? throw new JsonException("設定の中身が null です。");
 
         // null と書かれた項目は、書かれていない項目と同じく既定値にする
-        return DropApprovalIfOff(loaded with
+        return loaded with
         {
             ShowHotkey = loaded.ShowHotkey ?? AppSettings.DefaultShowHotkey,
             StashHotkey = loaded.StashHotkey ?? AppSettings.DefaultStashHotkey,
-        });
+        };
     }
 
     /// <summary>
     /// 自動の更新を切っているなら、前に選んだ更新も取り消す。残すと、後で自動の更新を戻したときに、その版へ入れ替わってしまう。
-    /// 利用者がファイルを手で書き換えて切ることもあるので、保存するときだけでなく、読むときにも行う。
+    /// 利用者がファイルを手で書き換えて切ることもあるので、保存するときだけでなく、起動して読むときにも行う。
     /// </summary>
     /// <param name="settings">設定。</param>
     /// <returns>取り消した後の設定。</returns>
     private static AppSettings DropApprovalIfOff(AppSettings settings) =>
         settings.AutoUpdate ? settings : settings with { ApprovedVersion = null };
+
+    /// <summary>
+    /// 更新を取り消したことを、ファイルにも書く。書けなくても、自動の更新を切っている間は入れ替わらないので、ログに残すだけにする。
+    /// </summary>
+    private void SaveDroppedApproval()
+    {
+        try
+        {
+            Save(Current);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "選んであった更新の取り消しを、設定に書けませんでした。ファイル: {Path}", paths.SettingsFile);
+        }
+    }
 
     /// <summary>
     /// 保存の前に、ファイルの今の中身を読む。起動時に読めなかったファイルも、利用者が直していれば読み直した中身を使う。
@@ -202,7 +220,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
 
         try
         {
-            return Read(paths);
+            return DropApprovalIfOff(Read(paths));
         }
         catch (JsonException ex)
         {

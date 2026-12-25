@@ -1,3 +1,4 @@
+using StashLaunch.Shared.Interop;
 using Velopack;
 using Velopack.Sources;
 
@@ -17,9 +18,12 @@ public sealed class VelopackAppUpdater : IAppUpdater
     /// <summary>Velopack の更新の管理。初めて使うときに作る。</summary>
     private readonly Lazy<UpdateManager> _manager = new(CreateManager);
 
-    /// <summary>今の版(3桁)。インストーラーで入れたものでなければ <see langword="null"/>。</summary>
+    /// <summary>
+    /// 今の版(3桁)。インストーラーで入れたものでなければ <see langword="null"/>。
+    /// Windows のパッケージの環境の中で動いているときは、データの置き場所が振り替えられることがあるので、更新しないよう <see langword="null"/> にする。
+    /// </summary>
     public Version? CurrentVersion =>
-        _manager.Value is { IsInstalled: true, CurrentVersion: { } version } ? ToVersion(version) : null;
+        !Kernel32.HasPackageIdentity() && _manager.Value is { IsInstalled: true, CurrentVersion: { } version } ? ToVersion(version) : null;
 
     /// <summary>
     /// 今の版より新しい版を探す。

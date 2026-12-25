@@ -64,6 +64,15 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         _offer.Current.Value.Should().NotBeNull();
     }
 
+    /// <summary>手で自動更新を切っていたことが、選んだことを保存したときにわかったら、更新したことにしない。</summary>
+    [Fact]
+    public async Task 保存したときに切られていたら更新しない()
+    {
+        _mediator.OnSaved = () => _offer.Current.Value = null;
+
+        (await DownloadAsync(now: false)).Should().BeFalse();
+    }
+
     /// <summary>取得している間に自動の更新を切られたら、入れ替えを頼まず、次に起動したときにも入れ替えない。</summary>
     /// <param name="now">今すぐ更新するかどうか。</param>
     [Theory]
@@ -138,6 +147,9 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         /// <summary>保存できるかどうか。</summary>
         public bool CanSave { get; set; } = true;
 
+        /// <summary>保存した直後に行うこと。</summary>
+        public Action? OnSaved { get; set; }
+
         /// <summary>変えた設定。</summary>
         public AppSettings Settings { get; private set; } = new();
 
@@ -152,6 +164,7 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         {
             if (CanSave)
                 Settings = ((SaveSettingsCommand)(object)command).Change(Settings);
+            OnSaved?.Invoke();
             return ValueTask.FromResult((T)(object)CanSave);
         }
 

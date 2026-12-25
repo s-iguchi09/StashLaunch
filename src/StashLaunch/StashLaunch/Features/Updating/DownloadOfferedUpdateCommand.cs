@@ -37,11 +37,8 @@ public sealed class DownloadOfferedUpdateCommandHandler(
     {
         var update = offer.Current.Value ?? throw new InvalidOperationException("取得する新しい版がありません。");
         await updater.DownloadAsync(update, cancellationToken);
-        if (offer.Current.Value != update)
-        {
-            logger.LogInformation("取得している間に自動の更新を切られたので、版 {Version} には更新しません。", update.Version);
+        if (IsCanceled(update))
             return false;
-        }
 
         logger.LogInformation("利用者が選んだ版 {Version} を取得しました。", update.Version);
         if (command.AppliesAfterExit)
@@ -53,9 +50,27 @@ public sealed class DownloadOfferedUpdateCommandHandler(
             var version = update.Version.ToString();
             if (!await mediator.SendAsync(new SaveSettingsCommand(settings => settings with { ApprovedVersion = version }), cancellationToken))
                 throw new IOException("次に起動したときに更新することを、設定に書けませんでした。");
+
+            // 設定のファイルを手で書き換えて自動の更新を切っていると、保存したときに初めてわかり、選んだことは残らない
+            if (IsCanceled(update))
+                return false;
         }
 
         offer.Current.Value = null;
+        return true;
+    }
+
+    /// <summary>
+    /// 自動の更新を切られ、更新を取り消されたかを調べる。
+    /// </summary>
+    /// <param name="update">更新する版。</param>
+    /// <returns>取り消されていれば <see langword="true"/>。</returns>
+    private bool IsCanceled(AvailableUpdate update)
+    {
+        if (offer.Current.Value == update)
+            return false;
+
+        logger.LogInformation("自動の更新を切られたので、版 {Version} には更新しません。", update.Version);
         return true;
     }
 }

@@ -97,6 +97,23 @@ public sealed class UpdateStartupTests : IDisposable
         UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeFalse();
     }
 
+    /// <summary>手で自動更新を切って起動し、何も保存せずに終えてから手で戻したときも、前に選んだ版には入れ替えない。</summary>
+    [Fact]
+    public void CanApply_切って起動したら手で戻しても入れ替えない()
+    {
+        File.WriteAllText(_paths.SettingsFile, """{ "autoUpdate": false, "columns": 7, "approvedVersion": "1.3.0" }""");
+        using (var settings = new SettingsStore(_paths, NullLogger<SettingsStore>.Instance))
+        {
+            settings.Load().Should().BeTrue();
+            settings.Current.Columns.Should().Be(7);
+        }
+
+        File.WriteAllText(_paths.SettingsFile, File.ReadAllText(_paths.SettingsFile).Replace("\"autoUpdate\": false", "\"autoUpdate\": true"));
+
+        SettingsStore.ReadBeforeStart(_paths)!.AutoUpdate.Should().BeTrue();
+        UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeFalse();
+    }
+
     /// <summary>
     /// 版の文字を読む。
     /// </summary>
