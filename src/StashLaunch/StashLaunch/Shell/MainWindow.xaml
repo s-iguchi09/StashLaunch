@@ -192,7 +192,6 @@
             VerticalAlignment="Top"
             AutomationProperties.AutomationId="PinLauncher"
             AutomationProperties.Name="表示したままにする"
-            Background="Transparent"
             BorderThickness="0"
             Content="&#xE718;"
             Focusable="False"
@@ -200,7 +199,14 @@
             FontSize="14"
             IsChecked="{Binding IsPinned.Value}"
             ToolTip="表示したままにする (Ctrl+Shift+P)"
-            Visibility="{Binding AutoHide.Value, Converter={StaticResource BoolToVisibility}}" />
+            Visibility="{Binding AutoHide.Value, Converter={StaticResource BoolToVisibility}}">
+            <ToggleButton.Style>
+                <!--  背景を要素に直に書くと、ロック中のアクセント色の背景が付かず、黒い文字だけになって見えない  -->
+                <Style TargetType="ToggleButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
+                    <Setter Property="Background" Value="Transparent" />
+                </Style>
+            </ToggleButton.Style>
+        </ToggleButton>
 
         <!--  設定の窓を開く歯車。検索欄の右端に重ねる。  -->
         <Button
