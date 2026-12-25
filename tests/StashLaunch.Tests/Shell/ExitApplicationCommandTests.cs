@@ -19,6 +19,36 @@ public class ExitApplicationCommandTests
         steps.Should().Equal("隠す", "受け付けをやめる", "待つ", "終了");
     }
 
+    /// <summary>受け付けをやめ終えるまで保存を待ち始めず、保存が終わるまで終了しない。</summary>
+    [Fact]
+    public async Task Handle_前の手順が終わるまで次へ進まない()
+    {
+        var steps = new List<string>();
+        var stopped = new TaskCompletionSource();
+        var saved = new TaskCompletionSource<bool>();
+        var shell = new FakeShell(steps, failing: null) { Stopped = stopped.Task };
+        var handler = new ExitApplicationCommandHandler(
+            shell,
+            shell,
+            _ =>
+            {
+                shell.Record("待つ");
+                return saved.Task;
+            },
+            () => steps.Add("終了"),
+            NullLogger<ExitApplicationCommandHandler>.Instance);
+
+        var exiting = handler.HandleAsync(new(), default).AsTask();
+        steps.Should().Equal("隠す", "受け付けをやめる");
+
+        stopped.SetResult();
+        steps.Should().Equal("隠す", "受け付けをやめる", "待つ");
+
+        saved.SetResult(true);
+        await exiting;
+        steps.Should().Equal("隠す", "受け付けをやめる", "待つ", "終了");
+    }
+
     /// <summary>途中の手順に失敗しても、残りの手順を行って終了する。</summary>
     /// <param name="failing">失敗させる手順。</param>
     [Theory]
@@ -62,6 +92,9 @@ public class ExitApplicationCommandTests
     /// <param name="failing">失敗させる手順。</param>
     private sealed class FakeShell(List<string> steps, string? failing) : IShellIntake, ILauncherWindow
     {
+        /// <summary>受け付けをやめ終えたら完了するタスク。</summary>
+        public Task Stopped { get; init; } = Task.CompletedTask;
+
         /// <summary>利用者から見えているかどうか。</summary>
         public bool IsOpen => true;
 
@@ -75,11 +108,11 @@ public class ExitApplicationCommandTests
         public void Close() => Record("隠す");
 
         /// <summary>受け付けをやめたことを記録する。</summary>
-        /// <returns>完了したタスク。</returns>
+        /// <returns><see cref="Stopped"/> のタスク。</returns>
         public Task StopAcceptingAsync()
         {
             Record("受け付けをやめる");
-            return Task.CompletedTask;
+            return Stopped;
         }
 
         /// <summary>
