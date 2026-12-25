@@ -102,7 +102,7 @@ public sealed class SetContextMenuEnabledCommandHandler(
                 // Windows の処理が戻らなくても、登録や解除そのものは済んでいることがある。実際の状態で決める
                 if (!await Task.Run(package.SettleRegistration, cancellationToken).WaitAsync(timeout, cancellationToken))
                     throw;
-                logger.LogWarning("右クリックメニューの切り替えが {Seconds} 秒で終わりませんでしたが、切り替わっていました。", timeout.TotalSeconds);
+                logger.LogWarning("右クリックメニューの切り替えが {Seconds} 秒で終わりませんでしたが、項目は出ています。残りの切り替えがあれば、次の起動で行います。", timeout.TotalSeconds);
             }
 
             package.SetHidden(false);

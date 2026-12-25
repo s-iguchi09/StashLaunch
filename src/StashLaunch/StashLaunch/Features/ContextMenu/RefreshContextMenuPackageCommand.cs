@@ -53,7 +53,7 @@ public sealed class RefreshContextMenuPackageCommandHandler(
             if (package.IsOutdated())
                 logger.LogWarning("右クリックメニューの登録を直しきれませんでした。次の起動でもう一度試します。");
             else
-                logger.LogInformation("右クリックメニューの登録が今の本体や Windows の設定と合っていなかったので、登録し直しました。");
+                logger.LogInformation("右クリックメニューの登録を、今の本体と Windows の設定に合わせました。");
         }, cancellationToken);
         try
         {
