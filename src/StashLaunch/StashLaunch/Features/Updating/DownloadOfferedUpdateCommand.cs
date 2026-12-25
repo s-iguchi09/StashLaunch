@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
+using StashLaunch.Features.Settings;
 using StashLaunch.Shared.Mediator;
+using System.IO;
 
 namespace StashLaunch.Features.Updating;
 
@@ -16,31 +18,42 @@ public sealed record DownloadOfferedUpdateCommand(bool AppliesAfterExit) : IComm
 /// </summary>
 /// <param name="updater">新しい版を取得するもの。</param>
 /// <param name="offer">利用者に選んでもらっている版。</param>
+/// <param name="mediator">設定の保存の送り先。</param>
 /// <param name="logger">ログの出力先。</param>
 public sealed class DownloadOfferedUpdateCommandHandler(
     IAppUpdater updater,
     UpdateOffer offer,
+    IMediator mediator,
     ILogger<DownloadOfferedUpdateCommandHandler> logger) : ICommandHandler<DownloadOfferedUpdateCommand, bool>
 {
     /// <summary>
-    /// 新しい版を取得する。終えたら、選んでもらう版を無しにする。失敗したら、もう一度選べるよう残す。
+    /// 新しい版を取得する。次に起動したときに入れ替えるなら、選んだ版を設定に書く。
+    /// 終えたら、選んでもらう版を無しにする。失敗したら、もう一度選べるよう残す。
     /// </summary>
     /// <returns>取得したら <see langword="true"/>。取得している間に自動の更新を切られ、取り消したら <see langword="false"/>。</returns>
     /// <exception cref="InvalidOperationException">選んでもらっている版が無いとき。</exception>
+    /// <exception cref="IOException">選んだ版を設定に書けなかったとき。</exception>
     public async ValueTask<bool> HandleAsync(DownloadOfferedUpdateCommand command, CancellationToken cancellationToken)
     {
         var update = offer.Current.Value ?? throw new InvalidOperationException("取得する新しい版がありません。");
         await updater.DownloadAsync(update, cancellationToken);
         if (offer.Current.Value != update)
         {
-            updater.Discard(update);
             logger.LogInformation("取得している間に自動の更新を切られたので、版 {Version} には更新しません。", update.Version);
             return false;
         }
 
         logger.LogInformation("利用者が選んだ版 {Version} を取得しました。", update.Version);
         if (command.AppliesAfterExit)
+        {
             updater.ApplyAfterExit(update);
+        }
+        else
+        {
+            var version = update.Version.ToString();
+            if (!await mediator.SendAsync(new SaveSettingsCommand(settings => settings with { ApprovedVersion = version }), cancellationToken))
+                throw new IOException("次に起動したときに更新することを、設定に書けませんでした。");
+        }
 
         offer.Current.Value = null;
         return true;

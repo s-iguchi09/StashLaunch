@@ -1,5 +1,4 @@
 using Velopack;
-using Velopack.Locators;
 using Velopack.Sources;
 
 namespace StashLaunch.Features.Updating;
@@ -32,7 +31,7 @@ public sealed class VelopackAppUpdater : IAppUpdater
             : null;
 
     /// <summary>
-    /// 新しい版を取得する。取得した版は、次に起動したときに Velopack が入れ替える。
+    /// 新しい版を取得する。取得した版は、入れ替えてよければ、次に起動したときに Velopack が入れ替える。
     /// </summary>
     /// <param name="update">取得する版。</param>
     /// <param name="cancellationToken">中断の通知。</param>
@@ -53,17 +52,6 @@ public sealed class VelopackAppUpdater : IAppUpdater
             restart: true);
 
     /// <summary>
-    /// 取得しておいた版を消し、次に起動しても入れ替わらないようにする。取得していなければ何もしない。
-    /// </summary>
-    /// <param name="update">消す版。</param>
-    public void Discard(AvailableUpdate update)
-    {
-        // 起動したときに入れ替わるのは、このフォルダにある一番新しい版
-        if (update.Package is { } package && VelopackLocator.Current.PackagesDir is { } directory)
-            System.IO.File.Delete(System.IO.Path.Combine(directory, package.TargetFullRelease.FileName));
-    }
-
-    /// <summary>
     /// 取得元を決めて、更新の管理を作る。
     /// </summary>
     /// <returns>更新の管理。</returns>
@@ -76,6 +64,8 @@ public sealed class VelopackAppUpdater : IAppUpdater
     /// Velopack の版を、3桁の版にする。
     /// </summary>
     /// <param name="version">Velopack の版。</param>
-    /// <returns>3桁の版。</returns>
-    private static Version ToVersion(SemanticVersion version) => new(version.Major, version.Minor, version.Patch);
+    /// <returns>3桁の版。元が <see langword="null"/> なら <see langword="null"/>。</returns>
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(version))]
+    internal static Version? ToVersion(SemanticVersion? version) =>
+        version is null ? null : new(version.Major, version.Minor, version.Patch);
 }

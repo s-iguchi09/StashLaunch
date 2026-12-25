@@ -12,12 +12,10 @@ public sealed record SkipOfferedUpdateCommand : ICommand<bool>;
 /// <summary>
 /// <see cref="SkipOfferedUpdateCommand"/> を処理する。
 /// </summary>
-/// <param name="updater">取得しておいた版を消すもの。</param>
 /// <param name="offer">利用者に選んでもらっている版。</param>
 /// <param name="mediator">設定の保存の送り先。</param>
 /// <param name="logger">ログの出力先。</param>
 public sealed class SkipOfferedUpdateCommandHandler(
-    IAppUpdater updater,
     UpdateOffer offer,
     IMediator mediator,
     ILogger<SkipOfferedUpdateCommandHandler> logger) : ICommandHandler<SkipOfferedUpdateCommand, bool>
@@ -31,10 +29,9 @@ public sealed class SkipOfferedUpdateCommandHandler(
         if (offer.Current.Value is not { } update)
             return true;
 
-        // 前に「今すぐ更新」を選び、入れ替えだけに失敗していると、取得した版が残っている
-        updater.Discard(update);
         var version = update.Version.ToString();
-        var saved = await mediator.SendAsync(new SaveSettingsCommand(settings => settings with { SkippedVersion = version }), cancellationToken);
+        // 前に更新を選び、入れ替えだけに失敗していると、取得した版が残っている。選んだことも取り消し、次の起動で入れ替えない
+        var saved = await mediator.SendAsync(new SaveSettingsCommand(settings => settings with { SkippedVersion = version, ApprovedVersion = null }), cancellationToken);
         logger.LogInformation("新しい版 {Version} を飛ばします。設定の保存: {Saved}", version, saved);
         offer.Current.Value = null;
         return saved;

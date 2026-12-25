@@ -45,12 +45,17 @@ public sealed class PrepareUpdateCommandHandler(
         if (!settings.Current.AutoUpdate)
             return Unit.Default;
 
-        if (!IsFixOnly(current, update.Version))
+        if (!UpdatePolicy.IsFixOnly(current, update.Version))
         {
-            var isSkipped = settings.Current.SkippedVersion == update.Version.ToString();
+            var isSkipped = UpdatePolicy.IsSkipped(update.Version, settings.Current.SkippedVersion);
             logger.LogInformation("新しい版 {Version} があります。今の版: {Current} 飛ばす版: {IsSkipped}", update.Version, current, isSkipped);
-            if (!isSkipped)
-                offer.Current.Value = update;
+            if (isSkipped)
+                return Unit.Default;
+
+            // 直前に自動更新を切られていると、無しにされた後で置くことになる。置いた後に確かめれば、どちらが先でも残らない
+            offer.Current.Value = update;
+            if (!settings.Current.AutoUpdate)
+                offer.Current.Value = null;
             return Unit.Default;
         }
 
@@ -58,13 +63,4 @@ public sealed class PrepareUpdateCommandHandler(
         logger.LogInformation("新しい版 {Version} を取得しました。次に起動したときに入れ替えます。今の版: {Current}", update.Version, current);
         return Unit.Default;
     }
-
-    /// <summary>
-    /// 修正だけの版(1桁目と2桁目が同じ版)かを調べる。
-    /// </summary>
-    /// <param name="current">今の版。</param>
-    /// <param name="next">新しい版。</param>
-    /// <returns>修正だけの版なら <see langword="true"/>。</returns>
-    private static bool IsFixOnly(Version current, Version next) =>
-        next.Major == current.Major && next.Minor == current.Minor;
 }

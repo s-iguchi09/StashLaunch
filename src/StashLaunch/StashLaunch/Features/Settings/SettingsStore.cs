@@ -75,24 +75,24 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     }
 
     /// <summary>
-    /// 常駐を始める前に、新しい版へ自動で更新してよいかだけを読む。ファイルは作らない。
+    /// 常駐を始める前に、新しい版へ入れ替えてよいかを決めるために設定を読む。ファイルは作らない。
     /// </summary>
     /// <param name="paths">データの置き場所。</param>
-    /// <returns>更新してよければ <see langword="true"/>。設定を読めず、利用者の選んだ値がわからないときは <see langword="false"/>。</returns>
-    public static bool ReadAutoUpdate(AppPaths paths)
+    /// <returns>設定。ファイルが無ければ既定値。読めず、利用者の選んだ値がわからないときは <see langword="null"/>。</returns>
+    public static AppSettings? ReadBeforeStart(AppPaths paths)
     {
         try
         {
-            return Read(paths).AutoUpdate;
+            return Read(paths);
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
             // File.Exists は読む権限が無いときも false を返すので、読んでみて、無いとはっきりわかったときだけ既定値にする
-            return new AppSettings().AutoUpdate;
+            return new AppSettings();
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            return false;
+            return null;
         }
     }
 

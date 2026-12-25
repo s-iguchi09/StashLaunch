@@ -395,7 +395,7 @@ public sealed class ShellController(
     private void OnUpdateOffered(AvailableUpdate? update)
     {
         trayMenu.NewVersion.Value = update?.Version;
-        if (update is not null)
+        if (update is not null && settings.Current.AutoUpdate)
             tray.ShowInfo($"新しい版 {update.Version} があります", "トレイのアイコンを右クリックすると、更新のしかたを選べます。");
     }
 

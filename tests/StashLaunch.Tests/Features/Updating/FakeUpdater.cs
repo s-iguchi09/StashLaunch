@@ -31,7 +31,7 @@ internal sealed class FakeUpdater : IAppUpdater
     /// <summary>取得している間に行うこと。</summary>
     public Action? OnDownload { get; set; }
 
-    /// <summary>取得した版。消すと <see langword="null"/> に戻る。</summary>
+    /// <summary>取得した版。</summary>
     public Version? Downloaded { get; private set; }
 
     /// <summary>
@@ -65,14 +65,4 @@ internal sealed class FakeUpdater : IAppUpdater
     /// </summary>
     /// <param name="update">入れ替える版。</param>
     public void ApplyAfterExit(AvailableUpdate update) => AppliedAfterExit = update.Version;
-
-    /// <summary>
-    /// 取得した版を消す。
-    /// </summary>
-    /// <param name="update">消す版。</param>
-    public void Discard(AvailableUpdate update)
-    {
-        if (Downloaded == update.Version)
-            Downloaded = null;
-    }
 }

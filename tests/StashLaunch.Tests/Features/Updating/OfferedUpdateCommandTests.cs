@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using StashLaunch.Features.Settings;
 using StashLaunch.Features.Updating;
 using StashLaunch.Shared.Mediator;
+using System.IO;
 using System.Net.Http;
 
 namespace StashLaunch.Tests.Features.Updating;
@@ -17,12 +18,15 @@ public sealed class OfferedUpdateCommandTests : IDisposable
     /// <summary>利用者に選んでもらう版。</summary>
     private readonly UpdateOffer _offer = new();
 
+    /// <summary>設定の保存を受けるもの。</summary>
+    private readonly FakeMediator _mediator = new();
+
     /// <summary>
     /// 版 1.3.0 を選んでもらっている状態で始める。
     /// </summary>
     public OfferedUpdateCommandTests() => _offer.Current.Value = new AvailableUpdate(new Version(1, 3, 0), null);
 
-    /// <summary>どちらを選んでも取得し、「今すぐ」のときだけ、終了した後の入れ替えを頼む。</summary>
+    /// <summary>どちらを選んでも取得し、「今すぐ」なら終了した後の入れ替えを頼み、「次に起動したとき」なら選んだ版を設定に書く。</summary>
     /// <param name="now">今すぐ更新するかどうか。</param>
     [Theory]
     [InlineData(true)]
@@ -33,6 +37,7 @@ public sealed class OfferedUpdateCommandTests : IDisposable
 
         _updater.Downloaded.Should().Be(new Version(1, 3, 0));
         _updater.AppliedAfterExit.Should().Be(now ? new Version(1, 3, 0) : null);
+        _mediator.Settings.ApprovedVersion.Should().Be(now ? null : "1.3.0");
         _offer.Current.Value.Should().BeNull();
     }
 
@@ -48,29 +53,43 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         _offer.Current.Value.Should().NotBeNull();
     }
 
-    /// <summary>取得している間に自動の更新を切られたら、入れ替えを頼まず、取得した版も残さない。</summary>
+    /// <summary>次に起動したときに更新することを設定に書けなければ、失敗として知らせ、もう一度選べるようにする。</summary>
     [Fact]
-    public async Task 取得の途中で切られたら更新しない()
+    public async Task 選んだことを保存できなければもう一度選べる()
+    {
+        _mediator.CanSave = false;
+
+        await FluentActions.Awaiting(() => DownloadAsync(now: false)).Should().ThrowAsync<IOException>();
+
+        _offer.Current.Value.Should().NotBeNull();
+    }
+
+    /// <summary>取得している間に自動の更新を切られたら、入れ替えを頼まず、次に起動したときにも入れ替えない。</summary>
+    /// <param name="now">今すぐ更新するかどうか。</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task 取得の途中で切られたら更新しない(bool now)
     {
         _updater.OnDownload = () => _offer.Current.Value = null;
 
-        (await DownloadAsync(now: true)).Should().BeFalse();
+        (await DownloadAsync(now)).Should().BeFalse();
 
         _updater.AppliedAfterExit.Should().BeNull();
-        _updater.Downloaded.Should().BeNull();
+        _mediator.Settings.ApprovedVersion.Should().BeNull();
     }
 
-    /// <summary>入れ替えに失敗して残っていた版も、飛ばしたら消し、次の起動で入れ替わらないようにする。</summary>
+    /// <summary>次に起動したときに更新することを選び、入れ替えに失敗した版も、飛ばしたら入れ替えないようにする。</summary>
     [Fact]
-    public async Task 飛ばしたら取得済みの版も消す()
+    public async Task 飛ばしたら選んだことも取り消す()
     {
         var update = _offer.Current.Value;
-        await DownloadAsync(now: true);
+        await DownloadAsync(now: false);
         _offer.Current.Value = update;
 
-        await SkipAsync(new FakeMediator { CanSave = true });
+        await SkipAsync();
 
-        _updater.Downloaded.Should().BeNull();
+        _mediator.Settings.ApprovedVersion.Should().BeNull();
     }
 
     /// <summary>飛ばすと、版を設定に書き、選んでもらうのをやめる。保存できなかったことは結果で返す。</summary>
@@ -80,12 +99,12 @@ public sealed class OfferedUpdateCommandTests : IDisposable
     [InlineData(false)]
     public async Task 飛ばす版を設定に書く(bool canSave)
     {
-        var mediator = new FakeMediator { CanSave = canSave };
+        _mediator.CanSave = canSave;
 
-        var saved = await SkipAsync(mediator);
+        var saved = await SkipAsync();
 
         saved.Should().Be(canSave);
-        mediator.Settings.SkippedVersion.Should().Be("1.3.0");
+        _mediator.Settings.SkippedVersion.Should().Be("1.3.0");
         _offer.Current.Value.Should().BeNull();
     }
 
@@ -95,16 +114,15 @@ public sealed class OfferedUpdateCommandTests : IDisposable
     /// <param name="now">今すぐ更新するかどうか。</param>
     /// <returns>取得したかどうか。</returns>
     private async Task<bool> DownloadAsync(bool now) =>
-        await new DownloadOfferedUpdateCommandHandler(_updater, _offer, NullLogger<DownloadOfferedUpdateCommandHandler>.Instance)
+        await new DownloadOfferedUpdateCommandHandler(_updater, _offer, _mediator, NullLogger<DownloadOfferedUpdateCommandHandler>.Instance)
             .HandleAsync(new DownloadOfferedUpdateCommand(now), default);
 
     /// <summary>
     /// 版を飛ばす要求を処理する。
     /// </summary>
-    /// <param name="mediator">設定の保存を受けるもの。</param>
     /// <returns>保存できたかどうか。</returns>
-    private async Task<bool> SkipAsync(IMediator mediator) =>
-        await new SkipOfferedUpdateCommandHandler(_updater, _offer, mediator, NullLogger<SkipOfferedUpdateCommandHandler>.Instance)
+    private async Task<bool> SkipAsync() =>
+        await new SkipOfferedUpdateCommandHandler(_offer, _mediator, NullLogger<SkipOfferedUpdateCommandHandler>.Instance)
             .HandleAsync(new SkipOfferedUpdateCommand(), default);
 
     /// <summary>
@@ -118,7 +136,7 @@ public sealed class OfferedUpdateCommandTests : IDisposable
     private sealed class FakeMediator : IMediator
     {
         /// <summary>保存できるかどうか。</summary>
-        public bool CanSave { get; init; }
+        public bool CanSave { get; set; } = true;
 
         /// <summary>変えた設定。</summary>
         public AppSettings Settings { get; private set; } = new();
