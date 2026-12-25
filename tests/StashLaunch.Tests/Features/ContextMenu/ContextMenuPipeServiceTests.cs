@@ -47,10 +47,13 @@ public class ContextMenuPipeServiceTests
         service.StartAccepting();
         await using var pipe = new NamedPipeClientStream(".", name, PipeDirection.Out, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
         await pipe.ConnectAsync(5000);
-        await Task.Delay(200);
 
+        // 最初の 1 バイトが読まれるまで待ち、読み取りが始まってから止める
+        var message = RegisterProtocol.Encode(new(null, [@"C:\a.txt"]));
+        await pipe.WriteAsync(message.AsMemory(0, 1));
+        await Task.Run(pipe.WaitForPipeDrain).WaitAsync(TimeSpan.FromSeconds(10));
         var stopping = service.StopAsync(CancellationToken.None);
-        await pipe.WriteAsync(RegisterProtocol.Encode(new(null, [@"C:\a.txt"])));
+        await pipe.WriteAsync(message.AsMemory(1));
         await stopping;
 
         received.Should().ContainSingle().Which.Paths.Should().Equal(@"C:\a.txt");
