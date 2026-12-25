@@ -1,4 +1,5 @@
 using R3;
+using StashLaunch.Features.About;
 using StashLaunch.Features.Startup;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shell;
@@ -135,6 +136,15 @@ public sealed class SettingsViewModel : IDisposable
         RemoveFolderCommand = new ReactiveCommand<string>().AddTo(ref _disposables);
         RemoveFolderCommand.Subscribe(RemoveFolder).AddTo(ref _disposables);
 
+        // 長い文章なので、初めて開いたときに読む
+        ShowsLicenses = new BindableReactiveProperty<bool>(false).AddTo(ref _disposables);
+        Licenses = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
+        ShowsLicenses
+            .Where(shows => shows)
+            .Take(1)
+            .SubscribeAwait(async (_, ct) => Licenses.Value = await mediator.QueryAsync(new GetThirdPartyNoticesQuery(), ct))
+            .AddTo(ref _disposables);
+
         hotkeyFallback.FellBack
             .ObserveOnCurrentSynchronizationContext()
             .Subscribe(ShowFallback)
@@ -255,6 +265,15 @@ public sealed class SettingsViewModel : IDisposable
 
     /// <summary>Windows の起動時に始める設定を変えられなかったときのお知らせ。無ければ空。</summary>
     public BindableReactiveProperty<string> StartupMessage { get; }
+
+    /// <summary>アプリの名前と版。</summary>
+    public string VersionText { get; } = $"StashLaunch {typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3)}";
+
+    /// <summary>使っているライブラリのライセンスを開いているかどうか。</summary>
+    public BindableReactiveProperty<bool> ShowsLicenses { get; }
+
+    /// <summary>使っているライブラリのライセンス。初めて開くまでは空。</summary>
+    public BindableReactiveProperty<string> Licenses { get; }
 
     /// <summary>検索の対象にするフォルダ。</summary>
     public ObservableCollection<string> IndexFolders { get; }

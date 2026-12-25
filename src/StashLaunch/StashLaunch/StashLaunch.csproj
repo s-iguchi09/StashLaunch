@@ -17,6 +17,11 @@
     <InternalsVisibleTo Include="StashLaunch.Tests" />
   </ItemGroup>
 
+  <!--  使っているライブラリのライセンス。ライブラリを足すか版を上げたら、このファイルも直す。  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Features\About\ThirdPartyNotices.txt" LogicalName="ThirdPartyNotices.txt" />
+  </ItemGroup>
+
   <!--  右クリックメニューの DLL と送受信の形式と、タブの一覧のファイルの形式を共有する。  -->
   <ItemGroup>
     <Compile Include="..\StashLaunch.ShellExtension\RegisterProtocol.cs" Link="Features\ContextMenu\RegisterProtocol.cs" />
