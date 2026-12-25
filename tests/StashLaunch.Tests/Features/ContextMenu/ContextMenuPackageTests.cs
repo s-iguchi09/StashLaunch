@@ -141,6 +141,56 @@ public sealed class ContextMenuPackageTests : IDisposable
         _package.IsOutdated().Should().BeFalse();
     }
 
+    /// <summary>パッケージを外している途中で開発者モードになっても、これから消えるパッケージを当てにせず、従来の登録を残す。</summary>
+    [Fact]
+    public async Task 外している途中で開発者モードになっても項目が消えない()
+    {
+        var removed = new TaskCompletionSource();
+        _deployment.BeforeRemove = removed.Task;
+        _deployment.Packages.Add(new("own", _package.Directory, IsDirectoryGone: false, new Version(1, 0, 0, 0)));
+        var change = _package.RegisterAsync(default);
+        _deployment.DeveloperMode = true;
+
+        _package.SettleRegistration().Should().BeTrue();
+        _package.IsClassicOnly().Should().BeTrue();
+        await _package.RegisterAsync(default);
+        _classic.IsRegistered().Should().BeTrue();
+
+        removed.SetResult();
+        await change;
+        _classic.IsRegistered().Should().BeTrue();
+        _package.IsOutdated().Should().BeTrue();
+        await _package.RegisterAsync(default);
+        _deployment.Packages.Should().ContainSingle();
+        _classic.IsRegistered().Should().BeFalse();
+    }
+
+    /// <summary>断られた版では、ほかのフォルダのパッケージを外せずに登録し直しても、パッケージの登録は試し直さない。</summary>
+    [Fact]
+    public async Task RegisterAsync_断られた版では試し直さない()
+    {
+        _deployment.DeveloperMode = true;
+        _deployment.Packages.Add(new("other", AppContext.BaseDirectory, IsDirectoryGone: false, new Version(1, 0, 0, 0)));
+        _deployment.BeforeChange = () => throw new InvalidOperationException("方針で禁止");
+        await _package.RegisterAsync(default);
+        _package.IsOutdated().Should().BeTrue();
+
+        await _package.RegisterAsync(default);
+
+        _deployment.RegisterCount.Should().Be(1);
+        _classic.IsRegistered().Should().BeTrue();
+    }
+
+    /// <summary>まだあるほかのフォルダの従来の登録は、無くなったフォルダのパッケージが残っていても、奪わない。</summary>
+    [Fact]
+    public void IsOutdated_ほかのフォルダの従来の登録は奪わない()
+    {
+        new ClassicContextMenu(AppContext.BaseDirectory, _registry.Root).Register();
+        _deployment.Packages.Add(new("gone", null, IsDirectoryGone: true, new Version(1, 0, 0, 0)));
+
+        _package.IsOutdated().Should().BeFalse();
+    }
+
     /// <summary>起動時の登録し直しで、登録は済んだのに処理が戻らなくても、二重に出たままにしない。</summary>
     [Fact]
     public async Task 起動時の登録し直しが戻らなくても二重に出たままにしない()

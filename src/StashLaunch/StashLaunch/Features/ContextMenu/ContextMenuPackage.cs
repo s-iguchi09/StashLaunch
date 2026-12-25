@@ -36,6 +36,9 @@ public class ContextMenuPackage
     /// <summary>ログの出力先。</summary>
     private readonly ILogger _logger;
 
+    /// <summary>このフォルダのパッケージを外している途中かどうか。一覧にまだ載っていても、これから消えるものとして扱う。</summary>
+    private volatile bool _isRemovingOwnPackage;
+
     /// <summary>
     /// 本体のフォルダを置き場所として初期化する。
     /// </summary>
@@ -105,10 +108,10 @@ public class ContextMenuPackage
     /// 項目が最初のメニューには出ず、「その他のオプションを確認」の中だけに出るかを返す。
     /// </summary>
     /// <returns>
-    /// 従来のメニューだけに登録していれば <see langword="true"/>。開発者モードでなければ、外しきれていないパッケージは数えない。
+    /// 従来のメニューだけに登録していれば <see langword="true"/>。開発者モードでないときと、外している途中のパッケージは数えない。
     /// </returns>
     public virtual bool IsClassicOnly() =>
-        _classic.IsRegistered() && (!_deployment.IsDeveloperMode() || !IsPackageRegistered());
+        _classic.IsRegistered() && (_isRemovingOwnPackage || !_deployment.IsDeveloperMode() || !IsPackageRegistered());
 
     /// <summary>
     /// このフォルダのパッケージが登録されているかを返す。
@@ -135,7 +138,8 @@ public class ContextMenuPackage
         foreach (var package in _deployment.Find().Where(package => !usesPackage || !IsThisDirectory(package)))
             await TryRemoveAsync(package, cancellationToken);
 
-        if (!usesPackage)
+        // この版で断られていれば、従来の登録のまま使う。上で外す処理だけを、起動するたびに試す
+        if (!usesPackage || (_classic.IsRefused(ReadManifestVersion()) && !IsPackageRegistered()))
             return;
 
         try
@@ -155,6 +159,10 @@ public class ContextMenuPackage
             _logger.LogWarning(ex, "パッケージを登録し直せなかったので、前の版の登録のまま使います。");
         }
 
+        // 前の切り替えの、パッケージを外す処理がまだ終わっていなければ、従来の登録を残す。残りは次の起動で行う
+        if (_isRemovingOwnPackage)
+            return;
+
         // パッケージの項目は従来のメニューにも出るので、ほかのフォルダの登録も外して、二重に出ないようにする
         _classic.Remove();
     }
@@ -167,12 +175,12 @@ public class ContextMenuPackage
 
     /// <summary>
     /// このフォルダの今の版のパッケージが登録済みなら、残っている従来の登録を外して、切り替えを終える。
-    /// 開発者モードでなければ、パッケージはこれから外すものなので、従来の登録を残す。
+    /// 開発者モードでないときと、パッケージを外している途中なら、パッケージはこれから消えるので、従来の登録を残す。
     /// </summary>
     /// <returns>登録済みで、切り替えを終えたら <see langword="true"/>。</returns>
     private bool FinishRegistration()
     {
-        if (!_deployment.IsDeveloperMode())
+        if (_isRemovingOwnPackage || !_deployment.IsDeveloperMode())
             return false;
 
         var version = ReadManifestVersion();
@@ -191,13 +199,21 @@ public class ContextMenuPackage
     /// <returns>外し終えるか、あきらめたら完了するタスク。</returns>
     private async Task TryRemoveAsync(RegisteredPackage package, CancellationToken cancellationToken)
     {
+        var isOwn = IsThisDirectory(package);
         try
         {
+            if (isOwn)
+                _isRemovingOwnPackage = true;
             await _deployment.RemoveAsync(package.FullName, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "前に登録したパッケージを外せませんでした。{Package}", package.FullName);
+        }
+        finally
+        {
+            if (isOwn)
+                _isRemovingOwnPackage = false;
         }
     }
 
@@ -249,6 +265,9 @@ public class ContextMenuPackage
 
         if (packages.FirstOrDefault(IsThisDirectory) is { } own)
             return !_deployment.IsDeveloperMode() || own.Version != ReadManifestVersion();
+
+        if (_classic.IsRegisteredElsewhere())
+            return false;
 
         return packages.Count > 0 ? packages.All(package => package.IsDirectoryGone) : _classic.IsOrphaned();
     }
