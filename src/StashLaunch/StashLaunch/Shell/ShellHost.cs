@@ -53,7 +53,10 @@ public sealed class ShellHost : IDisposable
         var host = BuildHost(application, paths, singleInstance);
         var recorder = host.Services.GetRequiredService<UnhandledExceptionRecorder>();
         recorder.Attach(application);
-        WpfProviderInitializer.SetDefaultObservableSystem(recorder.Record);
+
+        // WpfProviderInitializer は使わない。画面の更新のたびに知らせを受ける仕組みも入り、窓を隠していても描画が続いて CPU を使うため
+        ObservableSystem.RegisterUnhandledExceptionHandler(recorder.Record);
+        ObservableSystem.DefaultTimeProvider = new WpfDispatcherTimeProvider();
 
         FluentTheme.Apply(application);
         host.Start();

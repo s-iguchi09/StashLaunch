@@ -13,13 +13,16 @@
     Height="492"
     d:DataContext="{d:DesignInstance Type=shell:MainWindowViewModel}"
     Background="Transparent"
-    FocusManager.FocusedElement="{Binding ElementName=SearchBox}"
     ResizeMode="CanResize"
     ShowInTaskbar="True"
     Topmost="True"
     WindowStartupLocation="Manual"
     WindowStyle="None"
     mc:Ignorable="d">
+    <!--
+        FocusManager.FocusedElement は指定しない。隠したまま表示したときに、見えない窓が前面になって入力を奪うため。
+        検索欄へは、窓を出すときに LauncherWindowService がフォーカスを移す。
+    -->
     <!--  ResizeMode を NoResize にすると Acrylic が単色になるため、CanResize のまま枠の幅を 0 にして大きさの変更を防ぐ。  -->
     <WindowChrome.WindowChrome>
         <WindowChrome
