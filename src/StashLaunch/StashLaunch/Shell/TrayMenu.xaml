@@ -13,13 +13,15 @@
         AutomationProperties.AutomationId="TrayShow"
         Command="{Binding ShowCommand}"
         Header="表示" />
-    <!--  Fluent のメニューは、IsCheckable を付けないと印を描かない。  -->
+    <!--
+        Fluent のメニューは、IsCheckable を付けないと印を描かない。
+        支援技術からの切り替えでは Command が実行されず印だけが変わるので、Command は使わず、印の値で受ける。
+    -->
     <MenuItem
         AutomationProperties.AutomationId="TrayContextMenu"
-        Command="{Binding ToggleContextMenuCommand}"
         Header="右クリックメニューに表示"
         IsCheckable="True"
-        IsChecked="{Binding IsInContextMenu.Value, Mode=OneWay}"
+        IsChecked="{Binding IsInContextMenu.Value, Mode=TwoWay}"
         IsEnabled="{Binding CanToggleContextMenu.Value}" />
     <MenuItem
         AutomationProperties.AutomationId="TraySettings"

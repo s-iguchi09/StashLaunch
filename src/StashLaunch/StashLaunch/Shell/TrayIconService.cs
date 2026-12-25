@@ -3,7 +3,6 @@ using R3;
 using StashLaunch.Shared.Interop;
 using System.Runtime.InteropServices;
 using System.Windows.Controls.Primitives;
-using System.Windows.Media;
 
 namespace StashLaunch.Shell;
 
@@ -208,19 +207,34 @@ public sealed class TrayIconService : IDisposable
     /// <param name="y">出す位置(縦)。物理ピクセル。</param>
     private void ShowMenu(int x, int y)
     {
-        // 印の付く項目は、選ぶと印が自分で反転する。切り替えに失敗したときにずれないよう、出すたびに作り直す
+        // 出すことは少ないので、持ち続けずに毎回作る
         var menu = new TrayMenu { DataContext = _menuViewModel };
 
         // キーで開いたときはカーソルが離れているので、カーソルではなく、渡された位置に出す
-        var scale = VisualTreeHelper.GetDpi(menu);
+        var scale = GetPrimaryMonitorScale();
         menu.Placement = PlacementMode.AbsolutePoint;
-        menu.HorizontalOffset = x / scale.DpiScaleX;
-        menu.VerticalOffset = y / scale.DpiScaleY;
+        menu.HorizontalOffset = x / scale;
+        menu.VerticalOffset = y / scale;
 
         // 前面に出しておかないと、メニューの外をクリックしても閉じない。
         // 出した後にメニューの窓を前面に出すと、メニューがすぐ閉じるので、出す前に、通知を受け取る窓を前面に出す
         User32.SetForegroundWindow(_messageWindow.Handle);
         menu.IsOpen = true;
+    }
+
+    /// <summary>
+    /// 主画面の、今の表示倍率を調べる。
+    /// </summary>
+    /// <remarks>
+    /// まだ出していないメニューの位置には、WPF が主画面の今の倍率を掛ける。
+    /// <see cref="System.Windows.Media.VisualTreeHelper.GetDpi"/> は起動したときの倍率を返すので、途中で変えられると食い違う。
+    /// </remarks>
+    /// <returns>表示倍率。調べられなければ 1。</returns>
+    private static double GetPrimaryMonitorScale()
+    {
+        const double defaultDpi = 96;
+        var monitor = User32.MonitorFromPoint(default, User32.MONITOR_DEFAULTTOPRIMARY);
+        return User32.GetDpiForMonitor(monitor, 0, out var dpi, out _) == 0 ? dpi / defaultDpi : 1;
     }
 
     /// <summary>
