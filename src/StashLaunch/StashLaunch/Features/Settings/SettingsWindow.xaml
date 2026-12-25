@@ -61,6 +61,15 @@
                 Foreground="{DynamicResource SystemFillColorCriticalBrush}"
                 Text="{Binding StartupMessage.Value}"
                 TextWrapping="Wrap" />
+            <CheckBox
+                Margin="0,8,0,0"
+                AutomationProperties.AutomationId="AutoUpdate"
+                Content="新しい版を自動で確かめて更新する"
+                IsChecked="{Binding AutoUpdate.Value}" />
+            <TextBlock
+                Margin="28,0,0,0"
+                Style="{StaticResource Note}"
+                Text="起動したときに GitHub で確かめます。修正だけの版は裏で取得し、次に起動したときに入れ替えます。" />
 
             <!--  呼び出し  -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="呼び出し" />

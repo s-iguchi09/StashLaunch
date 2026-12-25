@@ -39,4 +39,27 @@ public class AppPathsTests
 
         new AppPaths(directory.ToUpperInvariant() + Path.DirectorySeparatorChar).InstanceName.Should().Be("StashLaunch");
     }
+
+    /// <summary>環境変数の相対パスは、後で作業フォルダが変わっても同じ場所を指すよう、絶対パスに書き換える。</summary>
+    /// <param name="value">環境変数の値。</param>
+    [Theory]
+    [InlineData("relative-data")]
+    [InlineData(null)]
+    public void 環境変数の相対パスを絶対パスに書き換える(string? value)
+    {
+        var original = Environment.GetEnvironmentVariable(AppPaths.DataDirectoryVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(AppPaths.DataDirectoryVariable, value);
+
+            AppPaths.FixEnvironment();
+
+            Environment.GetEnvironmentVariable(AppPaths.DataDirectoryVariable)
+                .Should().Be(value is null ? null : Path.GetFullPath(value));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(AppPaths.DataDirectoryVariable, original);
+        }
+    }
 }

@@ -35,8 +35,11 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <summary>ファイルの読み直しと保存を、同時に 1 つだけ行うための鍵。</summary>
     private readonly Lock _gate = new();
 
-    /// <summary>現在の設定。<see cref="Load"/> を呼ぶまでは既定値。</summary>
-    public AppSettings Current { get; private set; } = new();
+    /// <summary>
+    /// 現在の設定。<see cref="Load"/> を呼ぶまでは既定値。
+    /// 自動の更新だけは、利用者が切っているかもしれないので、読み終えるまで切っておく。
+    /// </summary>
+    public AppSettings Current { get; private set; } = new() { AutoUpdate = false };
 
     /// <summary>保存して設定が変わったときに、新しい設定を流す。保存した呼び出し元のスレッドで流れる。</summary>
     public Observable<AppSettings> Changed => _changed;
@@ -44,27 +47,51 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <summary>
     /// 設定を読み込む。ファイルが無ければ、編集の元になるよう既定値で作る。
     /// 壊れていて読めないときは既定値を使い、利用者が直せるようファイルはそのまま残す。
+    /// 自動の更新だけは、利用者が切っていたかもしれないので、選び直すまで切っておく。
     /// </summary>
     /// <returns>読み込めた、または新しく作るときは <see langword="true"/>。壊れていて既定値にしたときは <see langword="false"/>。</returns>
     public bool Load()
     {
-        Current = new();
         _loadFailed = false;
         try
         {
-            if (!File.Exists(paths.SettingsFile))
-            {
-                CreateDefaultFile();
-                return true;
-            }
-
-            Current = Read();
+            Current = Read(paths);
+            return true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // File.Exists は読む権限が無いときも false を返すので、読んでみて、無いとはっきりわかったときだけ作る
+            Current = new();
+            CreateDefaultFile();
             return true;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "設定を読み込めないため、既定値で起動します。ファイル: {Path}", paths.SettingsFile);
+            Current = new() { AutoUpdate = false };
             _loadFailed = true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 常駐を始める前に、新しい版へ自動で更新してよいかだけを読む。ファイルは作らない。
+    /// </summary>
+    /// <param name="paths">データの置き場所。</param>
+    /// <returns>更新してよければ <see langword="true"/>。設定を読めず、利用者の選んだ値がわからないときは <see langword="false"/>。</returns>
+    public static bool ReadAutoUpdate(AppPaths paths)
+    {
+        try
+        {
+            return Read(paths).AutoUpdate;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // File.Exists は読む権限が無いときも false を返すので、読んでみて、無いとはっきりわかったときだけ既定値にする
+            return new AppSettings().AutoUpdate;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
             return false;
         }
     }
@@ -135,11 +162,12 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <summary>
     /// 設定ファイルを読む。
     /// </summary>
+    /// <param name="paths">データの置き場所。</param>
     /// <returns>読んだ設定。null と書かれた項目は既定値にする。</returns>
     /// <exception cref="JsonException">中身が壊れているとき。</exception>
     /// <exception cref="IOException">読めなかったとき。</exception>
     /// <exception cref="UnauthorizedAccessException">読む権限が無いとき。</exception>
-    private AppSettings Read()
+    private static AppSettings Read(AppPaths paths)
     {
         var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(paths.SettingsFile), JsonOptions)
             ?? throw new JsonException("設定の中身が null です。");
@@ -164,7 +192,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
 
         try
         {
-            return Read();
+            return Read(paths);
         }
         catch (JsonException ex)
         {

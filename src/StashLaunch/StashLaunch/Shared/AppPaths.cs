@@ -52,6 +52,9 @@ public sealed class AppPaths
     /// <summary>アイコンのキャッシュを置くフォルダの絶対パス。</summary>
     public string IconCacheDirectory => Path.Combine(DataDirectory, "icons");
 
+    /// <summary>データベースの控えを置くフォルダの絶対パス。</summary>
+    public string BackupDirectory => Path.Combine(DataDirectory, "backups");
+
     /// <summary>多重起動の判定に使う名前。データの置き場所ごとに異なる。</summary>
     public string InstanceName { get; }
 
@@ -61,4 +64,14 @@ public sealed class AppPaths
     /// <returns>決まった置き場所。</returns>
     public static AppPaths FromEnvironment() =>
         new(Environment.GetEnvironmentVariable(DataDirectoryVariable));
+
+    /// <summary>
+    /// 環境変数の置き場所を、今の作業フォルダから見た絶対パスに書き換える。
+    /// 更新のときに別の作業フォルダで起動されるプロセスも、同じ置き場所を使うようにする。
+    /// </summary>
+    public static void FixEnvironment()
+    {
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(DataDirectoryVariable)))
+            Environment.SetEnvironmentVariable(DataDirectoryVariable, FromEnvironment().DataDirectory);
+    }
 }

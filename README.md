@@ -53,7 +53,7 @@ Windows の開発者モードがオフのときは、「その他のオプショ
 
 設定の窓は、トレイのメニューの「設定」か、窓の右上の歯車から開きます。「Windows の起動時に始める」をオンにすると、サインインしたときに常駐を始めます（既定はオフ）。この設定は `settings.json` ではなく、Windows の登録（レジストリの `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）に書きます。
 
-`%AppData%\StashLaunch\settings.json` を編集し、StashLaunch を起動し直すと反映されます。ファイルが壊れているときは既定値で起動します。
+`%AppData%\StashLaunch\settings.json` を編集し、StashLaunch を起動し直すと反映されます。ファイルが壊れているときは既定値で起動します。ただし、自動の更新は切っていたかもしれないので、設定の窓で選び直すか、ファイルを直して起動し直すまで行いません。
 
 ```json
 {
@@ -91,6 +91,8 @@ dotnet test "tests\StashLaunch.Tests\StashLaunch.Tests.csproj"
 ```powershell
 powershell -ExecutionPolicy Bypass -File installer\pack.ps1
 ```
+
+インストーラーで入れたものは、起動したときに GitHub で新しい版を確かめます。修正だけの版（3桁目が上がった版）は裏で取得し、次に起動したときに入れ替えます。入れ替える前に、データベースの控えを `%AppData%\StashLaunch\backups` に取ります（新しい3つを残します）。空き容量が足りないなどで控えを取れなかったときも、入れ替えは行い、ログに残します。設定の「新しい版を自動で確かめて更新する」を外すと、どれも行いません。
 
 アンインストールすると、自動起動と右クリックメニューの登録も外れます。`%AppData%\StashLaunch` の設定と登録した項目は残ります。
 

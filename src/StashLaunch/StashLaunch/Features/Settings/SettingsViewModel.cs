@@ -113,6 +113,7 @@ public sealed class SettingsViewModel : IDisposable
             CreateSummonPlace(current, ScreenPlace.Bottom, "下の端", 2, 1),
             CreateSummonPlace(current, ScreenPlace.BottomRight, "右下の隅", 2, 2),
         ];
+        AutoUpdate = Bind(current.AutoUpdate, (settings, value) => settings with { AutoUpdate = value });
         AutoHide = Bind(current.AutoHide, (settings, value) => settings with { AutoHide = value });
         DetectClipboard = Bind(current.DetectClipboard, (settings, value) => settings with { DetectClipboard = value });
         ShowFrequentTab = Bind(current.ShowFrequentTab, (settings, value) => settings with { ShowFrequentTab = value });
@@ -265,6 +266,9 @@ public sealed class SettingsViewModel : IDisposable
 
     /// <summary>Windows の起動時に始める設定を変えられなかったときのお知らせ。無ければ空。</summary>
     public BindableReactiveProperty<string> StartupMessage { get; }
+
+    /// <summary>新しい版を自動で確かめ、更新するかどうか。</summary>
+    public BindableReactiveProperty<bool> AutoUpdate { get; }
 
     /// <summary>アプリの名前と版。</summary>
     public string VersionText { get; } = $"StashLaunch {typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3)}";

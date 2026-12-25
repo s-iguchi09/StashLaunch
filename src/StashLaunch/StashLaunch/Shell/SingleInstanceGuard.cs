@@ -39,13 +39,81 @@ public sealed class SingleInstanceGuard : IDisposable
     /// <returns>1つ目の起動なら目印。すでに起動しているときは <see langword="null"/>。</returns>
     public static SingleInstanceGuard? TryAcquire(AppPaths paths)
     {
-        var mutex = new Mutex(initiallyOwned: false, $@"Local\{paths.InstanceName}", out var createdNew);
+        var mutex = new Mutex(initiallyOwned: false, GetMutexName(paths), out var createdNew);
         if (createdNew)
             return new(mutex);
 
         mutex.Dispose();
         return null;
     }
+
+    /// <summary>
+    /// すでに常駐しているかを調べる。目印は取らない。
+    /// </summary>
+    /// <param name="paths">データの置き場所。</param>
+    /// <returns>常駐していれば <see langword="true"/>。確かめられないときも、常駐しているものとする。</returns>
+    public static bool IsRunning(AppPaths paths)
+    {
+        try
+        {
+            if (!Mutex.TryOpenExisting(GetMutexName(paths), out var mutex))
+                return false;
+
+            mutex.Dispose();
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// 同じ実行ファイルから起動した、ほかのプロセスがあるかを調べる。データの置き場所は問わない。
+    /// </summary>
+    /// <param name="executable">実行ファイルの絶対パス。<see cref="Kernel32.GetProcessPath"/> と同じ書き方のもの。</param>
+    /// <returns>あれば <see langword="true"/>。同じ名前のプロセスの場所を確かめられないときも、あるものとする。</returns>
+    public static bool HasOtherProcess(string executable) => HasOtherProcess(executable, Environment.ProcessId);
+
+    /// <summary>
+    /// 同じ実行ファイルから起動した、指定したもの以外のプロセスがあるかを調べる。
+    /// </summary>
+    /// <param name="executable">実行ファイルの絶対パス。</param>
+    /// <param name="ownProcessId">数えないプロセスの番号。</param>
+    /// <returns>あれば <see langword="true"/>。同じ名前のプロセスの場所を確かめられないときも、あるものとする。</returns>
+    internal static bool HasOtherProcess(string executable, int ownProcessId)
+    {
+        var found = false;
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(executable)))
+        {
+            using (process)
+            {
+                if (found || process.Id == ownProcessId)
+                    continue;
+
+                try
+                {
+                    // Process.MainModule は使わない。起動の途中のプロセスで、null や ntdll.dll を返すことがあるため。
+                    // 場所がわからないときは、調べている間に終了したのでなければ、あるものとする
+                    var file = Kernel32.GetProcessPath(process.Id);
+                    found = (file is null || string.Equals(file, executable, StringComparison.OrdinalIgnoreCase)) && !process.HasExited;
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    found = true;
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// 1つ目の起動であることを示す目印の名前を返す。
+    /// </summary>
+    /// <param name="paths">データの置き場所。</param>
+    /// <returns>目印の名前。</returns>
+    private static string GetMutexName(AppPaths paths) => $@"Local\{paths.InstanceName}";
 
     /// <summary>
     /// 通知を受け取る窓のタイトルを返す。

@@ -160,7 +160,7 @@ public sealed class ShellController(
         window.Prepare();
         tray.Add();
         if (!settings.Load())
-            tray.ShowWarning("設定を読み込めませんでした", "settings.json が壊れているため、既定の設定で動いています。");
+            tray.ShowWarning("設定を読み込めませんでした", "settings.json が壊れているため、既定の設定で動いています。自動の更新は、設定の窓で選び直すまで行いません。");
         ApplyDisplaySettings(settings.Current);
         RegisterHotkey();
 

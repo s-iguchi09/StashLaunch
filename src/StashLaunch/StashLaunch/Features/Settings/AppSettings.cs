@@ -105,6 +105,9 @@ public sealed record AppSettings
     /// <summary>グリッドで、アイコンの下に名前を出すか。出さないときは説明(ツールチップ)だけにする。</summary>
     public bool ShowLabels { get; init; } = true;
 
+    /// <summary>新しい版を自動で確かめ、更新するか。</summary>
+    public bool AutoUpdate { get; init; } = true;
+
     /// <summary>窓を出したときに開くタブ。</summary>
     public InitialTab InitialTab { get; init; } = InitialTab.FirstTab;
 
