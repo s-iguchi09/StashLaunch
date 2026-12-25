@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using R3;
 using StashLaunch.Features.Settings;
 using StashLaunch.Features.Updating;
+using StashLaunch.Shared;
 using StashLaunch.Shared.Mediator;
 using System.IO;
 using System.Net.Http;
@@ -64,13 +66,32 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         _offer.Current.Value.Should().NotBeNull();
     }
 
-    /// <summary>手で自動更新を切っていたことが、選んだことを保存したときにわかったら、更新したことにしない。</summary>
+    /// <summary>取得している間に設定のファイルを手で書き換えて自動更新を切ったら、選んだことを保存したときにわかり、更新したことにしない。</summary>
     [Fact]
     public async Task 保存したときに切られていたら更新しない()
     {
-        _mediator.OnSaved = () => _offer.Current.Value = null;
+        var directory = Directory.CreateTempSubdirectory("StashLaunchTests");
+        try
+        {
+            var paths = new AppPaths(directory.FullName);
+            using var store = new SettingsStore(paths, NullLogger<SettingsStore>.Instance);
+            store.Load();
+            _mediator.Store = store;
 
-        (await DownloadAsync(now: false)).Should().BeFalse();
+            // 常駐しているときと同じく、自動更新を切った知らせで、選んでもらう版を無しにする
+            using var subscription = store.Changed
+                .Where(settings => !settings.AutoUpdate)
+                .Subscribe(_ => _offer.Current.Value = null);
+            _updater.OnDownload = () => File.WriteAllText(paths.SettingsFile, """{ "autoUpdate": false }""");
+
+            (await DownloadAsync(now: false)).Should().BeFalse();
+
+            SettingsStore.ReadBeforeStart(paths)!.ApprovedVersion.Should().BeNull();
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     /// <summary>取得している間に自動の更新を切られたら、入れ替えを頼まず、次に起動したときにも入れ替えない。</summary>
@@ -147,8 +168,8 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         /// <summary>保存できるかどうか。</summary>
         public bool CanSave { get; set; } = true;
 
-        /// <summary>保存した直後に行うこと。</summary>
-        public Action? OnSaved { get; set; }
+        /// <summary>本物の設定に保存するときの保存先。無ければ <see cref="Settings"/> だけを変える。</summary>
+        public SettingsStore? Store { get; set; }
 
         /// <summary>変えた設定。</summary>
         public AppSettings Settings { get; private set; } = new();
@@ -162,9 +183,11 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         /// <returns>保存できるかどうか。</returns>
         public ValueTask<T> SendAsync<T>(ICommand<T> command, CancellationToken cancellationToken = default)
         {
+            if (Store is not null)
+                return (ValueTask<T>)(object)new SaveSettingsCommandHandler(Store).HandleAsync((SaveSettingsCommand)(object)command, cancellationToken);
+
             if (CanSave)
                 Settings = ((SaveSettingsCommand)(object)command).Change(Settings);
-            OnSaved?.Invoke();
             return ValueTask.FromResult((T)(object)CanSave);
         }
 
