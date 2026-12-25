@@ -39,13 +39,41 @@ public sealed class SingleInstanceGuard : IDisposable
     /// <returns>1つ目の起動なら目印。すでに起動しているときは <see langword="null"/>。</returns>
     public static SingleInstanceGuard? TryAcquire(AppPaths paths)
     {
-        var mutex = new Mutex(initiallyOwned: false, $@"Local\{paths.InstanceName}", out var createdNew);
+        var mutex = new Mutex(initiallyOwned: false, GetMutexName(paths), out var createdNew);
         if (createdNew)
             return new(mutex);
 
         mutex.Dispose();
         return null;
     }
+
+    /// <summary>
+    /// すでに常駐しているかを調べる。目印は取らない。
+    /// </summary>
+    /// <param name="paths">データの置き場所。</param>
+    /// <returns>常駐していれば <see langword="true"/>。確かめられないときも、常駐しているものとする。</returns>
+    public static bool IsRunning(AppPaths paths)
+    {
+        try
+        {
+            if (!Mutex.TryOpenExisting(GetMutexName(paths), out var mutex))
+                return false;
+
+            mutex.Dispose();
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// 1つ目の起動であることを示す目印の名前を返す。
+    /// </summary>
+    /// <param name="paths">データの置き場所。</param>
+    /// <returns>目印の名前。</returns>
+    private static string GetMutexName(AppPaths paths) => $@"Local\{paths.InstanceName}";
 
     /// <summary>
     /// 通知を受け取る窓のタイトルを返す。

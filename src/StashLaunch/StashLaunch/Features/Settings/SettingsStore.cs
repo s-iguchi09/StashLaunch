@@ -58,13 +58,30 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
                 return true;
             }
 
-            Current = Read();
+            Current = Read(paths);
             return true;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "設定を読み込めないため、既定値で起動します。ファイル: {Path}", paths.SettingsFile);
             _loadFailed = true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 常駐を始める前に、新しい版へ自動で更新してよいかだけを読む。ファイルは作らない。
+    /// </summary>
+    /// <param name="paths">データの置き場所。</param>
+    /// <returns>更新してよければ <see langword="true"/>。設定を読めず、利用者の選んだ値がわからないときは <see langword="false"/>。</returns>
+    public static bool ReadAutoUpdate(AppPaths paths)
+    {
+        try
+        {
+            return !File.Exists(paths.SettingsFile) || Read(paths).AutoUpdate;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
             return false;
         }
     }
@@ -135,11 +152,12 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <summary>
     /// 設定ファイルを読む。
     /// </summary>
+    /// <param name="paths">データの置き場所。</param>
     /// <returns>読んだ設定。null と書かれた項目は既定値にする。</returns>
     /// <exception cref="JsonException">中身が壊れているとき。</exception>
     /// <exception cref="IOException">読めなかったとき。</exception>
     /// <exception cref="UnauthorizedAccessException">読む権限が無いとき。</exception>
-    private AppSettings Read()
+    private static AppSettings Read(AppPaths paths)
     {
         var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(paths.SettingsFile), JsonOptions)
             ?? throw new JsonException("設定の中身が null です。");
@@ -164,7 +182,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
 
         try
         {
-            return Read();
+            return Read(paths);
         }
         catch (JsonException ex)
         {

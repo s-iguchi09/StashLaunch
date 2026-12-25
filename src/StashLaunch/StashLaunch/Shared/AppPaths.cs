@@ -52,6 +52,9 @@ public sealed class AppPaths
     /// <summary>アイコンのキャッシュを置くフォルダの絶対パス。</summary>
     public string IconCacheDirectory => Path.Combine(DataDirectory, "icons");
 
+    /// <summary>データベースの控えを置くフォルダの絶対パス。</summary>
+    public string BackupDirectory => Path.Combine(DataDirectory, "backups");
+
     /// <summary>多重起動の判定に使う名前。データの置き場所ごとに異なる。</summary>
     public string InstanceName { get; }
 

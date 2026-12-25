@@ -1,4 +1,6 @@
 using StashLaunch.Features.Installation;
+using StashLaunch.Features.Updating;
+using StashLaunch.Shared;
 using Velopack;
 
 namespace StashLaunch;
@@ -14,9 +16,12 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        // アンインストールの前に呼ばれたときは、後始末をして、ここで終わる
+        // アンインストールや更新の前に呼ばれたときは、その処理をして、ここで終わる。
+        // 取得しておいた新しい版があれば、入れ替えてから起動し直す
         VelopackApp.Build()
             .OnBeforeUninstallFastCallback(_ => UninstallCleanup.RunForThisInstallation())
+            .OnBeforeUpdateFastCallback(_ => UpdateStartup.BackUpDatabase())
+            .SetAutoApplyOnStartup(UpdateStartup.CanApply(AppPaths.FromEnvironment()))
             .Run();
 
         var app = new App();
