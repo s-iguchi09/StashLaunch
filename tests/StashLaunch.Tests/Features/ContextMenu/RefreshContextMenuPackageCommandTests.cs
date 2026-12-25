@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using Microsoft.Extensions.Logging.Abstractions;
 using StashLaunch.Features.ContextMenu;
 using System.IO;
@@ -63,7 +64,7 @@ public sealed class RefreshContextMenuPackageCommandTests
                 Path.Combine(directory.FullName, "AppxManifest.xml"),
                 $"<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\"><Identity Name=\"StashLaunch\" Version=\"{version}\" /></Package>");
 
-            new ContextMenuPackage(directory.FullName).ReadManifestVersion().Should().Be(version);
+            new ContextMenuPackage(directory.FullName, new FakeDeployment(), Registry.CurrentUser).ReadManifestVersion().Should().Be(version);
         }
         finally
         {
@@ -74,7 +75,7 @@ public sealed class RefreshContextMenuPackageCommandTests
     /// <summary>
     /// 実際には登録しない、右クリックメニューのパッケージ。
     /// </summary>
-    private sealed class FakePackage() : ContextMenuPackage(AppContext.BaseDirectory)
+    private sealed class FakePackage() : ContextMenuPackage(AppContext.BaseDirectory, new FakeDeployment(), Registry.CurrentUser)
     {
         /// <summary>登録が古いかどうか。</summary>
         public bool Outdated { get; init; }
@@ -96,6 +97,9 @@ public sealed class RefreshContextMenuPackageCommandTests
 
         /// <summary>登録が古いかを返す。</summary>
         public override bool IsOutdated() => Outdated;
+
+        /// <summary>項目を出せる登録は無いとする。</summary>
+        public override bool SettleRegistration() => false;
 
         /// <summary>登録した回数を数える。</summary>
         public override Task RegisterAsync(CancellationToken cancellationToken)

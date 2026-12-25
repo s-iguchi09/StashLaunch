@@ -1,3 +1,5 @@
+using Microsoft.Win32;
+using StashLaunch.Tests.Features.ContextMenu;
 using Microsoft.Extensions.Logging.Abstractions;
 using StashLaunch.Features.ContextMenu;
 using StashLaunch.Features.Installation;
@@ -49,6 +51,19 @@ public sealed class UninstallCleanupTests
         startup.Command.Should().BeNull();
     }
 
+    /// <summary>自動起動の登録を消せなくても、例外を出さず、右クリックメニューの登録と隠す印は消す。</summary>
+    [Fact]
+    public void Run_自動起動の登録を消せなくても残りを続ける()
+    {
+        var startup = new FakeStartupEntry { Command = SetStartupEnabledCommandHandler.CommandLine, FailsToDelete = true };
+        var package = new FakePackage();
+
+        Run(package, startup);
+
+        package.UnregisterCount.Should().Be(1);
+        package.Hidden.Should().BeFalse();
+    }
+
     /// <summary>
     /// 後始末をする。
     /// </summary>
@@ -60,7 +75,7 @@ public sealed class UninstallCleanupTests
     /// <summary>
     /// 実際には登録を変えない、右クリックメニューのパッケージ。
     /// </summary>
-    private sealed class FakePackage() : ContextMenuPackage(AppContext.BaseDirectory)
+    private sealed class FakePackage() : ContextMenuPackage(AppContext.BaseDirectory, new FakeDeployment(), Registry.CurrentUser)
     {
         /// <summary>別のフォルダの登録が残ることにするかどうか。</summary>
         public bool OthersRemain { get; init; }

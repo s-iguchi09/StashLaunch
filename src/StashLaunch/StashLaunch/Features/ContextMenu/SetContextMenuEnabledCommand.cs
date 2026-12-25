@@ -15,7 +15,8 @@ public sealed record SetContextMenuEnabledCommand(bool Enabled) : ICommand<Conte
 /// </summary>
 /// <param name="Succeeded">できたかどうか。</param>
 /// <param name="Reason">できなかった理由(利用者に見せる文)。できたときは空。</param>
-public sealed record ContextMenuChangeResult(bool Succeeded, string Reason);
+/// <param name="IsClassicOnly">出した項目が、「その他のオプションを確認」の中だけに出るかどうか。</param>
+public sealed record ContextMenuChangeResult(bool Succeeded, string Reason, bool IsClassicOnly = false);
 
 /// <summary>
 /// <see cref="SetContextMenuEnabledCommand"/> を処理する。
@@ -72,7 +73,7 @@ public sealed class SetContextMenuEnabledCommandHandler(
             {
                 package.SetHidden(false);
                 logger.LogInformation("右クリックメニューの項目を出しました(登録済み)。");
-                return new(true, string.Empty);
+                return new(true, string.Empty, await IsClassicOnlyAsync(cancellationToken));
             }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or System.Runtime.InteropServices.COMException)
@@ -90,7 +91,7 @@ public sealed class SetContextMenuEnabledCommandHandler(
 
         try
         {
-            logger.LogInformation("右クリックメニューに項目を出すため、パッケージを登録します。");
+            logger.LogInformation("右クリックメニューに項目を出すため、Windows に登録します。");
             var change = Task.Run(() => package.RegisterAsync(cancellationToken), cancellationToken);
             try
             {
@@ -99,20 +100,38 @@ public sealed class SetContextMenuEnabledCommandHandler(
             catch (TimeoutException)
             {
                 // Windows の処理が戻らなくても、登録や解除そのものは済んでいることがある。実際の状態で決める
-                if (!IsUpToDate())
+                if (!await Task.Run(package.SettleRegistration, cancellationToken).WaitAsync(timeout, cancellationToken))
                     throw;
-                logger.LogWarning("右クリックメニューの切り替えが {Seconds} 秒で終わりませんでしたが、切り替わっていました。", timeout.TotalSeconds);
+                logger.LogWarning("右クリックメニューの切り替えが {Seconds} 秒で終わりませんでしたが、項目は出ています。残りの切り替えがあれば、次の起動で行います。", timeout.TotalSeconds);
             }
 
             package.SetHidden(false);
             logger.LogInformation("右クリックメニューに項目を出しました。");
-            return new(true, string.Empty);
+            return new(true, string.Empty, await IsClassicOnlyAsync(cancellationToken));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // 開発者モードが無効なときなど。Windows の理由はログに残す
+            // Windows の理由はログに残す
             logger.LogWarning(ex, "右クリックメニューに項目を出せませんでした。");
-            return new(false, "Windows に登録できませんでした。今は開発者モードが必要です。詳しくはログを確かめてください。");
+            return new(false, "Windows に登録できませんでした。詳しくはログを確かめてください。");
+        }
+    }
+
+    /// <summary>
+    /// 項目が従来のメニューだけに出るかを、UI スレッドの外で調べる。項目はもう出ているので、調べられなくても失敗とはしない。
+    /// </summary>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>従来のメニューだけに出るなら <see langword="true"/>。調べられなければ <see langword="false"/>。</returns>
+    private async Task<bool> IsClassicOnlyAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await Task.Run(package.IsClassicOnly, cancellationToken).WaitAsync(timeout, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "右クリックメニューの項目が出る場所を調べられませんでした。");
+            return false;
         }
     }
 
