@@ -35,7 +35,7 @@ public sealed class OfferedUpdateCommandTests : IDisposable
     [InlineData(false)]
     public async Task 選んだ版を取得する(bool now)
     {
-        await DownloadAsync(now);
+        (await DownloadAsync(now)).Should().BeTrue();
 
         _updater.Downloaded.Should().Be(new Version(1, 3, 0));
         _updater.AppliedAfterExit.Should().Be(now ? new Version(1, 3, 0) : null);
