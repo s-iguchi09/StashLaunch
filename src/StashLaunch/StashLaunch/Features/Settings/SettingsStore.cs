@@ -38,6 +38,11 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <summary>現在の設定。<see cref="Load"/> を呼ぶまでは既定値。</summary>
     public AppSettings Current { get; private set; } = new();
 
+    /// <summary>
+    /// 新しい版へ自動で更新してよいか。設定を読めず、利用者の選んだ値がわからない間は <see langword="false"/>。
+    /// </summary>
+    public bool AllowsAutoUpdate => !_loadFailed && Current.AutoUpdate;
+
     /// <summary>保存して設定が変わったときに、新しい設定を流す。保存した呼び出し元のスレッドで流れる。</summary>
     public Observable<AppSettings> Changed => _changed;
 

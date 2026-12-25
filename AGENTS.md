@@ -82,6 +82,7 @@ Windows 11 用ランチャー。AI エージェント（Claude / その他モデ
 
 - 環境変数 `STASHLAUNCH_DATA_DIR` を設定すると、設定とログの置き場所を差し替えられる。多重起動の判定も置き場所ごとに分かれる。
 - 環境変数 `STASHLAUNCH_LOG_LEVEL` に `Debug` を設定すると、ホットキーの受信時刻と表示処理の所要時間もログに出る。
+- 環境変数 `STASHLAUNCH_UPDATE_SOURCE` にフォルダ（`vpk pack` の出力先）を設定すると、GitHub の代わりにそこから新しい版を探す。配布した版でも効く。インストーラーで入れた本体だけが更新を確かめる。
 - `StashLaunch.ShellVerifier` は実際にキーを入力する。**実行する前に、必ず利用者の了承を取る。**
 
 ## その他

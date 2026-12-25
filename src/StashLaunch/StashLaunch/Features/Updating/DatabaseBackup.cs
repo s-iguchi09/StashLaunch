@@ -44,7 +44,7 @@ public sealed class DatabaseBackup(AppPaths paths, TimeProvider time)
         File.Delete(temporary);
         Copy(temporary);
         File.Move(temporary, file);
-        RemoveOld();
+        RemoveOld(file);
         return file;
     }
 
@@ -75,12 +75,13 @@ public sealed class DatabaseBackup(AppPaths paths, TimeProvider time)
     /// <summary>
     /// 古い控えを消す。自分で付けた名前のものだけを数え、利用者が置いたほかのファイルには触れない。
     /// </summary>
-    private void RemoveOld()
+    /// <param name="latest">今取った控え。PC の時計が戻っていて、名前の順では古く見えても残す。</param>
+    private void RemoveOld(string latest)
     {
         var old = Directory.EnumerateFiles(paths.BackupDirectory, Prefix + "*.db")
-            .Where(IsBackup)
+            .Where(file => IsBackup(file) && !string.Equals(file, latest, StringComparison.OrdinalIgnoreCase))
             .OrderDescending(StringComparer.Ordinal)
-            .Skip(KeepCount);
+            .Skip(KeepCount - 1);
         foreach (var file in old)
             File.Delete(file);
     }

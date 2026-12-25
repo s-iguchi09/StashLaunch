@@ -64,6 +64,19 @@ public sealed class PrepareUpdateCommandTests : IDisposable
         _updater.FindCount.Should().Be(0);
     }
 
+    /// <summary>設定を読めず、自動更新を切っているかわからないときは、確かめない。</summary>
+    [Fact]
+    public async Task 設定を読めなければ確かめない()
+    {
+        File.WriteAllText(Path.Combine(_directory.FullName, "settings.json"), "{ \"autoUpdate\": false, 壊れた設定");
+        _settings.Load().Should().BeFalse();
+        _updater.Next = new Version(1, 2, 4);
+
+        await HandleAsync();
+
+        _updater.FindCount.Should().Be(0);
+    }
+
     /// <summary>確かめている間に自動更新を切られたら、取得しない。</summary>
     [Fact]
     public async Task 確かめている間に切られたら取得しない()

@@ -104,6 +104,20 @@ public sealed class UpdateStartupTests : IDisposable
         Directory.GetFiles(_paths.BackupDirectory).Should().BeEquivalentTo([.. files.Skip(2), mine]);
     }
 
+    /// <summary>PC の時計が戻っていても、今取った控えは消さない。</summary>
+    [Fact]
+    public void Create_時計が戻っていても今の控えを残す()
+    {
+        using (var connection = OpenDatabase(_paths.DatabaseFile))
+            Execute(connection, "CREATE TABLE t (v TEXT);");
+        foreach (var day in Enumerable.Range(10, 3))
+            new DatabaseBackup(_paths, new FixedTime(new(2026, 1, day, 0, 0, 0, TimeSpan.Zero))).Create();
+
+        var file = new DatabaseBackup(_paths, new FixedTime(new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero))).Create();
+
+        Directory.GetFiles(_paths.BackupDirectory).Should().HaveCount(DatabaseBackup.KeepCount).And.Contain(file);
+    }
+
     /// <summary>
     /// データベースを開く。
     /// </summary>
