@@ -20,10 +20,11 @@ internal static class Program
         // 取得しておいた新しい版があれば、入れ替えてから起動し直す
         try
         {
+            AppPaths.FixEnvironment();
             VelopackApp.Build()
                 .OnBeforeUninstallFastCallback(_ => UninstallCleanup.RunForThisInstallation())
                 .OnBeforeUpdateFastCallback(_ => UpdateStartup.BackUpDatabase())
-                .SetAutoApplyOnStartup(UpdateStartup.CanApply(AppPaths.FromEnvironment()))
+                .SetAutoApplyOnStartup(UpdateStartup.CanApply(AppPaths.FromEnvironment(), Environment.ProcessPath!))
                 .Run();
         }
         catch (Exception ex)

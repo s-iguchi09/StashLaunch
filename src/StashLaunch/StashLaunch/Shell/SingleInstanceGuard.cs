@@ -69,6 +69,39 @@ public sealed class SingleInstanceGuard : IDisposable
     }
 
     /// <summary>
+    /// 同じ実行ファイルから起動した、ほかのプロセスがあるかを調べる。データの置き場所は問わない。
+    /// </summary>
+    /// <param name="executable">実行ファイルの絶対パス。</param>
+    /// <returns>あれば <see langword="true"/>。同じ名前のプロセスの場所を確かめられないときも、あるものとする。</returns>
+    public static bool HasOtherProcess(string executable)
+    {
+        var found = false;
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(executable)))
+        {
+            using (process)
+            {
+                if (found || process.Id == Environment.ProcessId)
+                    continue;
+
+                try
+                {
+                    found = string.Equals(process.MainModule?.FileName, executable, StringComparison.OrdinalIgnoreCase);
+                }
+                catch (InvalidOperationException)
+                {
+                    // 調べている間に終了した
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    found = true;
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
     /// 1つ目の起動であることを示す目印の名前を返す。
     /// </summary>
     /// <param name="paths">データの置き場所。</param>

@@ -17,12 +17,15 @@ public static class UpdateStartup
     /// </summary>
     /// <remarks>
     /// 入れ替えるときは、導入先で動いている本体がすべて止められる。常駐しているときの 2 つ目の起動では、入れ替えない。
+    /// データの置き場所を変えて起動した本体も止められるので、同じ実行ファイルのプロセスがあるときも入れ替えない。
     /// </remarks>
     /// <param name="paths">データの置き場所。</param>
+    /// <param name="executable">今動いている実行ファイルの絶対パス。</param>
     /// <returns>入れ替えてよければ <see langword="true"/>。</returns>
-    public static bool CanApply(AppPaths paths) =>
+    public static bool CanApply(AppPaths paths, string executable) =>
         !Kernel32.HasPackageIdentity()
         && !SingleInstanceGuard.IsRunning(paths)
+        && !SingleInstanceGuard.HasOtherProcess(executable)
         && SettingsStore.ReadAutoUpdate(paths);
 
     /// <summary>

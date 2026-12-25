@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using StashLaunch.Features.Updating;
 using StashLaunch.Shared;
 using StashLaunch.Shell;
+using System.Diagnostics;
 using System.IO;
 
 namespace StashLaunch.Tests.Features.Updating;
@@ -16,6 +17,9 @@ public sealed class UpdateStartupTests : IDisposable
 
     /// <summary>データの置き場所。</summary>
     private readonly AppPaths _paths;
+
+    /// <summary>本体の実行ファイルに見立てたパス。</summary>
+    private string Executable => Path.Combine(_directory.FullName, "StashLaunchTestProbe.exe");
 
     /// <summary>
     /// 空のフォルダで始める。
@@ -35,7 +39,7 @@ public sealed class UpdateStartupTests : IDisposable
         if (json is not null)
             File.WriteAllText(_paths.SettingsFile, json);
 
-        UpdateStartup.CanApply(_paths).Should().Be(expected);
+        UpdateStartup.CanApply(_paths, Executable).Should().Be(expected);
         File.Exists(_paths.SettingsFile).Should().Be(json is not null);
     }
 
@@ -44,9 +48,32 @@ public sealed class UpdateStartupTests : IDisposable
     public void CanApply_常駐していれば入れ替えない()
     {
         using (SingleInstanceGuard.TryAcquire(_paths))
-            UpdateStartup.CanApply(_paths).Should().BeFalse();
+            UpdateStartup.CanApply(_paths, Executable).Should().BeFalse();
 
-        UpdateStartup.CanApply(_paths).Should().BeTrue();
+        UpdateStartup.CanApply(_paths, Executable).Should().BeTrue();
+    }
+
+    /// <summary>データの置き場所が違っても、同じ実行ファイルのプロセスがある間は入れ替えない。別のフォルダのものは数えない。</summary>
+    [Fact]
+    public void CanApply_同じ実行ファイルのプロセスがあれば入れ替えない()
+    {
+        File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), Executable);
+
+        // 標準入力を閉じるまで待ち続ける
+        using var process = Process.Start(new ProcessStartInfo(Executable) { RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true })!;
+        try
+        {
+            process.StandardOutput.ReadLine();
+            UpdateStartup.CanApply(_paths, Executable).Should().BeFalse();
+            UpdateStartup.CanApply(_paths, Path.Combine(_directory.FullName, "other", Path.GetFileName(Executable))).Should().BeTrue();
+        }
+        finally
+        {
+            process.Kill();
+            process.WaitForExit();
+        }
+
+        UpdateStartup.CanApply(_paths, Executable).Should().BeTrue();
     }
 
     /// <summary>データベースがまだ無ければ、控えを取らず、フォルダも作らない。</summary>
