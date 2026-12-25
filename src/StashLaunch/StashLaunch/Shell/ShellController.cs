@@ -47,10 +47,13 @@ public sealed class ShellController(
     AppIndex index,
     ContextMenuPipeService contextMenuPipe,
     IMediator mediator,
-    ILogger<ShellController> logger) : IDisposable
+    ILogger<ShellController> logger) : IShellIntake, IDisposable
 {
     /// <summary>購読の一覧。</summary>
     private DisposableBag _disposables;
+
+    /// <summary>購読のうち、新しい操作を受け付けるものの一覧。終了を始めたら先にやめる。</summary>
+    private DisposableBag _intake;
 
     /// <summary>最後に登録しようとした、選んだ項目を登録するホットキーの設定値。設定が変わったときに、登録し直すかを決めるのに使う。</summary>
     private string? _registeredStashHotkey;
@@ -86,33 +89,33 @@ public sealed class ShellController(
         hotkey.Pressed
             .Where(action => action == HotkeyAction.Toggle)
             .Subscribe(_ => Send(new ToggleLauncherCommand()))
-            .AddTo(ref _disposables);
+            .AddTo(ref _intake);
 
         // 選択を読む間に前面の窓が変わることがあるので、押されたときの窓を渡す
         hotkey.Pressed
             .Where(action => action == HotkeyAction.StashSelection)
             .Subscribe(action => _ = StashExplorerSelectionAsync(User32.GetForegroundWindow()))
-            .AddTo(ref _disposables);
+            .AddTo(ref _intake);
         mouseSummon.Summoned
             .ObserveOn(SynchronizationContext.Current!)
             .Subscribe(_ => Send(new ShowLauncherCommand(SummonMethod.Mouse)))
-            .AddTo(ref _disposables);
+            .AddTo(ref _intake);
         inputSummon.Summoned
             .ObserveOn(SynchronizationContext.Current!)
             .Subscribe(OnInputSummoned)
-            .AddTo(ref _disposables);
-        tray.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _disposables);
-        tray.ExitRequested.Subscribe(_ => Send(new ExitApplicationCommand())).AddTo(ref _disposables);
-        singleInstance.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _disposables);
-        tray.ContextMenuToggleRequested.Subscribe(unit => _ = ToggleContextMenuAsync()).AddTo(ref _disposables);
-        tray.SettingsRequested.Subscribe(_ => Send(new OpenSettingsCommand())).AddTo(ref _disposables);
+            .AddTo(ref _intake);
+        tray.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _intake);
+        tray.ExitRequested.Subscribe(_ => Send(new ExitApplicationCommand())).AddTo(ref _intake);
+        singleInstance.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _intake);
+        tray.ContextMenuToggleRequested.Subscribe(unit => _ = ToggleContextMenuAsync()).AddTo(ref _intake);
+        tray.SettingsRequested.Subscribe(_ => Send(new OpenSettingsCommand())).AddTo(ref _intake);
 
         // 設定の窓でホットキーを変えたら、登録し直す
         settings.Changed
             .Where(current => !_restoringHotkey
                 && (current.ShowHotkey != _registeredHotkey || current.StashHotkey != _registeredStashHotkey))
             .Subscribe(ChangeHotkeys)
-            .AddTo(ref _disposables);
+            .AddTo(ref _intake);
 
         // 表示の設定は、変えたらすぐ窓とグリッドに渡す。窓の大きさと位置は、次に出すときに合わせる
         settings.Changed.Subscribe(ApplyDisplaySettings).AddTo(ref _disposables);
@@ -617,7 +620,27 @@ public sealed class ShellController(
     }
 
     /// <summary>
+    /// 新しい操作の受け付けをやめ、次に起動する本体へ譲る。
+    /// </summary>
+    /// <returns>譲り終えたら完了するタスク。</returns>
+    public async Task StopAcceptingAsync()
+    {
+        _intake.Dispose();
+        foreach (var action in Enum.GetValues<HotkeyAction>())
+            hotkey.Unregister(action);
+
+        // 受け取り終えたパスは、この前に UI スレッドへ渡っているので、待ち行列に入ってから先へ進む。
+        // パイプとホットキーを空けてから目印を手放し、次の本体がどちらも使えるようにする
+        await contextMenuPipe.StopAsync(CancellationToken.None);
+        singleInstance.Release();
+    }
+
+    /// <summary>
     /// 購読をやめる。
     /// </summary>
-    public void Dispose() => _disposables.Dispose();
+    public void Dispose()
+    {
+        _intake.Dispose();
+        _disposables.Dispose();
+    }
 }

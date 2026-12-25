@@ -23,4 +23,17 @@ public class SingleInstanceGuardTests
         using var next = SingleInstanceGuard.TryAcquire(paths);
         next.Should().NotBeNull();
     }
+
+    /// <summary>終了の途中で目印だけを手放すと、次の起動が1つ目になれる。</summary>
+    [Fact]
+    public void Release_次の起動が1つ目になれる()
+    {
+        var paths = new AppPaths($@"C:\StashLaunch.Tests\{Guid.NewGuid()}");
+        using var first = SingleInstanceGuard.TryAcquire(paths);
+
+        first!.Release();
+
+        using var next = SingleInstanceGuard.TryAcquire(paths);
+        next.Should().NotBeNull();
+    }
 }

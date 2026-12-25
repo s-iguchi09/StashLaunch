@@ -158,6 +158,11 @@ public sealed class SingleInstanceGuard : IDisposable
     }
 
     /// <summary>
+    /// 目印だけを手放し、次の起動が1つ目になれるようにする。
+    /// </summary>
+    public void Release() => _mutex.Dispose();
+
+    /// <summary>
     /// 目印を手放す。
     /// </summary>
     public void Dispose()

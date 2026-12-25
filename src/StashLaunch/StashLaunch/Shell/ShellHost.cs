@@ -177,6 +177,7 @@ public sealed class ShellHost : IDisposable
         builder.Services.AddSingleton<LauncherWindowService>();
         builder.Services.AddSingleton<ILauncherWindow>(services => services.GetRequiredService<LauncherWindowService>());
         builder.Services.AddSingleton<ShellController>();
+        builder.Services.AddSingleton<IShellIntake>(services => services.GetRequiredService<ShellController>());
 
         return builder.Build();
     }
