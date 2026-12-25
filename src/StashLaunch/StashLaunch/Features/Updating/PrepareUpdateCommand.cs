@@ -31,7 +31,8 @@ public sealed class PrepareUpdateCommandHandler(
         if (!settings.Current.AutoUpdate || updater.CurrentVersion is not { } current)
             return Unit.Default;
 
-        if (await updater.FindAsync() is not { } update)
+        // 確かめる通信は途中でやめられないので、終了を待たせないよう、待つのをやめる
+        if (await updater.FindAsync().WaitAsync(cancellationToken) is not { } update)
         {
             logger.LogInformation("新しい版はありません。今の版: {Current}", current);
             return Unit.Default;
@@ -42,6 +43,10 @@ public sealed class PrepareUpdateCommandHandler(
             logger.LogInformation("新しい版 {Version} があります。今の版: {Current}", update.Version, current);
             return Unit.Default;
         }
+
+        // 確かめている間に、自動更新を切られていることがある
+        if (!settings.Current.AutoUpdate)
+            return Unit.Default;
 
         await updater.DownloadAsync(update, cancellationToken);
         logger.LogInformation("新しい版 {Version} を取得しました。次に起動したときに入れ替えます。今の版: {Current}", update.Version, current);

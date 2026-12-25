@@ -78,7 +78,12 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     {
         try
         {
-            return !File.Exists(paths.SettingsFile) || Read(paths).AutoUpdate;
+            return Read(paths).AutoUpdate;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // File.Exists は読む権限が無いときも false を返すので、読んでみて、無いとはっきりわかったときだけ既定値にする
+            return new AppSettings().AutoUpdate;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {

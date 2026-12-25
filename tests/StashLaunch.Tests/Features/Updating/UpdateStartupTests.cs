@@ -73,6 +73,20 @@ public sealed class UpdateStartupTests : IDisposable
         command.ExecuteScalar().Should().Be("中身");
     }
 
+    /// <summary>前に途中で止まった書きかけがあっても控えを取れ、書きかけは残らない。</summary>
+    [Fact]
+    public void Create_前の書きかけを片付ける()
+    {
+        using (var connection = OpenDatabase(_paths.DatabaseFile))
+            Execute(connection, "CREATE TABLE t (v TEXT);");
+        Directory.CreateDirectory(_paths.BackupDirectory);
+        File.WriteAllText(Path.Combine(_paths.BackupDirectory, DatabaseBackup.TemporaryName), "壊れた書きかけ");
+
+        var file = new DatabaseBackup(_paths, TimeProvider.System).Create();
+
+        Directory.GetFiles(_paths.BackupDirectory).Should().Equal(file);
+    }
+
     /// <summary>控えは新しい 3 つを残し、利用者が置いたほかのファイルは消さない。</summary>
     [Fact]
     public void Create_古い控えだけを消す()

@@ -64,6 +64,32 @@ public sealed class PrepareUpdateCommandTests : IDisposable
         _updater.FindCount.Should().Be(0);
     }
 
+    /// <summary>確かめている間に自動更新を切られたら、取得しない。</summary>
+    [Fact]
+    public async Task 確かめている間に切られたら取得しない()
+    {
+        _updater.Next = new Version(1, 2, 4);
+        _updater.OnFind = () => _settings.Save(new AppSettings { AutoUpdate = false });
+
+        await HandleAsync();
+
+        _updater.FindCount.Should().Be(1);
+        _updater.Downloaded.Should().BeNull();
+    }
+
+    /// <summary>通信が終わらなくても、終了の通知で待つのをやめる。</summary>
+    [Fact]
+    public async Task 終了するときは通信を待たない()
+    {
+        using var cancellation = new CancellationTokenSource();
+        _updater.Pending = new TaskCompletionSource<AvailableUpdate?>().Task;
+        var handling = HandleAsync(cancellation.Token);
+
+        await cancellation.CancelAsync();
+
+        await FluentActions.Awaiting(() => handling.WaitAsync(TimeSpan.FromSeconds(5))).Should().ThrowAsync<OperationCanceledException>();
+    }
+
     /// <summary>インストーラーで入れたものでなければ、確かめない。</summary>
     [Fact]
     public async Task インストーラーで入れたものでなければ確かめない()
@@ -78,10 +104,11 @@ public sealed class PrepareUpdateCommandTests : IDisposable
     /// <summary>
     /// 要求を処理する。
     /// </summary>
+    /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>処理の完了。</returns>
-    private async Task HandleAsync() =>
+    private async Task HandleAsync(CancellationToken cancellationToken = default) =>
         await new PrepareUpdateCommandHandler(_updater, _settings, NullLogger<PrepareUpdateCommandHandler>.Instance)
-            .HandleAsync(new PrepareUpdateCommand(), CancellationToken.None);
+            .HandleAsync(new PrepareUpdateCommand(), cancellationToken);
 
     /// <summary>
     /// 設定のフォルダを消す。
@@ -103,6 +130,12 @@ public sealed class PrepareUpdateCommandTests : IDisposable
         /// <summary>見つかる版。無ければ <see langword="null"/>。</summary>
         public Version? Next { get; set; }
 
+        /// <summary>探している間に行うこと。</summary>
+        public Action? OnFind { get; set; }
+
+        /// <summary>探した結果の代わりに返すタスク。終わらない通信を試すのに使う。</summary>
+        public Task<AvailableUpdate?>? Pending { get; set; }
+
         /// <summary>探した回数。</summary>
         public int FindCount { get; private set; }
 
@@ -116,7 +149,8 @@ public sealed class PrepareUpdateCommandTests : IDisposable
         public Task<AvailableUpdate?> FindAsync()
         {
             FindCount++;
-            return Task.FromResult(Next is null ? null : new AvailableUpdate(Next, null));
+            OnFind?.Invoke();
+            return Pending ?? Task.FromResult(Next is null ? null : new AvailableUpdate(Next, null));
         }
 
         /// <summary>

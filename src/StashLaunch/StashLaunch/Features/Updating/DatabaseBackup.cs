@@ -18,6 +18,9 @@ public sealed class DatabaseBackup(AppPaths paths, TimeProvider time)
     /// <summary>控えのファイル名の始まり。</summary>
     private const string Prefix = "stash-";
 
+    /// <summary>書きかけの控えのファイル名。</summary>
+    internal const string TemporaryName = "stash.db.tmp";
+
     /// <summary>控えのファイル名に入れる時刻の形式。名前の順が時刻の順になる。</summary>
     private const string TimeFormat = "yyyyMMdd-HHmmss-fff";
 
@@ -35,8 +38,10 @@ public sealed class DatabaseBackup(AppPaths paths, TimeProvider time)
             paths.BackupDirectory,
             Prefix + time.GetUtcNow().ToString(TimeFormat, CultureInfo.InvariantCulture) + ".db");
 
-        // 途中で止まったものを控えと取り違えないよう、別の名前で書き終えてから名前を変える
-        var temporary = file + ".tmp";
+        // 途中で止まったものを控えと取り違えないよう、別の名前で書き終えてから名前を変える。
+        // 失敗してもたまらないよう、いつも同じ名前を使い、前に残ったものは消してから書く
+        var temporary = Path.Combine(paths.BackupDirectory, TemporaryName);
+        File.Delete(temporary);
         Copy(temporary);
         File.Move(temporary, file);
         RemoveOld();
