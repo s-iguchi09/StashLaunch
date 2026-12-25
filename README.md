@@ -84,6 +84,14 @@ dotnet build "src\StashLaunch\StashLaunch.slnx"
 dotnet test "tests\StashLaunch.Tests\StashLaunch.Tests.csproj"
 ```
 
+インストーラーは次のコマンドで作ります。`artifacts\installer` に出ます。右クリックメニューの DLL を作るために、Visual Studio の C++ ビルドツールも必要です。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File installer\pack.ps1
+```
+
+アンインストールすると、自動起動と右クリックメニューの登録も外れます。`%AppData%\StashLaunch` の設定と登録した項目は残ります。
+
 ## ライセンス
 
 [MIT](LICENSE)

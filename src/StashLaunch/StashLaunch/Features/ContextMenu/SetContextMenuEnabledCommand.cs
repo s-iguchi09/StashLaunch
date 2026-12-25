@@ -67,8 +67,8 @@ public sealed class SetContextMenuEnabledCommandHandler(
                 return new(true, string.Empty);
             }
 
-            // このフォルダで登録済みなら、隠すのをやめるだけで出る
-            if (await Task.Run(package.IsRegistered, cancellationToken))
+            // このフォルダの今の版で登録済みなら、隠すのをやめるだけで出る
+            if (await Task.Run(IsUpToDate, cancellationToken))
             {
                 package.SetHidden(false);
                 logger.LogInformation("右クリックメニューの項目を出しました(登録済み)。");
@@ -99,7 +99,7 @@ public sealed class SetContextMenuEnabledCommandHandler(
             catch (TimeoutException)
             {
                 // Windows の処理が戻らなくても、登録や解除そのものは済んでいることがある。実際の状態で決める
-                if (!package.IsRegistered())
+                if (!IsUpToDate())
                     throw;
                 logger.LogWarning("右クリックメニューの切り替えが {Seconds} 秒で終わりませんでしたが、切り替わっていました。", timeout.TotalSeconds);
             }
@@ -115,4 +115,10 @@ public sealed class SetContextMenuEnabledCommandHandler(
             return new(false, "Windows に登録できませんでした。今は開発者モードが必要です。詳しくはログを確かめてください。");
         }
     }
+
+    /// <summary>
+    /// このフォルダの今の版で登録しているかを調べる。隠している間にアプリが更新されると、前の版の登録が残っている。
+    /// </summary>
+    /// <returns>登録していれば <see langword="true"/>。</returns>
+    private bool IsUpToDate() => package.IsRegistered() && !package.IsOutdated();
 }

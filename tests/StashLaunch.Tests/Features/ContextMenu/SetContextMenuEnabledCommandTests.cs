@@ -56,6 +56,19 @@ public class SetContextMenuEnabledCommandTests
         package.Hidden.Should().BeTrue();
     }
 
+    /// <summary>隠している間にアプリが更新されていれば、出すときに登録し直す。</summary>
+    [Fact]
+    public async Task Handle_登録が前の版のままなら登録し直す()
+    {
+        var package = new FakePackage { Registered = true, Hidden = true, Outdated = true };
+
+        var result = await CreateHandler(package).HandleAsync(new SetContextMenuEnabledCommand(true), default);
+
+        result.Succeeded.Should().BeTrue();
+        package.RegisterCount.Should().Be(1);
+        package.Hidden.Should().BeFalse();
+    }
+
     /// <summary>登録済みなら、登録し直さずに隠すのをやめる。</summary>
     [Fact]
     public async Task Handle_登録済みなら登録し直さない()
@@ -107,6 +120,9 @@ public class SetContextMenuEnabledCommandTests
         /// <summary>項目を隠しているかどうか。</summary>
         public bool Hidden { get; set; }
 
+        /// <summary>登録が前の版のままかどうか。</summary>
+        public bool Outdated { get; set; }
+
         /// <summary>登録した回数。</summary>
         public int RegisterCount { get; private set; }
 
@@ -135,6 +151,9 @@ public class SetContextMenuEnabledCommandTests
             return Registered;
         }
 
+        /// <summary>登録が前の版のままかを返す。</summary>
+        public override bool IsOutdated() => Outdated;
+
         /// <summary>隠しているかを返す。</summary>
         public override bool IsHidden() => Hidden;
 
@@ -145,11 +164,9 @@ public class SetContextMenuEnabledCommandTests
         public override Task RegisterAsync(CancellationToken cancellationToken)
         {
             RegisterCount++;
+            Outdated = false;
             return Change(true);
         }
-
-        /// <summary>外したことにする。</summary>
-        public override Task UnregisterAsync(CancellationToken cancellationToken) => Change(false);
 
         /// <summary>
         /// 登録の状態を変え、指定に応じて処理を戻さない。

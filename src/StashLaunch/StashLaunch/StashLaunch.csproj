@@ -11,6 +11,8 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>StashLaunch.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!--  インストーラーからの呼び出しを、WPF を始める前に受けるため、App.xaml が作る Main は使わない。  -->
+    <StartupObject>StashLaunch.Program</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>
@@ -48,11 +50,20 @@
     <Copy SourceFiles="$(ShellExtensionDll)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ShellExtensionDll)')" />
   </Target>
 
+  <!--  インストーラーに入れるファイルにも、右クリックメニューのパッケージを足す。DLL が無ければ、欠けたまま配らないよう失敗させる。  -->
+  <Target Name="PublishContextMenuPackage" AfterTargets="Publish">
+    <Error Condition="!Exists('$(ShellExtensionDll)')" Text="右クリックメニューの DLL がありません。先に StashLaunch.ShellExtension を publish してください。" />
+    <Copy SourceFiles="$(OutDir)AppxManifest.xml" DestinationFolder="$(PublishDir)" />
+    <Copy SourceFiles="$(OutDir)Assets\Logo.png" DestinationFolder="$(PublishDir)Assets" />
+    <Copy SourceFiles="$(ShellExtensionDll)" DestinationFolder="$(PublishDir)" />
+  </Target>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
     <PackageReference Include="R3" Version="1.3.1" />
     <PackageReference Include="R3Extensions.WPF" Version="1.3.1" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
 </Project>

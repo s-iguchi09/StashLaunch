@@ -1,5 +1,6 @@
 using StashLaunch.ShellExtension;
 using System.IO;
+using System.Xml.Linq;
 using Windows.Management.Deployment;
 
 namespace StashLaunch.Features.ContextMenu;
@@ -105,16 +106,52 @@ public class ContextMenuPackage
     }
 
     /// <summary>
-    /// このパッケージの登録を外す。どのフォルダのものでも外す。
+    /// このフォルダの登録と、置き場所のフォルダが無くなった登録を外す。ほかのフォルダの本体の登録は残す。
     /// </summary>
     /// <param name="cancellationToken">中断の通知。</param>
-    /// <returns>外し終えたら完了するタスク。</returns>
-    public virtual async Task UnregisterAsync(CancellationToken cancellationToken)
+    /// <returns>ほかのフォルダの登録が残っていれば <see langword="true"/>。</returns>
+    public virtual async Task<bool> UnregisterAsync(CancellationToken cancellationToken)
     {
         var manager = new PackageManager();
+        var othersRemain = false;
         foreach (var package in FindPackages(manager))
-            await RemoveAsync(manager, package, cancellationToken);
+        {
+            if (IsThisDirectory(package) || IsDirectoryGone(package))
+                await RemoveAsync(manager, package, cancellationToken);
+            else
+                othersRemain = true;
+        }
+
+        return othersRemain;
     }
+
+    /// <summary>
+    /// アプリの更新や移動で、登録が古くなっているかを返す。
+    /// </summary>
+    /// <returns>
+    /// このフォルダを前の版のまま登録しているか、登録してあるフォルダがもう無ければ <see langword="true"/>。
+    /// 登録していないときと、まだあるほかのフォルダを登録しているときは <see langword="false"/>。
+    /// </returns>
+    public virtual bool IsOutdated()
+    {
+        var packages = FindPackages();
+        if (packages.FirstOrDefault(IsThisDirectory) is { } own)
+        {
+            var version = own.Id.Version;
+            return new Version(version.Major, version.Minor, version.Build, version.Revision) != ReadManifestVersion();
+        }
+
+        return packages.Count > 0 && packages.All(IsDirectoryGone);
+    }
+
+    /// <summary>
+    /// このフォルダのマニフェストに書かれた版を読む。
+    /// </summary>
+    /// <returns>版(4桁)。</returns>
+    internal Version ReadManifestVersion() =>
+        Version.Parse(XDocument.Load(Path.Combine(Directory, "AppxManifest.xml")).Root!
+            .Elements().Single(element => element.Name.LocalName == "Identity")
+            .Attribute("Version")!.Value);
 
     /// <summary>
     /// 登録を外す。開発者モードで登録したパッケージなので、フォルダの中のファイルは消えない。
@@ -143,16 +180,68 @@ public class ContextMenuPackage
     /// </summary>
     /// <param name="package">パッケージ。</param>
     /// <returns>このフォルダなら <see langword="true"/>。</returns>
-    private bool IsThisDirectory(Windows.ApplicationModel.Package package)
+    private bool IsThisDirectory(Windows.ApplicationModel.Package package) =>
+        string.Equals(FindDirectory(package), Directory, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// パッケージの置き場所のフォルダが、無くなったとはっきりわかるかを調べる。
+    /// </summary>
+    /// <param name="package">パッケージ。</param>
+    /// <returns>無くなっていれば <see langword="true"/>。フォルダがあるときと、読めずに確かめられないときは <see langword="false"/>。</returns>
+    private static bool IsDirectoryGone(Windows.ApplicationModel.Package package)
     {
         try
         {
-            return string.Equals(Path.TrimEndingDirectorySeparator(package.InstalledPath), Directory, StringComparison.OrdinalIgnoreCase);
+            return IsDirectoryGone(package.InstalledPath);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// フォルダが、無くなったとはっきりわかるかを調べる。
+    /// </summary>
+    /// <remarks><see cref="System.IO.Directory.Exists"/> は、読む権限が無いときも <see langword="false"/> を返すので使わない。</remarks>
+    /// <param name="directory">フォルダ。</param>
+    /// <returns>無くなっていれば <see langword="true"/>。</returns>
+    internal static bool IsDirectoryGone(string directory)
+    {
+        try
+        {
+            File.GetAttributes(directory);
+            return false;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// パッケージの置き場所を調べる。
+    /// </summary>
+    /// <param name="package">パッケージ。</param>
+    /// <returns>置き場所。わからなければ <see langword="null"/>。</returns>
+    private static string? FindDirectory(Windows.ApplicationModel.Package package)
+    {
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(package.InstalledPath);
         }
         catch (Exception ex) when (ex is FileNotFoundException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         {
             // 置き場所のフォルダが消えているときなど
-            return false;
+            return null;
         }
     }
 
