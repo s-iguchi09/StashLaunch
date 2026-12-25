@@ -77,6 +77,6 @@ public static class UninstallCommandReader
         var opened = uninstall.Trim().Trim('"');
         return modify is not null
             && opened.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-            && modify.Trim().TrimStart('"').StartsWith(opened, StringComparison.OrdinalIgnoreCase);
+            && AppListFilter.ArgumentsFor(modify.Trim(), opened) is not null;
     }
 }

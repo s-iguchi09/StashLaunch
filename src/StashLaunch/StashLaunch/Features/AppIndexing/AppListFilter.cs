@@ -1,12 +1,13 @@
 using System.Collections.Frozen;
 using System.IO;
+using System.Text.RegularExpressions;
 
 namespace StashLaunch.Features.AppIndexing;
 
 /// <summary>
 /// Windows の「すべてのアプリ」に混ざる、説明書や Web サイト、フォルダ、アンインストーラーへのショートカットを見分ける。
 /// </summary>
-public static class AppListFilter
+public static partial class AppListFilter
 {
     /// <summary>
     /// 起動するとアプリとして動くファイルの拡張子。文書の種類は数えきれず、フォルダは拡張子が無いので、外す方ではなく並べる方を決める。
@@ -52,10 +53,9 @@ public static class AppListFilter
         arguments = arguments.Trim();
         if (Path.GetFileName(target).Equals("msiexec.exe", StringComparison.OrdinalIgnoreCase))
         {
-            // Windows Installer には「/I{製品}」と登録されていることが多く、命令どうしでは比べられない
-            return arguments.StartsWith("/x", StringComparison.OrdinalIgnoreCase)
-                || arguments.StartsWith("-x", StringComparison.OrdinalIgnoreCase)
-                || arguments.StartsWith("/uninstall", StringComparison.OrdinalIgnoreCase);
+            // Windows Installer には「/I{製品}」と登録されていることが多く、命令どうしでは比べられない。
+            // 削除の指定は「REBOOT=…」などの後にも書けるので、引用符の中を除いて探す
+            return MsiRemoveOption().IsMatch(QuotedText().Replace(arguments, ""));
         }
 
         return uninstallCommands.Any(command => ArgumentsFor(command.Trim(), target) is { } registered
@@ -68,7 +68,7 @@ public static class AppListFilter
     /// <param name="command">命令。実行ファイルは、引用符で囲まれていることも、空白を含むのに囲まれていないこともある。</param>
     /// <param name="executable">実行ファイルのパス。</param>
     /// <returns>引数。違う実行ファイルなら <see langword="null"/>。</returns>
-    private static string? ArgumentsFor(string command, string executable)
+    internal static string? ArgumentsFor(string command, string executable)
     {
         var quoted = $"\"{executable}\"";
         var head = command.StartsWith('"') ? quoted : executable;
@@ -78,4 +78,18 @@ public static class AppListFilter
         var rest = command[head.Length..];
         return rest.Length == 0 || char.IsWhiteSpace(rest[0]) ? rest.Trim() : null;
     }
+
+    /// <summary>
+    /// msiexec の引数のうち、削除を指定するものに当てはまる形。「/x{製品}」のように、製品を続けて書くこともある。
+    /// </summary>
+    /// <returns>正規表現。</returns>
+    [GeneratedRegex(@"(?<!\S)(?:[/-]x|[/-]uninstall)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex MsiRemoveOption();
+
+    /// <summary>
+    /// 引用符で囲まれた部分。
+    /// </summary>
+    /// <returns>正規表現。</returns>
+    [GeneratedRegex("\"[^\"]*\"")]
+    private static partial Regex QuotedText();
 }

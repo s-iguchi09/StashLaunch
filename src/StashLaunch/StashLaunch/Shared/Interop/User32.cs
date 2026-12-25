@@ -85,6 +85,21 @@ internal static class User32
     /// <summary>メッセージを受け取るだけの窓の親。</summary>
     public const nint HWND_MESSAGE = -3;
 
+    /// <summary>前面の窓の切り替えを止める。</summary>
+    public const uint LSFW_LOCK = 1;
+
+    /// <summary>前面の窓の切り替えを、またできるようにする。</summary>
+    public const uint LSFW_UNLOCK = 2;
+
+    /// <summary>
+    /// アプリが前面の窓を切り替えられないようにする。止めている間も、利用者が Alt を押すか窓をクリックすれば解ける。
+    /// </summary>
+    /// <param name="lockCode">止めるか、解くか。</param>
+    /// <returns>変えられたら <see langword="true"/>。前面に出る権利が無いと失敗する。</returns>
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool LockSetForegroundWindow(uint lockCode);
+
     /// <summary>Raw Input: キーボードやマウスの分類。</summary>
     public const ushort HID_USAGE_PAGE_GENERIC = 1;
 

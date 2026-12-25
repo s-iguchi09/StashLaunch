@@ -4,6 +4,7 @@ using StashLaunch.Shared.Interop;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -98,6 +99,30 @@ public sealed class LauncherWindowService(
         Dwmapi.SetCloak(_handle, true);
         window.Show();
         ApplyToolWindowStyle();
+        WarmUpInput();
+    }
+
+    /// <summary>
+    /// 入力欄へ初めてフォーカスを移すときの準備(文字入力の仕組みの読み込みなど)を、済ませておく。済ませないと、最初の呼び出しだけ遅くなる。
+    /// </summary>
+    /// <remarks>
+    /// 起動した直後は前面に出る権利があり、フォーカスを移すだけで、見えない窓が前面になって入力を奪う。
+    /// そのため、終わるまで前面の切り替えを止める。止められないのは権利が無いときで、そのときは前面にならない。
+    /// </remarks>
+    private static void WarmUpInput()
+    {
+        var isLocked = User32.LockSetForegroundWindow(User32.LSFW_LOCK);
+        try
+        {
+            var box = new TextBox();
+            using var source = new HwndSource(new HwndSourceParameters { ParentWindow = User32.HWND_MESSAGE, WindowStyle = 0 }) { RootVisual = box };
+            Keyboard.Focus(box);
+        }
+        finally
+        {
+            if (isLocked)
+                User32.LockSetForegroundWindow(User32.LSFW_UNLOCK);
+        }
     }
 
     /// <summary>

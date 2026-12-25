@@ -55,6 +55,10 @@ public class AppListFilterTests
     [InlineData(@"C:\Apps\Line\LineUnInst", "", false)]
     [InlineData(@"C:\Windows\System32\msiexec.exe", "/x {6178C0C7-8EA8-458F-8060-E49E500A666F}", false)]
     [InlineData(@"C:\Windows\System32\msiexec.exe", "/i C:\\setup.msi", true)]
+    [InlineData(@"C:\Windows\System32\msiexec.exe", "REBOOT=ReallySuppress /x {6178C0C7-8EA8-458F-8060-E49E500A666F}", false)]
+    [InlineData(@"C:\Windows\System32\msiexec.exe", "/x{6178C0C7-8EA8-458F-8060-E49E500A666F}", false)]
+    [InlineData(@"C:\Windows\System32\msiexec.exe", "/i \"C:\\a /x b\\setup.msi\"", true)]
+    [InlineData(@"C:\Windows\System32\msiexec.exe", "/i C:\\dir/x\\setup.msi", true)]
     public void IsApp_アンインストーラーだけを外す(string target, string? arguments, bool expected) =>
         AppListFilter.IsApp(target, arguments, UninstallCommands).Should().Be(expected);
 
@@ -65,6 +69,7 @@ public class AppListFilterTests
     [Theory]
     [InlineData(@"""C:\Qt\MaintenanceTool.exe""", @"""C:\Qt\MaintenanceTool.exe""", true)]
     [InlineData(@"C:\Qt\MaintenanceTool.exe", @"""C:\Qt\MaintenanceTool.exe"" --updater", true)]
+    [InlineData(@"C:\Apps\setup.exe", @"C:\Apps\setup.exe-helper.exe /modify", false)]
     [InlineData(@"C:\Apps\LineUnInst.exe", null, false)]
     [InlineData(@"C:\Apps\unins000.exe", @"C:\Apps\setup.exe", false)]
     [InlineData(@"""C:\Apps\setup.exe"" /uninstall", @"""C:\Apps\setup.exe"" /modify", false)]
