@@ -109,7 +109,7 @@ public sealed class LauncherWindowService(
     /// 起動した直後は前面に出る権利があり、フォーカスを移すだけで、見えない窓が前面になって入力を奪う。
     /// そのため、終わるまで前面の切り替えを止める。止められないのは権利が無いときで、そのときは前面にならない。
     /// </remarks>
-    private static void WarmUpInput()
+    private void WarmUpInput()
     {
         var isLocked = User32.LockSetForegroundWindow(User32.LSFW_LOCK);
         try
@@ -117,6 +117,11 @@ public sealed class LauncherWindowService(
             var box = new TextBox();
             using var source = new HwndSource(new HwndSourceParameters { ParentWindow = User32.HWND_MESSAGE, WindowStyle = 0 }) { RootVisual = box };
             Keyboard.Focus(box);
+        }
+        catch (Exception ex)
+        {
+            // 速くするためだけの準備なので、文字入力の仕組みを読み込めなくても起動は続ける
+            logger.LogWarning(ex, "入力欄の準備ができませんでした。最初の表示が遅くなることがあります。");
         }
         finally
         {
