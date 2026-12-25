@@ -74,7 +74,12 @@ public sealed class UpdateStartupTests : IDisposable
         UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeTrue();
 
         settings.Update(current => current with { AutoUpdate = false });
+        settings.Current.ApprovedVersion.Should().BeNull();
+        File.ReadAllText(_paths.SettingsFile).Should().NotContain("1.3.0");
         settings.Update(current => current with { ApprovedVersion = "1.3.0" });
+        settings.Current.ApprovedVersion.Should().BeNull();
+        File.ReadAllText(_paths.SettingsFile).Should().NotContain("1.3.0");
+
         settings.Update(current => current with { AutoUpdate = true });
 
         UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeFalse();
