@@ -85,7 +85,8 @@ public sealed class SingleInstanceGuard : IDisposable
 
                 try
                 {
-                    found = string.Equals(process.MainModule?.FileName, executable, StringComparison.OrdinalIgnoreCase);
+                    // 起動の途中は場所がわからないことがある
+                    found = process.MainModule?.FileName is not { } file || string.Equals(file, executable, StringComparison.OrdinalIgnoreCase);
                 }
                 catch (InvalidOperationException)
                 {

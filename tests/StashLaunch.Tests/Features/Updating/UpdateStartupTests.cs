@@ -59,8 +59,8 @@ public sealed class UpdateStartupTests : IDisposable
     {
         File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), Executable);
 
-        // 標準入力を閉じるまで待ち続ける
-        using var process = Process.Start(new ProcessStartInfo(Executable) { RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true })!;
+        // 標準入力を閉じるまで待ち続ける。/d で、この PC の自動実行の設定を使わない
+        using var process = Process.Start(new ProcessStartInfo(Executable, "/d") { RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true })!;
         try
         {
             process.StandardOutput.ReadLine();
