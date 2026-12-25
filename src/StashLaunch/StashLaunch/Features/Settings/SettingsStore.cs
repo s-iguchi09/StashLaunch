@@ -211,6 +211,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <summary>
     /// 保存の前に、ファイルの今の中身を読む。起動時に読めなかったファイルも、利用者が直していれば読み直した中身を使う。
     /// ファイルが無いとき、読めないときは、今の設定を使い、上書きする前に別の名前で残すよう印を付ける。
+    /// 読めないファイルには自動の更新を切ったつもりの書き間違いがあるかもしれないので、前に選んだ更新は取り消す。
     /// </summary>
     /// <returns>変更の元にする設定。</returns>
     private AppSettings ReadLatest()
@@ -226,13 +227,13 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
         {
             logger.LogWarning(ex, "保存の前に設定を読み直せないため、今の設定を元にします。ファイル: {Path}", paths.SettingsFile);
             _loadFailed = true;
-            return Current;
+            return Current with { ApprovedVersion = null };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "保存の前に設定を読み直せないため、今の設定を元にします。ファイル: {Path}", paths.SettingsFile);
             _loadFailed = true;
-            return Current;
+            return Current with { ApprovedVersion = null };
         }
     }
 

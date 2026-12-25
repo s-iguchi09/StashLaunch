@@ -114,6 +114,20 @@ public sealed class UpdateStartupTests : IDisposable
         UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeFalse();
     }
 
+    /// <summary>自動更新を切ろうとして書き間違えたファイルに、ほかの設定を保存しても、前に選んだ版には入れ替えない。</summary>
+    [Fact]
+    public void CanApply_読めないファイルに保存したら選んだことを取り消す()
+    {
+        using var settings = new SettingsStore(_paths, NullLogger<SettingsStore>.Instance);
+        settings.Save(new AppSettings { ApprovedVersion = "1.3.0" });
+        File.WriteAllText(_paths.SettingsFile, """{ "autoUpdate": flase, "approvedVersion": "1.3.0" }""");
+
+        settings.Update(current => current with { Columns = 7 });
+
+        SettingsStore.ReadBeforeStart(_paths)!.Columns.Should().Be(7);
+        UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeFalse();
+    }
+
     /// <summary>
     /// 版の文字を読む。
     /// </summary>
