@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using StashLaunch.ShellExtension;
 using System.IO;
 using System.Xml.Linq;
@@ -6,10 +7,11 @@ using Windows.Management.Deployment;
 namespace StashLaunch.Features.ContextMenu;
 
 /// <summary>
-/// 右クリックメニューの項目を Windows に登録するパッケージ。本体と同じフォルダを、パッケージの置き場所として登録する。
+/// 右クリックメニューの項目の、Windows への登録。本体と同じフォルダを、パッケージの置き場所として登録する。
 /// </summary>
 /// <remarks>
-/// 今は開発者モードで、署名の無いパッケージとして登録する。署名したパッケージでの導入は、配布の準備のときに作る。
+/// 署名の無いパッケージは、開発者モードでなければ登録できない。そのときは、「その他のオプションを確認」で開く従来のメニューに登録する。
+/// パッケージの項目は従来のメニューにも出るので、両方には登録しない。
 /// </remarks>
 public class ContextMenuPackage
 {
@@ -23,7 +25,7 @@ public class ContextMenuPackage
     private static readonly string[] RequiredFiles =
     [
         "AppxManifest.xml",
-        "StashLaunch.ShellExtension.dll",
+        ClassicContextMenu.DllName,
         Path.Combine("Assets", "Logo.png"),
     ];
 
@@ -39,8 +41,14 @@ public class ContextMenuPackage
     /// パッケージの置き場所を指定して初期化する。
     /// </summary>
     /// <param name="directory">パッケージの置き場所(本体のフォルダ)。</param>
-    public ContextMenuPackage(string directory) =>
+    public ContextMenuPackage(string directory)
+    {
         Directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        _classic = new ClassicContextMenu(Directory, Registry.CurrentUser);
+    }
+
+    /// <summary>従来のメニューへの登録。</summary>
+    private readonly ClassicContextMenu _classic;
 
     /// <summary>パッケージの置き場所(本体のフォルダ)。</summary>
     public string Directory { get; }
@@ -77,22 +85,52 @@ public class ContextMenuPackage
     }
 
     /// <summary>
-    /// このフォルダのパッケージが登録されているかを返す。
+    /// このフォルダが、パッケージか従来のメニューのどちらかで登録されているかを返す。
     /// </summary>
     /// <returns>登録されていれば <see langword="true"/>。</returns>
     public virtual bool IsRegistered() =>
-        FindPackages().Any(package => IsThisDirectory(package));
+        IsPackageRegistered() || _classic.IsRegistered();
 
     /// <summary>
-    /// このフォルダをパッケージとして登録する。ほかのフォルダの同じパッケージが登録されていれば、先に外す。
+    /// 項目が最初のメニューには出ず、「その他のオプションを確認」の中だけに出るかを返す。
+    /// </summary>
+    /// <returns>従来のメニューだけに登録していれば <see langword="true"/>。</returns>
+    public virtual bool IsClassicOnly() => _classic.IsRegistered() && !IsPackageRegistered();
+
+    /// <summary>
+    /// このフォルダのパッケージが登録されているかを返す。
+    /// </summary>
+    /// <returns>登録されていれば <see langword="true"/>。</returns>
+    private bool IsPackageRegistered() => FindPackages().Any(IsThisDirectory);
+
+    /// <summary>
+    /// 署名の無いパッケージを登録できる、開発者モードかどうかを調べる。
+    /// </summary>
+    /// <returns>開発者モードなら <see langword="true"/>。</returns>
+    private static bool IsDeveloperMode()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock");
+        return key?.GetValue("AllowDevelopmentWithoutDevLicense") is 1;
+    }
+
+    /// <summary>
+    /// このフォルダをパッケージとして登録する。開発者モードでなければ、従来のメニューに登録する。
+    /// ほかのフォルダのものが登録されていれば、先に外す。
     /// </summary>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>登録の完了。</returns>
     public virtual async Task RegisterAsync(CancellationToken cancellationToken)
     {
         var manager = new PackageManager();
-        foreach (var package in FindPackages(manager).Where(package => !IsThisDirectory(package)))
+        var usesPackage = IsDeveloperMode();
+        foreach (var package in FindPackages(manager).Where(package => !usesPackage || !IsThisDirectory(package)))
             await RemoveAsync(manager, package, cancellationToken);
+
+        if (!usesPackage)
+        {
+            _classic.Register();
+            return;
+        }
 
         var options = new RegisterPackageOptions
         {
@@ -103,6 +141,9 @@ public class ContextMenuPackage
         var result = await manager.RegisterPackageByUriAsync(new Uri(Path.Combine(Directory, "AppxManifest.xml")), options)
             .AsTask(cancellationToken);
         ThrowIfFailed(result);
+
+        // パッケージの項目は従来のメニューにも出るので、ほかのフォルダの登録も外して、二重に出ないようにする
+        _classic.Remove();
     }
 
     /// <summary>
@@ -113,7 +154,8 @@ public class ContextMenuPackage
     public virtual async Task<bool> UnregisterAsync(CancellationToken cancellationToken)
     {
         var manager = new PackageManager();
-        var othersRemain = false;
+        _classic.Unregister();
+        var othersRemain = _classic.IsRegisteredElsewhere();
         foreach (var package in FindPackages(manager))
         {
             if (IsThisDirectory(package) || IsDirectoryGone(package))
@@ -130,6 +172,7 @@ public class ContextMenuPackage
     /// </summary>
     /// <returns>
     /// このフォルダを前の版のまま登録しているか、登録してあるフォルダがもう無ければ <see langword="true"/>。
+    /// 従来のメニューに登録した後で開発者モードになり、最初のメニューに出せるようになったときも <see langword="true"/>。
     /// 登録していないときと、まだあるほかのフォルダを登録しているときは <see langword="false"/>。
     /// </returns>
     public virtual bool IsOutdated()
@@ -141,7 +184,10 @@ public class ContextMenuPackage
             return new Version(version.Major, version.Minor, version.Build, version.Revision) != ReadManifestVersion();
         }
 
-        return packages.Count > 0 && packages.All(IsDirectoryGone);
+        if (packages.Count > 0)
+            return packages.All(IsDirectoryGone);
+
+        return _classic.IsOrphaned() || (_classic.IsRegistered() && IsDeveloperMode());
     }
 
     /// <summary>

@@ -349,7 +349,12 @@ public sealed class ShellController(
             {
                 tray.ShowInfo(
                     enable ? "右クリックメニューに表示しました" : "右クリックメニューから外しました",
-                    enable ? "エクスプローラーで右クリックすると「StashLaunch に追加」が出ます。" : "「StashLaunch に追加」は出なくなりました。");
+                    (enable, result.IsClassicOnly) switch
+                    {
+                        (false, _) => "「StashLaunch に追加」は出なくなりました。",
+                        (true, false) => "エクスプローラーで右クリックすると「StashLaunch に追加」が出ます。",
+                        (true, true) => "エクスプローラーで右クリックし、「その他のオプションを確認」を選ぶと「StashLaunch に追加」が出ます。",
+                    });
             }
             else
             {

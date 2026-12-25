@@ -15,7 +15,8 @@ public sealed record SetContextMenuEnabledCommand(bool Enabled) : ICommand<Conte
 /// </summary>
 /// <param name="Succeeded">できたかどうか。</param>
 /// <param name="Reason">できなかった理由(利用者に見せる文)。できたときは空。</param>
-public sealed record ContextMenuChangeResult(bool Succeeded, string Reason);
+/// <param name="IsClassicOnly">出した項目が、「その他のオプションを確認」の中だけに出るかどうか。</param>
+public sealed record ContextMenuChangeResult(bool Succeeded, string Reason, bool IsClassicOnly = false);
 
 /// <summary>
 /// <see cref="SetContextMenuEnabledCommand"/> を処理する。
@@ -72,7 +73,7 @@ public sealed class SetContextMenuEnabledCommandHandler(
             {
                 package.SetHidden(false);
                 logger.LogInformation("右クリックメニューの項目を出しました(登録済み)。");
-                return new(true, string.Empty);
+                return new(true, string.Empty, package.IsClassicOnly());
             }
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or System.Runtime.InteropServices.COMException)
@@ -90,7 +91,7 @@ public sealed class SetContextMenuEnabledCommandHandler(
 
         try
         {
-            logger.LogInformation("右クリックメニューに項目を出すため、パッケージを登録します。");
+            logger.LogInformation("右クリックメニューに項目を出すため、Windows に登録します。");
             var change = Task.Run(() => package.RegisterAsync(cancellationToken), cancellationToken);
             try
             {
@@ -106,13 +107,13 @@ public sealed class SetContextMenuEnabledCommandHandler(
 
             package.SetHidden(false);
             logger.LogInformation("右クリックメニューに項目を出しました。");
-            return new(true, string.Empty);
+            return new(true, string.Empty, package.IsClassicOnly());
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // 開発者モードが無効なときなど。Windows の理由はログに残す
+            // Windows の理由はログに残す
             logger.LogWarning(ex, "右クリックメニューに項目を出せませんでした。");
-            return new(false, "Windows に登録できませんでした。今は開発者モードが必要です。詳しくはログを確かめてください。");
+            return new(false, "Windows に登録できませんでした。詳しくはログを確かめてください。");
         }
     }
 
