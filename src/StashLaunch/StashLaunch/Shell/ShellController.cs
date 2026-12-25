@@ -629,9 +629,12 @@ public sealed class ShellController(
         foreach (var action in Enum.GetValues<HotkeyAction>())
             hotkey.Unregister(action);
 
-        // 受け取り終えたパスは、この前に UI スレッドへ渡っているので、待ち行列に入ってから先へ進む。
-        // パイプとホットキーを空けてから目印を手放し、次の本体がどちらも使えるようにする
+        // 受け取り終えたパスは、受信が止まる前に UI スレッドへ渡っている。止まるのが先に終わっていると await は順番を譲らないので、
+        // 必ず譲り、渡ったパスが待ち行列に入ってから先へ進む
         await contextMenuPipe.StopAsync(CancellationToken.None);
+        await Task.Yield();
+
+        // パイプとホットキーを空けてから目印を手放し、次の本体がどちらも使えるようにする
         singleInstance.Release();
     }
 
