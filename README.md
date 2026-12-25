@@ -53,7 +53,7 @@ Windows の開発者モードがオフのときは、「その他のオプショ
 
 設定の窓は、トレイのメニューの「設定」か、窓の右上の歯車から開きます。「Windows の起動時に始める」をオンにすると、サインインしたときに常駐を始めます（既定はオフ）。この設定は `settings.json` ではなく、Windows の登録（レジストリの `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`）に書きます。
 
-`%AppData%\StashLaunch\settings.json` を編集し、StashLaunch を起動し直すと反映されます。ファイルが壊れているときは既定値で起動します。
+`%AppData%\StashLaunch\settings.json` を編集し、StashLaunch を起動し直すと反映されます。ファイルが壊れているときは既定値で起動します。ただし、自動の更新は切っていたかもしれないので、設定の窓で選び直すか、ファイルを直して起動し直すまで行いません。
 
 ```json
 {
