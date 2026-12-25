@@ -84,7 +84,7 @@ public sealed class UpdateStartupTests : IDisposable
         var executable = Kernel32.GetProcessPath(Environment.ProcessId);
 
         executable.Should().BeEquivalentTo(Environment.ProcessPath);
-        SingleInstanceGuard.HasOtherProcess(Path.Combine(_directory.FullName, Path.GetFileName(executable!))).Should().BeFalse();
+        SingleInstanceGuard.HasOtherProcess(executable!).Should().BeFalse();
     }
 
     /// <summary>データベースがまだ無ければ、控えを取らず、フォルダも作らない。</summary>
