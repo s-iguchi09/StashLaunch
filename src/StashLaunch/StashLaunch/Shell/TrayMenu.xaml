@@ -8,11 +8,44 @@
     d:DataContext="{d:DesignInstance Type=shell:TrayMenuViewModel}"
     Style="{DynamicResource {x:Type ContextMenu}}"
     mc:Ignorable="d">
+    <ContextMenu.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </ContextMenu.Resources>
     <!--  派生させた型にはテーマの既定のスタイルが当たらないので、ここで指定する。  -->
     <MenuItem
         AutomationProperties.AutomationId="TrayShow"
         Command="{Binding ShowCommand}"
         Header="表示" />
+    <!--
+        大きな版が見つかったときだけ出す。取得している間は選べない。
+        Fluent のメニューでは、子のある項目に印の列が無く、文字の始まりがほかの項目とずれるので、余白でそろえる。
+    -->
+    <MenuItem
+        AutomationProperties.AutomationId="TrayUpdate"
+        Header="{Binding UpdateHeader.Value}"
+        IsEnabled="{Binding CanUpdate.Value}"
+        Visibility="{Binding HasUpdate.Value, Converter={StaticResource BoolToVisibility}}">
+        <MenuItem.Icon>
+            <TextBlock FontFamily="Segoe Fluent Icons" Text="&#xE896;" />
+        </MenuItem.Icon>
+        <MenuItem.HeaderTemplate>
+            <DataTemplate>
+                <TextBlock Margin="26,0,0,0" Text="{Binding}" />
+            </DataTemplate>
+        </MenuItem.HeaderTemplate>
+        <MenuItem
+            AutomationProperties.AutomationId="TrayUpdateNow"
+            Command="{Binding UpdateNowCommand}"
+            Header="今すぐ更新" />
+        <MenuItem
+            AutomationProperties.AutomationId="TrayUpdateLater"
+            Command="{Binding UpdateLaterCommand}"
+            Header="次に起動したときに更新" />
+        <MenuItem
+            AutomationProperties.AutomationId="TraySkipUpdate"
+            Command="{Binding SkipUpdateCommand}"
+            Header="この版を飛ばす" />
+    </MenuItem>
     <!--
         Fluent のメニューは、IsCheckable を付けないと印を描かない。
         支援技術からの切り替えでは Command が実行されず印だけが変わるので、Command は使わず、印の値で受ける。

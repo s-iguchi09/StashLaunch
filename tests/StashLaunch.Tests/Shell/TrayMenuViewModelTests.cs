@@ -33,6 +33,22 @@ public sealed class TrayMenuViewModelTests
         viewModel.CanToggleContextMenu.Value.Should().Be(canToggle);
     }
 
+    /// <summary>選んでもらう版があるときだけ、更新の項目を出す。</summary>
+    [Fact]
+    public void NewVersion_あるときだけ項目を出す()
+    {
+        using var viewModel = new TrayMenuViewModel();
+        viewModel.HasUpdate.Value.Should().BeFalse();
+
+        viewModel.NewVersion.Value = new Version(1, 3, 0);
+
+        viewModel.HasUpdate.Value.Should().BeTrue();
+        viewModel.UpdateHeader.Value.Should().Be("新しい版 1.3.0 があります");
+
+        viewModel.NewVersion.Value = null;
+        viewModel.HasUpdate.Value.Should().BeFalse();
+    }
+
     /// <summary>アプリの側が状態を変えただけでは、切り替えを頼まない。</summary>
     [Fact]
     public void ContextMenuState_変えても切り替えを頼まない()

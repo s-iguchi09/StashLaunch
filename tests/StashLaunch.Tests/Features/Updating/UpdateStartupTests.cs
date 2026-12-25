@@ -1,4 +1,6 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging.Abstractions;
+using StashLaunch.Features.Settings;
 using StashLaunch.Features.Updating;
 using StashLaunch.Shared;
 using StashLaunch.Shared.Interop;
@@ -40,18 +42,114 @@ public sealed class UpdateStartupTests : IDisposable
         if (json is not null)
             File.WriteAllText(_paths.SettingsFile, json);
 
-        UpdateStartup.CanApply(_paths, Executable).Should().Be(expected);
+        CanApply(Executable).Should().Be(expected);
         File.Exists(_paths.SettingsFile).Should().Be(json is not null);
     }
+
+    /// <summary>1桁目か2桁目が上がった版は、利用者がその版を選んだときだけ入れ替える。飛ばした版などのファイルが残っていても入れ替えない。</summary>
+    /// <param name="current">今の版。</param>
+    /// <param name="downloaded">取得しておいた版。</param>
+    /// <param name="approved">利用者が選んだ版。</param>
+    /// <param name="expected">入れ替えてよいかどうか。</param>
+    [Theory]
+    [InlineData("1.2.3", "1.2.4", null, true)]
+    [InlineData("1.2.3", "1.3.0", null, false)]
+    [InlineData("1.2.3", "1.3.0", "1.3.0", true)]
+    [InlineData("1.2.3", "2.0.0", "1.3.0", false)]
+    [InlineData("1.2.3", null, "1.3.0", false)]
+    [InlineData(null, "1.2.4", null, false)]
+    public void CanApply_大きな版は選んだときだけ入れ替える(string? current, string? downloaded, string? approved, bool expected)
+    {
+        File.WriteAllText(_paths.SettingsFile, approved is null ? "{}" : $$"""{ "approvedVersion": "{{approved}}" }""");
+
+        UpdateStartup.CanApply(_paths, Executable, ToVersion(current), ToVersion(downloaded)).Should().Be(expected);
+    }
+
+    /// <summary>更新を選んだ後で自動更新を切ったら、選んだことも取り消す。切っている間に選んだことにしようとしても残さず、自動更新を戻しても入れ替えない。</summary>
+    [Fact]
+    public void CanApply_自動更新を切ったら選んだことも取り消す()
+    {
+        using var settings = new SettingsStore(_paths, NullLogger<SettingsStore>.Instance);
+        settings.Save(new AppSettings { ApprovedVersion = "1.3.0" });
+        UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeTrue();
+
+        settings.Update(current => current with { AutoUpdate = false });
+        settings.Current.ApprovedVersion.Should().BeNull();
+        File.ReadAllText(_paths.SettingsFile).Should().NotContain("1.3.0");
+        settings.Update(current => current with { ApprovedVersion = "1.3.0" });
+        settings.Current.ApprovedVersion.Should().BeNull();
+        File.ReadAllText(_paths.SettingsFile).Should().NotContain("1.3.0");
+
+        settings.Update(current => current with { AutoUpdate = true });
+
+        UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeFalse();
+    }
+
+    /// <summary>設定のファイルを手で書き換えて自動更新を切り、設定の窓で戻したときも、前に選んだ版には入れ替えない。</summary>
+    [Fact]
+    public void CanApply_手で自動更新を切っても選んだことを取り消す()
+    {
+        File.WriteAllText(_paths.SettingsFile, """{ "autoUpdate": false, "approvedVersion": "1.3.0" }""");
+        using var settings = new SettingsStore(_paths, NullLogger<SettingsStore>.Instance);
+
+        settings.Update(current => current with { AutoUpdate = true });
+
+        UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeFalse();
+    }
+
+    /// <summary>手で自動更新を切って起動し、何も保存せずに終えてから手で戻したときも、前に選んだ版には入れ替えない。</summary>
+    [Fact]
+    public void CanApply_切って起動したら手で戻しても入れ替えない()
+    {
+        File.WriteAllText(_paths.SettingsFile, """{ "autoUpdate": false, "columns": 7, "approvedVersion": "1.3.0" }""");
+        using (var settings = new SettingsStore(_paths, NullLogger<SettingsStore>.Instance))
+        {
+            settings.Load().Should().BeTrue();
+            settings.Current.Columns.Should().Be(7);
+        }
+
+        File.WriteAllText(_paths.SettingsFile, File.ReadAllText(_paths.SettingsFile).Replace("\"autoUpdate\": false", "\"autoUpdate\": true"));
+
+        SettingsStore.ReadBeforeStart(_paths)!.AutoUpdate.Should().BeTrue();
+        UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeFalse();
+    }
+
+    /// <summary>自動更新を切ろうとして書き間違えたファイルに、ほかの設定を保存しても、前に選んだ版には入れ替えない。</summary>
+    [Fact]
+    public void CanApply_読めないファイルに保存したら選んだことを取り消す()
+    {
+        using var settings = new SettingsStore(_paths, NullLogger<SettingsStore>.Instance);
+        settings.Save(new AppSettings { ApprovedVersion = "1.3.0" });
+        File.WriteAllText(_paths.SettingsFile, """{ "autoUpdate": flase, "approvedVersion": "1.3.0" }""");
+
+        settings.Update(current => current with { Columns = 7 });
+
+        SettingsStore.ReadBeforeStart(_paths)!.Columns.Should().Be(7);
+        UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// 版の文字を読む。
+    /// </summary>
+    /// <param name="text">版の文字。無ければ <see langword="null"/>。</param>
+    /// <returns>版。</returns>
+    private static Version? ToVersion(string? text) => text is null ? null : Version.Parse(text);
+
+    /// <summary>
+    /// 修正だけの版を取得してあるときに、入れ替えてよいかを調べる。
+    /// </summary>
+    /// <param name="executable">今動いている実行ファイル。</param>
+    /// <returns>入れ替えてよければ <see langword="true"/>。</returns>
+    private bool CanApply(string executable) => UpdateStartup.CanApply(_paths, executable, new Version(1, 2, 3), new Version(1, 2, 4));
 
     /// <summary>常駐している間は入れ替えず、終わったら入れ替える。</summary>
     [Fact]
     public void CanApply_常駐していれば入れ替えない()
     {
         using (SingleInstanceGuard.TryAcquire(_paths))
-            UpdateStartup.CanApply(_paths, Executable).Should().BeFalse();
+            CanApply(Executable).Should().BeFalse();
 
-        UpdateStartup.CanApply(_paths, Executable).Should().BeTrue();
+        CanApply(Executable).Should().BeTrue();
     }
 
     /// <summary>データの置き場所が違っても、同じ実行ファイルのプロセスがある間は入れ替えない。自分と、別のフォルダのものは数えない。</summary>
@@ -65,9 +163,9 @@ public sealed class UpdateStartupTests : IDisposable
         try
         {
             process.StandardOutput.ReadLine();
-            UpdateStartup.CanApply(_paths, Executable).Should().BeFalse();
+            CanApply(Executable).Should().BeFalse();
             SingleInstanceGuard.HasOtherProcess(Executable, process.Id).Should().BeFalse();
-            UpdateStartup.CanApply(_paths, Path.Combine(_directory.FullName, "other", Path.GetFileName(Executable))).Should().BeTrue();
+            CanApply(Path.Combine(_directory.FullName, "other", Path.GetFileName(Executable))).Should().BeTrue();
         }
         finally
         {
@@ -75,7 +173,7 @@ public sealed class UpdateStartupTests : IDisposable
             process.WaitForExit();
         }
 
-        UpdateStartup.CanApply(_paths, Executable).Should().BeTrue();
+        CanApply(Executable).Should().BeTrue();
     }
 
     /// <summary>自分のプロセスの場所を読める。</summary>

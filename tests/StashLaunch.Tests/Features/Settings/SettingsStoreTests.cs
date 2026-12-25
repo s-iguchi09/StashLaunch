@@ -61,7 +61,7 @@ public sealed class SettingsStoreTests : IDisposable
         _store.Load().Should().BeFalse();
 
         _store.Current.AutoUpdate.Should().BeFalse();
-        SettingsStore.ReadAutoUpdate(_paths).Should().BeFalse();
+        SettingsStore.ReadBeforeStart(_paths).Should().BeNull();
     }
 
     /// <summary>書かれた値を読み込む。コメント、末尾のカンマ、知らない項目があってもよい。</summary>
@@ -98,7 +98,7 @@ public sealed class SettingsStoreTests : IDisposable
         _store.Update(settings => settings with { });
 
         _store.Current.AutoUpdate.Should().BeFalse();
-        SettingsStore.ReadAutoUpdate(_paths).Should().BeFalse();
+        SettingsStore.ReadBeforeStart(_paths)!.AutoUpdate.Should().BeFalse();
     }
 
     /// <summary>壊れたファイルでは既定値になり、ファイルはそのまま残る。</summary>
