@@ -53,12 +53,19 @@ public sealed class ClassicContextMenu(string directory, RegistryKey currentUser
     public bool IsOrphaned() => ReadDllPath() is { } path && IsGone(path);
 
     /// <summary>
-    /// このフォルダの DLL を登録する。前の登録は置き換える。
+    /// このフォルダの DLL を登録する。前の登録は置き換える。ほかのフォルダの登録を置き換えるときは、断られた記録も忘れる。
     /// </summary>
     public void Register()
     {
         using (var server = currentUser.CreateSubKey(ClassKey + @"\InprocServer32"))
         {
+            // 断られた理由は置き場所にあるかもしれないので、このフォルダでは改めて試せるようにする
+            if (!string.Equals(server.GetValue(null) as string, _dllPath, StringComparison.OrdinalIgnoreCase))
+            {
+                using var root = currentUser.CreateSubKey(ClassKey);
+                root.DeleteValue(RefusedVersionValue, throwOnMissingValue: false);
+            }
+
             server.SetValue(null, _dllPath);
             server.SetValue("ThreadingModel", "Apartment");
         }

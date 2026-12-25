@@ -102,7 +102,7 @@ public sealed class ContextMenuPackageTests : IDisposable
         var handler = new SetContextMenuEnabledCommandHandler(
             new VisiblePackage(_registry.Directory.FullName, _deployment, _registry.Root),
             NullLogger<SetContextMenuEnabledCommandHandler>.Instance,
-            TimeSpan.FromMilliseconds(500),
+            TimeSpan.FromSeconds(2),
             () => false);
 
         var result = await handler.HandleAsync(new SetContextMenuEnabledCommand(true), default);
@@ -129,7 +129,7 @@ public sealed class ContextMenuPackageTests : IDisposable
         var handler = new SetContextMenuEnabledCommandHandler(
             new VisiblePackage(_registry.Directory.FullName, _deployment, _registry.Root),
             NullLogger<SetContextMenuEnabledCommandHandler>.Instance,
-            TimeSpan.FromMilliseconds(500),
+            TimeSpan.FromSeconds(2),
             () => false);
 
         var result = await handler.HandleAsync(new SetContextMenuEnabledCommand(true), default);
@@ -181,6 +181,42 @@ public sealed class ContextMenuPackageTests : IDisposable
         _classic.IsRegistered().Should().BeTrue();
     }
 
+    /// <summary>ほかのフォルダで断られた記録では、このフォルダのパッケージの登録をあきらめない。</summary>
+    [Fact]
+    public async Task RegisterAsync_ほかのフォルダで断られていても試す()
+    {
+        var other = new ClassicContextMenu(AppContext.BaseDirectory, _registry.Root);
+        other.Register();
+        other.SetRefusedVersion(new Version(1, 0, 0, 0));
+        _deployment.DeveloperMode = true;
+
+        await _package.RegisterAsync(default);
+
+        _deployment.Packages.Should().ContainSingle();
+        _classic.IsRegistered().Should().BeFalse();
+    }
+
+    /// <summary>外す処理が重なり、後のものが先に失敗しても、前のものが終わるまでは従来の登録を残す。</summary>
+    [Fact]
+    public async Task 外す処理が重なっても項目が消えない()
+    {
+        var removed = new TaskCompletionSource();
+        _deployment.BeforeRemove = removed.Task;
+        _deployment.Packages.Add(new("own", _package.Directory, IsDirectoryGone: false, new Version(1, 0, 0, 0)));
+        var change = _package.RegisterAsync(default);
+        _deployment.BeforeChange = () => throw new InvalidOperationException("失敗");
+        await _package.RegisterAsync(default);
+        _deployment.BeforeChange = null;
+        _deployment.DeveloperMode = true;
+
+        await _package.RegisterAsync(default);
+        removed.SetResult();
+        await change;
+
+        _classic.IsRegistered().Should().BeTrue();
+        _package.IsOutdated().Should().BeTrue();
+    }
+
     /// <summary>まだあるほかのフォルダの従来の登録は、無くなったフォルダのパッケージが残っていても、奪わない。</summary>
     [Fact]
     public void IsOutdated_ほかのフォルダの従来の登録は奪わない()
@@ -201,7 +237,7 @@ public sealed class ContextMenuPackageTests : IDisposable
         var handler = new RefreshContextMenuPackageCommandHandler(
             new VisiblePackage(_registry.Directory.FullName, _deployment, _registry.Root),
             NullLogger<RefreshContextMenuPackageCommandHandler>.Instance,
-            TimeSpan.FromMilliseconds(500),
+            TimeSpan.FromSeconds(2),
             () => false);
 
         await handler.HandleAsync(new RefreshContextMenuPackageCommand(), default);

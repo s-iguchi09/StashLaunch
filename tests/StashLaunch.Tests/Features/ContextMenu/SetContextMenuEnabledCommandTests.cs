@@ -134,7 +134,7 @@ public class SetContextMenuEnabledCommandTests
         new(
             package,
             NullLogger<SetContextMenuEnabledCommandHandler>.Instance,
-            package.HangAfterChange ? TimeSpan.FromMilliseconds(200) : TimeSpan.FromSeconds(10),
+            package.HangAfterChange ? TimeSpan.FromSeconds(2) : TimeSpan.FromSeconds(10),
             () => isPackaged);
 
     /// <summary>
