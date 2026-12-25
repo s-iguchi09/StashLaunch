@@ -140,10 +140,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <param name="settings">新しい設定。</param>
     private void Write(AppSettings settings)
     {
-        // 自動の更新を切ったら、前に選んだ更新も取り消す。残すと、後で自動の更新を戻したときに、その版へ入れ替わってしまう
-        if (!settings.AutoUpdate)
-            settings = settings with { ApprovedVersion = null };
-
+        settings = DropApprovalIfOff(settings);
         Directory.CreateDirectory(paths.DataDirectory);
         BackUpUnreadableFile();
         var temporary = paths.SettingsFile + ".tmp";
@@ -177,12 +174,21 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
             ?? throw new JsonException("設定の中身が null です。");
 
         // null と書かれた項目は、書かれていない項目と同じく既定値にする
-        return loaded with
+        return DropApprovalIfOff(loaded with
         {
             ShowHotkey = loaded.ShowHotkey ?? AppSettings.DefaultShowHotkey,
             StashHotkey = loaded.StashHotkey ?? AppSettings.DefaultStashHotkey,
-        };
+        });
     }
+
+    /// <summary>
+    /// 自動の更新を切っているなら、前に選んだ更新も取り消す。残すと、後で自動の更新を戻したときに、その版へ入れ替わってしまう。
+    /// 利用者がファイルを手で書き換えて切ることもあるので、保存するときだけでなく、読むときにも行う。
+    /// </summary>
+    /// <param name="settings">設定。</param>
+    /// <returns>取り消した後の設定。</returns>
+    private static AppSettings DropApprovalIfOff(AppSettings settings) =>
+        settings.AutoUpdate ? settings : settings with { ApprovedVersion = null };
 
     /// <summary>
     /// 保存の前に、ファイルの今の中身を読む。起動時に読めなかったファイルも、利用者が直していれば読み直した中身を使う。

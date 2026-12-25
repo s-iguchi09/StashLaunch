@@ -80,6 +80,18 @@ public sealed class UpdateStartupTests : IDisposable
         UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeFalse();
     }
 
+    /// <summary>設定のファイルを手で書き換えて自動更新を切り、設定の窓で戻したときも、前に選んだ版には入れ替えない。</summary>
+    [Fact]
+    public void CanApply_手で自動更新を切っても選んだことを取り消す()
+    {
+        File.WriteAllText(_paths.SettingsFile, """{ "autoUpdate": false, "approvedVersion": "1.3.0" }""");
+        using var settings = new SettingsStore(_paths, NullLogger<SettingsStore>.Instance);
+
+        settings.Update(current => current with { AutoUpdate = true });
+
+        UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeFalse();
+    }
+
     /// <summary>
     /// 版の文字を読む。
     /// </summary>
