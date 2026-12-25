@@ -1,4 +1,5 @@
 using R3;
+using StashLaunch.Features.Startup;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shell;
 using System.Collections.ObjectModel;
@@ -116,6 +117,17 @@ public sealed class SettingsViewModel : IDisposable
         ShowFrequentTab = Bind(current.ShowFrequentTab, (settings, value) => settings with { ShowFrequentTab = value });
         ShowRecentTab = Bind(current.ShowRecentTab, (settings, value) => settings with { ShowRecentTab = value });
         ShowCategoryTab = Bind(current.ShowCategoryTab, (settings, value) => settings with { ShowCategoryTab = value });
+
+        // Windows の起動時に始めるかは、settings.json ではなく Windows の登録を正とする
+        var startup = mediator.QueryAsync(new GetStartupStateQuery()).GetAwaiter().GetResult();
+        StartsWithWindows = new BindableReactiveProperty<bool>(startup == StartupState.Enabled).AddTo(ref _disposables);
+        StartupMessage = new BindableReactiveProperty<string>(
+            startup == StartupState.Blocked ? SetStartupEnabledCommandHandler.BlockedMessage : string.Empty).AddTo(ref _disposables);
+        StartsWithWindows
+            .Skip(1)
+            .Where(_ => !_revertingStartup)
+            .SubscribeAwait(SetStartupAsync, AwaitOperation.Sequential)
+            .AddTo(ref _disposables);
 
         IndexFolders = new ObservableCollection<string>(current.IndexFolders);
         AddFolderCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
@@ -238,6 +250,12 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>「カテゴリ」のタブを出すかどうか。</summary>
     public BindableReactiveProperty<bool> ShowCategoryTab { get; }
 
+    /// <summary>Windows の起動時に始めるかどうか。</summary>
+    public BindableReactiveProperty<bool> StartsWithWindows { get; }
+
+    /// <summary>Windows の起動時に始める設定を変えられなかったときのお知らせ。無ければ空。</summary>
+    public BindableReactiveProperty<string> StartupMessage { get; }
+
     /// <summary>検索の対象にするフォルダ。</summary>
     public ObservableCollection<string> IndexFolders { get; }
 
@@ -267,6 +285,34 @@ public sealed class SettingsViewModel : IDisposable
             .Subscribe(value => Enqueue(settings => apply(settings, value)))
             .AddTo(ref _disposables);
         return property;
+    }
+
+    /// <summary>変えられなかったので、チェックを元に戻している途中かどうか。この間の変化は、利用者の操作として扱わない。</summary>
+    private bool _revertingStartup;
+
+    /// <summary>
+    /// Windows の起動時に始めるかを変える。変えられなければ理由を知らせ、チェックを元に戻す。
+    /// </summary>
+    /// <param name="enabled">始めるかどうか。</param>
+    /// <param name="cancellationToken">中断の通知。</param>
+    /// <returns>終わったら完了するタスク。</returns>
+    private async ValueTask SetStartupAsync(bool enabled, CancellationToken cancellationToken)
+    {
+        var result = await _mediator.SendAsync(new SetStartupEnabledCommand(enabled), cancellationToken);
+        if (!result.Succeeded)
+        {
+            _revertingStartup = true;
+            try
+            {
+                StartsWithWindows.Value = !enabled;
+            }
+            finally
+            {
+                _revertingStartup = false;
+            }
+        }
+
+        StartupMessage.Value = result.Reason;
     }
 
     /// <summary>
