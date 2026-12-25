@@ -2,6 +2,8 @@ using Microsoft.Extensions.Logging;
 using R3;
 using StashLaunch.Shared.Interop;
 using System.Runtime.InteropServices;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 
 namespace StashLaunch.Shell;
 
@@ -16,18 +18,6 @@ public sealed class TrayIconService : IDisposable
     /// <summary>アイコンの操作を知らせるメッセージの番号。</summary>
     private const int CallbackMessage = User32.WM_APP + 1;
 
-    /// <summary>「表示」の番号。</summary>
-    private const int ShowMenuId = 1;
-
-    /// <summary>「終了」の番号。</summary>
-    private const int ExitMenuId = 2;
-
-    /// <summary>「右クリックメニューに表示」の番号。</summary>
-    private const int ContextMenuMenuId = 3;
-
-    /// <summary>「設定」の番号。</summary>
-    private const int SettingsMenuId = 4;
-
     /// <summary>エクスプローラーが起動し直したことを知らせるメッセージの番号。</summary>
     private static readonly uint TaskbarCreatedMessage = User32.RegisterWindowMessageW("TaskbarCreated");
 
@@ -37,17 +27,8 @@ public sealed class TrayIconService : IDisposable
     /// <summary>ログの出力先。</summary>
     private readonly ILogger<TrayIconService> _logger;
 
-    /// <summary>「表示」が選ばれたことの通知元。</summary>
-    private readonly Subject<Unit> _showRequested = new();
-
-    /// <summary>「終了」が選ばれたことの通知元。</summary>
-    private readonly Subject<Unit> _exitRequested = new();
-
-    /// <summary>「右クリックメニューに表示」が選ばれたことの通知元。</summary>
-    private readonly Subject<Unit> _contextMenuToggleRequested = new();
-
-    /// <summary>「設定」が選ばれたことの通知元。</summary>
-    private readonly Subject<Unit> _settingsRequested = new();
+    /// <summary>メニューの ViewModel。</summary>
+    private readonly TrayMenuViewModel _menuViewModel;
 
     /// <summary>アイコン。読み込む前は 0。</summary>
     private nint _icon;
@@ -56,31 +37,18 @@ public sealed class TrayIconService : IDisposable
     private readonly List<(string Title, string Text, uint Kind)> _pendingNotices = [];
 
     /// <summary>
-    /// 通知を受け取る窓を指定して初期化する。
+    /// 通知を受け取る窓とメニューの ViewModel を指定して初期化する。
     /// </summary>
     /// <param name="messageWindow">通知を受け取る窓。</param>
+    /// <param name="menuViewModel">メニューの ViewModel。</param>
     /// <param name="logger">ログの出力先。</param>
-    public TrayIconService(ShellMessageWindow messageWindow, ILogger<TrayIconService> logger)
+    public TrayIconService(ShellMessageWindow messageWindow, TrayMenuViewModel menuViewModel, ILogger<TrayIconService> logger)
     {
         _messageWindow = messageWindow;
+        _menuViewModel = menuViewModel;
         _logger = logger;
         _messageWindow.AddHook(OnMessage);
     }
-
-    /// <summary>窓の表示が選ばれた。</summary>
-    public Observable<Unit> ShowRequested => _showRequested;
-
-    /// <summary>アプリの終了が選ばれた。</summary>
-    public Observable<Unit> ExitRequested => _exitRequested;
-
-    /// <summary>右クリックメニューの表示の切り替えが選ばれた。</summary>
-    public Observable<Unit> ContextMenuToggleRequested => _contextMenuToggleRequested;
-
-    /// <summary>設定の窓を開くことが選ばれた。</summary>
-    public Observable<Unit> SettingsRequested => _settingsRequested;
-
-    /// <summary>メニューに示す、右クリックメニューの状態。UI スレッドで読み書きする。</summary>
-    public Features.ContextMenu.ContextMenuState ContextMenuState { get; set; } = Features.ContextMenu.ContextMenuState.Unavailable;
 
     /// <summary>
     /// アイコンをトレイに置く。
@@ -223,7 +191,7 @@ public sealed class TrayIconService : IDisposable
         {
             case Shell32.NIN_SELECT:
             case Shell32.NIN_KEYSELECT:
-                _showRequested.OnNext(Unit.Default);
+                _menuViewModel.ShowCommand.Execute(Unit.Default);
                 break;
             case User32.WM_CONTEXTMENU:
                 ShowMenu((short)((long)wParam & 0xFFFF), (short)(((long)wParam >> 16) & 0xFFFF));
@@ -234,42 +202,25 @@ public sealed class TrayIconService : IDisposable
     }
 
     /// <summary>
-    /// メニューを出し、選ばれた項目を通知する。
+    /// メニューを出す。
     /// </summary>
-    /// <param name="x">出す位置(横)。</param>
-    /// <param name="y">出す位置(縦)。</param>
+    /// <param name="x">出す位置(横)。物理ピクセル。</param>
+    /// <param name="y">出す位置(縦)。物理ピクセル。</param>
     private void ShowMenu(int x, int y)
     {
-        var menu = User32.CreatePopupMenu();
-        User32.AppendMenuW(menu, 0, ShowMenuId, "表示");
-        var contextMenuFlags = ContextMenuState switch
-        {
-            Features.ContextMenu.ContextMenuState.Enabled => User32.MF_CHECKED,
-            Features.ContextMenu.ContextMenuState.Unavailable => User32.MF_GRAYED,
-            _ => 0u,
-        };
-        User32.AppendMenuW(menu, contextMenuFlags, ContextMenuMenuId, "右クリックメニューに表示");
-        User32.AppendMenuW(menu, 0, SettingsMenuId, "設定");
-        User32.AppendMenuW(menu, User32.MF_SEPARATOR, 0, string.Empty);
-        User32.AppendMenuW(menu, 0, ExitMenuId, "終了");
+        // 印の付く項目は、選ぶと印が自分で反転する。切り替えに失敗したときにずれないよう、出すたびに作り直す
+        var menu = new TrayMenu { DataContext = _menuViewModel };
 
-        // 前面に出しておかないと、メニューの外をクリックしても閉じない
+        // キーで開いたときはカーソルが離れているので、カーソルではなく、渡された位置に出す
+        var scale = VisualTreeHelper.GetDpi(menu);
+        menu.Placement = PlacementMode.AbsolutePoint;
+        menu.HorizontalOffset = x / scale.DpiScaleX;
+        menu.VerticalOffset = y / scale.DpiScaleY;
+
+        // 前面に出しておかないと、メニューの外をクリックしても閉じない。
+        // 出した後にメニューの窓を前面に出すと、メニューがすぐ閉じるので、出す前に、通知を受け取る窓を前面に出す
         User32.SetForegroundWindow(_messageWindow.Handle);
-        var selected = User32.TrackPopupMenuEx(menu, User32.TPM_RETURNCMD | User32.TPM_RIGHTBUTTON, x, y, _messageWindow.Handle, 0);
-        User32.DestroyMenu(menu);
-
-        // 次にメニューを出したとき、すぐ閉じないよう、空のメッセージを送っておく(TrackPopupMenu の文書の手順)
-        User32.PostMessageW(_messageWindow.Handle, User32.WM_NULL, 0, 0);
-        _logger.LogDebug("トレイのメニュー 選んだ項目={Selected}", selected);
-
-        if (selected == ShowMenuId)
-            _showRequested.OnNext(Unit.Default);
-        else if (selected == ExitMenuId)
-            _exitRequested.OnNext(Unit.Default);
-        else if (selected == ContextMenuMenuId)
-            _contextMenuToggleRequested.OnNext(Unit.Default);
-        else if (selected == SettingsMenuId)
-            _settingsRequested.OnNext(Unit.Default);
+        menu.IsOpen = true;
     }
 
     /// <summary>
@@ -282,9 +233,5 @@ public sealed class TrayIconService : IDisposable
         if (_icon != 0)
             User32.DestroyIcon(_icon);
         _icon = 0;
-        _showRequested.Dispose();
-        _exitRequested.Dispose();
-        _contextMenuToggleRequested.Dispose();
-        _settingsRequested.Dispose();
     }
 }

@@ -160,6 +160,7 @@ public sealed class ShellHost : IDisposable
         builder.Services.AddSingleton<GlobalHotkeyService>();
         builder.Services.AddSingleton<MouseSummonService>();
         builder.Services.AddSingleton<InputSummonService>();
+        builder.Services.AddSingleton<TrayMenuViewModel>();
         builder.Services.AddSingleton<TrayIconService>();
         builder.Services.AddSingleton<MainWindowViewModel>();
         builder.Services.AddSingleton<MainWindow>();
