@@ -38,17 +38,13 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <summary>現在の設定。<see cref="Load"/> を呼ぶまでは既定値。</summary>
     public AppSettings Current { get; private set; } = new();
 
-    /// <summary>
-    /// 新しい版へ自動で更新してよいか。設定を読めず、利用者の選んだ値がわからない間は <see langword="false"/>。
-    /// </summary>
-    public bool AllowsAutoUpdate => !_loadFailed && Current.AutoUpdate;
-
     /// <summary>保存して設定が変わったときに、新しい設定を流す。保存した呼び出し元のスレッドで流れる。</summary>
     public Observable<AppSettings> Changed => _changed;
 
     /// <summary>
     /// 設定を読み込む。ファイルが無ければ、編集の元になるよう既定値で作る。
     /// 壊れていて読めないときは既定値を使い、利用者が直せるようファイルはそのまま残す。
+    /// 自動の更新だけは、利用者が切っていたかもしれないので、選び直すまで切っておく。
     /// </summary>
     /// <returns>読み込めた、または新しく作るときは <see langword="true"/>。壊れていて既定値にしたときは <see langword="false"/>。</returns>
     public bool Load()
@@ -69,6 +65,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "設定を読み込めないため、既定値で起動します。ファイル: {Path}", paths.SettingsFile);
+            Current = new() { AutoUpdate = false };
             _loadFailed = true;
             return false;
         }

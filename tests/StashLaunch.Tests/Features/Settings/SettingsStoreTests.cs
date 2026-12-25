@@ -65,6 +65,19 @@ public sealed class SettingsStoreTests : IDisposable
         _store.Current.IndexFolders.Should().Equal(expected);
     }
 
+    /// <summary>壊れたファイルでは、別の設定を変えて保存しても、自動の更新を勝手にオンに戻さない。</summary>
+    [Fact]
+    public void Update_壊れた後の保存で自動の更新をオンに戻さない()
+    {
+        Write("{ \"autoUpdate\": false, 壊れた設定");
+        _store.Load();
+
+        _store.Update(settings => settings with { });
+
+        _store.Current.AutoUpdate.Should().BeFalse();
+        SettingsStore.ReadAutoUpdate(_paths).Should().BeFalse();
+    }
+
     /// <summary>壊れたファイルでは既定値になり、ファイルはそのまま残る。</summary>
     [Theory]
     [InlineData("")]
@@ -78,7 +91,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         _store.Load().Should().BeFalse();
 
-        _store.Current.Should().BeEquivalentTo(new AppSettings());
+        _store.Current.Should().BeEquivalentTo(new AppSettings { AutoUpdate = false });
         File.ReadAllText(_paths.SettingsFile).Should().Be(text);
     }
 

@@ -27,6 +27,8 @@ $xml = New-Object System.Xml.XmlDocument
 $xml.Load($project)
 $version = $xml.SelectSingleNode("/Project/PropertyGroup/Version").InnerText
 
+# vpk は、入れ替えに失敗したときに前の版へ戻す修正が入った試験版を使う(1.2.161 は、本体のフォルダを消すことがある)。
+# 修正の入った正式版が出たら、そちらに変える。
 # .NET のランタイムは入れず、無ければ Setup.exe が Microsoft から入れる
 Push-Location $root
 try {

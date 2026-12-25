@@ -28,7 +28,7 @@ public sealed class PrepareUpdateCommandHandler(
     public async ValueTask<Unit> HandleAsync(PrepareUpdateCommand command, CancellationToken cancellationToken)
     {
         // 自動更新を切っている人の PC からは、確かめる通信もしない
-        if (!settings.AllowsAutoUpdate || updater.CurrentVersion is not { } current)
+        if (!settings.Current.AutoUpdate || updater.CurrentVersion is not { } current)
             return Unit.Default;
 
         // 確かめる通信は途中でやめられないので、終了を待たせないよう、待つのをやめる
@@ -45,7 +45,7 @@ public sealed class PrepareUpdateCommandHandler(
         }
 
         // 確かめている間に、自動更新を切られていることがある
-        if (!settings.AllowsAutoUpdate)
+        if (!settings.Current.AutoUpdate)
             return Unit.Default;
 
         await updater.DownloadAsync(update, cancellationToken);

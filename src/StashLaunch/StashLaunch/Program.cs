@@ -28,7 +28,7 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            // Update.exe が無いときなど。入れ替えられなくても、今の版のまま使えるようにする
+            // Update.exe が壊れているときや、実行を止められたときなど。入れ替えられなくても、今の版のまま使えるようにする
             UpdateStartup.LogFailure(ex);
         }
 
