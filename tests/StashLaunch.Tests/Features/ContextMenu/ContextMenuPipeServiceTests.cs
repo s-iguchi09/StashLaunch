@@ -35,6 +35,27 @@ public class ContextMenuPipeServiceTests
         await service.StopAsync(CancellationToken.None);
     }
 
+    /// <summary>受信をやめる途中でも、繋がっている送り手のパスは受け取り終える。</summary>
+    [Fact]
+    public async Task StopAsync_繋がっている送り手のパスは受け取る()
+    {
+        var name = $"StashLaunch.Tests.{Guid.NewGuid():N}";
+        using var service = new ContextMenuPipeService(name, NullLogger<ContextMenuPipeService>.Instance);
+        var received = new List<RegisterRequest>();
+        using var subscription = service.Received.Subscribe(received.Add);
+        await service.StartAsync(CancellationToken.None);
+        service.StartAccepting();
+        await using var pipe = new NamedPipeClientStream(".", name, PipeDirection.Out, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
+        await pipe.ConnectAsync(5000);
+        await Task.Delay(200);
+
+        var stopping = service.StopAsync(CancellationToken.None);
+        await pipe.WriteAsync(RegisterProtocol.Encode(new(null, [@"C:\a.txt"])));
+        await stopping;
+
+        received.Should().ContainSingle().Which.Paths.Should().Equal(@"C:\a.txt");
+    }
+
     /// <summary>受け付けを始めるまでは、接続を受け付けない(購読の前に届いたパスを捨てないため)。</summary>
     [Fact]
     public async Task StartAccepting_呼ぶまでは接続を受け付けない()
@@ -58,7 +79,7 @@ public class ContextMenuPipeServiceTests
         var message = RegisterProtocol.Encode(new(null, [@"C:\a.txt"]));
         using var stream = new MemoryStream(message, 0, message.Length - 1);
 
-        (await service.ReadAsync(stream, CancellationToken.None)).Should().BeNull();
+        (await service.ReadAsync(stream)).Should().BeNull();
     }
 
     /// <summary>長さが範囲外のものは、本文を読まずに捨てる。</summary>
@@ -68,7 +89,7 @@ public class ContextMenuPipeServiceTests
         using var service = new ContextMenuPipeService("unused", NullLogger<ContextMenuPipeService>.Instance);
         using var stream = new MemoryStream(BitConverter.GetBytes(-5));
 
-        (await service.ReadAsync(stream, CancellationToken.None)).Should().BeNull();
+        (await service.ReadAsync(stream)).Should().BeNull();
     }
 
     /// <summary>データの置き場所を変えた本体は、右クリックメニューと別の名前で待ち受ける。</summary>

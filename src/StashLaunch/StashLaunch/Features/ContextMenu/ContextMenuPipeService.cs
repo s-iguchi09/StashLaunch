@@ -130,7 +130,8 @@ public sealed class ContextMenuPipeService : BackgroundService
                     continue;
                 }
 
-                var request = await ReadAsync(pipe, stoppingToken);
+                // 送り手は、繋がった後の失敗では送り直さない。止める通知が来ても、読み終えるか期限が来るまで待つ
+                var request = await ReadAsync(pipe);
                 if (request is { Paths.Count: > 0 })
                     _received.OnNext(request);
             }
@@ -141,12 +142,10 @@ public sealed class ContextMenuPipeService : BackgroundService
     /// 1 回分の要求を読む。長さのとおりに届かなければ捨てる。
     /// </summary>
     /// <param name="stream">読む元。</param>
-    /// <param name="stoppingToken">止める通知。</param>
     /// <returns>登録の要求。壊れていたり途中で切れたりしたら <see langword="null"/>。</returns>
-    internal async Task<RegisterRequest?> ReadAsync(Stream stream, CancellationToken stoppingToken)
+    internal async Task<RegisterRequest?> ReadAsync(Stream stream)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-        timeout.CancelAfter(ReadTimeout);
+        using var timeout = new CancellationTokenSource(ReadTimeout);
         try
         {
             var header = new byte[RegisterProtocol.HeaderSize];
@@ -164,8 +163,7 @@ public sealed class ContextMenuPipeService : BackgroundService
         catch (Exception ex) when (ex is EndOfStreamException or IOException or OperationCanceledException)
         {
             // 送り手が期限で切ったときなど。途中までの内容では登録しない
-            if (!stoppingToken.IsCancellationRequested)
-                _logger.LogWarning("右クリックメニューからのデータを最後まで受け取れませんでした。{Type}", ex.GetType().Name);
+            _logger.LogWarning("右クリックメニューからのデータを最後まで受け取れませんでした。{Type}", ex.GetType().Name);
             return null;
         }
     }
