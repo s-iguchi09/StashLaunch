@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using R3;
 using StashLaunch.Features.Settings;
 using StashLaunch.Features.Updating;
 using StashLaunch.Shared;
@@ -26,8 +27,11 @@ public sealed class PrepareUpdateCommandTests : IDisposable
     /// <summary>
     /// 既定の設定で始める。
     /// </summary>
-    public PrepareUpdateCommandTests() =>
+    public PrepareUpdateCommandTests()
+    {
         _settings = new SettingsStore(new AppPaths(_directory.FullName), NullLogger<SettingsStore>.Instance);
+        _settings.Load();
+    }
 
     /// <summary>3桁目だけが上がった版は取得し、それ以外は勝手に取得せず、選んでもらう。</summary>
     /// <param name="next">新しい版。</param>
@@ -47,15 +51,16 @@ public sealed class PrepareUpdateCommandTests : IDisposable
         (_offer.Current.Value is null).Should().Be(downloads);
     }
 
-    /// <summary>飛ばすことにした版は知らせず、もっと新しい版は知らせる。</summary>
+    /// <summary>飛ばすことにした版と、それより古い版は知らせず、もっと新しい版は知らせる。</summary>
     /// <param name="next">新しい版。</param>
     /// <param name="offers">知らせるかどうか。</param>
     [Theory]
     [InlineData("1.3.0", false)]
-    [InlineData("1.3.1", true)]
+    [InlineData("1.4.0", false)]
+    [InlineData("1.10.0", true)]
     public async Task 飛ばした版は知らせない(string next, bool offers)
     {
-        _settings.Save(new AppSettings { SkippedVersion = "1.3.0" });
+        _settings.Save(new AppSettings { SkippedVersion = "1.4.0" });
         _updater.Next = Version.Parse(next);
 
         await HandleAsync();
@@ -109,6 +114,22 @@ public sealed class PrepareUpdateCommandTests : IDisposable
 
         _updater.FindCount.Should().Be(1);
         _updater.Downloaded.Should().BeNull();
+    }
+
+    /// <summary>選んでもらう版を置くのと同時に自動更新を切られても、置いたままにしない。</summary>
+    [Fact]
+    public async Task 置く直前に切られたら知らせない()
+    {
+        _updater.Next = new Version(1, 3, 0);
+
+        // 切ったことが、置く処理の確かめより後、置き終える前に入ったことにする
+        using var subscription = _offer.Current
+            .Where(update => update is not null)
+            .Subscribe(_ => _settings.Save(new AppSettings { AutoUpdate = false }));
+
+        await HandleAsync();
+
+        _offer.Current.Value.Should().BeNull();
     }
 
     /// <summary>通信が終わらなくても、終了の通知で待つのをやめる。</summary>

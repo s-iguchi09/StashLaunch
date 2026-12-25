@@ -460,6 +460,31 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.TileSize.Should().Be(TileSize.Large);
     }
 
+    /// <summary>自動更新を切ったことを保存できず、戻したときにまとめて保存しても、前に選んだ更新は取り消す。ほかの項目の保存では取り消さない。</summary>
+    [Fact]
+    public async Task 自動更新を切って戻したら選んだ更新を取り消す()
+    {
+        SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
+        await Task.Yield();
+        _store.Save(new AppSettings { ApprovedVersion = "1.3.0" });
+        var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+        viewModel.Columns.Value = 8;
+        await viewModel.FlushAsync();
+        _store.Current.ApprovedVersion.Should().Be("1.3.0");
+
+        var blocker = Directory.CreateDirectory(new AppPaths(Path.Combine(_directory.Path, "data")).SettingsFile + ".tmp");
+        viewModel.AutoUpdate.Value = false;
+        await WaitUntilAsync(() => viewModel.Message.Value.Length > 0);
+        blocker.Delete();
+        viewModel.AutoUpdate.Value = true;
+        var saved = await viewModel.FlushAsync();
+        viewModel.Dispose();
+
+        saved.Should().BeTrue();
+        _store.Current.AutoUpdate.Should().BeTrue();
+        _store.Current.ApprovedVersion.Should().BeNull();
+    }
+
     /// <summary>書き込めないままなら、ほかの項目の保存を試みても、閉じるときに失敗を返す。</summary>
     [Fact]
     public async Task 保存できない変更が残っていれば失敗を返す()
