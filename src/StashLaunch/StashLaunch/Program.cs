@@ -1,6 +1,7 @@
 using StashLaunch.Features.Installation;
 using StashLaunch.Features.Updating;
 using StashLaunch.Shared;
+using StashLaunch.Shared.Interop;
 using Velopack;
 
 namespace StashLaunch;
@@ -21,10 +22,11 @@ internal static class Program
         try
         {
             AppPaths.FixEnvironment();
+            var executable = Kernel32.GetProcessPath(Environment.ProcessId) ?? Environment.ProcessPath!;
             VelopackApp.Build()
                 .OnBeforeUninstallFastCallback(_ => UninstallCleanup.RunForThisInstallation())
                 .OnBeforeUpdateFastCallback(_ => UpdateStartup.BackUpDatabase())
-                .SetAutoApplyOnStartup(UpdateStartup.CanApply(AppPaths.FromEnvironment(), Environment.ProcessPath!))
+                .SetAutoApplyOnStartup(UpdateStartup.CanApply(AppPaths.FromEnvironment(), executable))
                 .Run();
         }
         catch (Exception ex)

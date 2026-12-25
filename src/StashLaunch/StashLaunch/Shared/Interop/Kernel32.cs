@@ -1,3 +1,4 @@
+using Microsoft.Win32.SafeHandles;
 using System.Runtime.InteropServices;
 
 namespace StashLaunch.Shared.Interop;
@@ -10,6 +11,12 @@ internal static class Kernel32
     /// <summary>GetCurrentPackageFullName: パッケージの環境で動いていない。</summary>
     private const int APPMODEL_ERROR_NO_PACKAGE = 15700;
 
+    /// <summary>OpenProcess: 実行ファイルの場所など、限られた情報だけを読む。</summary>
+    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+    /// <summary>実行ファイルの場所を受け取る長さ。Windows のパスの上限。</summary>
+    private const int MaxPathLength = 32768;
+
     /// <summary>
     /// 今のプロセスが、パッケージの環境で動いているかを調べる。
     /// </summary>
@@ -19,6 +26,44 @@ internal static class Kernel32
         var length = 0;
         return GetCurrentPackageFullName(ref length, null) != APPMODEL_ERROR_NO_PACKAGE;
     }
+
+    /// <summary>
+    /// プロセスの実行ファイルの場所を調べる。起動の途中のプロセスでも読める。
+    /// </summary>
+    /// <param name="processId">プロセスの番号。</param>
+    /// <returns>実行ファイルの絶対パス。終了しているときや、読めないときは <see langword="null"/>。</returns>
+    public static string? GetProcessPath(int processId)
+    {
+        using var process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+        if (process.IsInvalid)
+            return null;
+
+        var path = new char[MaxPathLength];
+        var length = path.Length;
+        return QueryFullProcessImageNameW(process, 0, path, ref length) ? new string(path, 0, length) : null;
+    }
+
+    /// <summary>
+    /// プロセスを開く。
+    /// </summary>
+    /// <param name="desiredAccess">行いたい操作。</param>
+    /// <param name="inheritHandle">子のプロセスに引き継ぐかどうか。</param>
+    /// <param name="processId">プロセスの番号。</param>
+    /// <returns>プロセスのハンドル。開けなければ無効なハンドル。</returns>
+    [DllImport("kernel32.dll")]
+    private static extern SafeProcessHandle OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, int processId);
+
+    /// <summary>
+    /// プロセスの実行ファイルの場所を返す。
+    /// </summary>
+    /// <param name="process">プロセスのハンドル。</param>
+    /// <param name="flags">パスの書き方。0 なら普通のパス。</param>
+    /// <param name="path">パスを受け取る領域。</param>
+    /// <param name="length">受け取る領域の長さ。戻ったときは入れた長さ。</param>
+    /// <returns>読めたら <see langword="true"/>。</returns>
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageNameW(SafeProcessHandle process, uint flags, [Out] char[] path, ref int length);
 
     /// <summary>
     /// 今のプロセスのパッケージの名前を返す。

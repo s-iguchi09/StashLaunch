@@ -71,7 +71,7 @@ public sealed class SingleInstanceGuard : IDisposable
     /// <summary>
     /// 同じ実行ファイルから起動した、ほかのプロセスがあるかを調べる。データの置き場所は問わない。
     /// </summary>
-    /// <param name="executable">実行ファイルの絶対パス。</param>
+    /// <param name="executable">実行ファイルの絶対パス。<see cref="Kernel32.GetProcessPath"/> と同じ書き方のもの。</param>
     /// <returns>あれば <see langword="true"/>。同じ名前のプロセスの場所を確かめられないときも、あるものとする。</returns>
     public static bool HasOtherProcess(string executable)
     {
@@ -85,12 +85,10 @@ public sealed class SingleInstanceGuard : IDisposable
 
                 try
                 {
-                    // 起動の途中は場所がわからないことがある
-                    found = process.MainModule?.FileName is not { } file || string.Equals(file, executable, StringComparison.OrdinalIgnoreCase);
-                }
-                catch (InvalidOperationException)
-                {
-                    // 調べている間に終了した
+                    // Process.MainModule は使わない。起動の途中のプロセスで、null や ntdll.dll を返すことがあるため。
+                    // 場所がわからないときは、調べている間に終了したのでなければ、あるものとする
+                    var file = Kernel32.GetProcessPath(process.Id);
+                    found = (file is null || string.Equals(file, executable, StringComparison.OrdinalIgnoreCase)) && !process.HasExited;
                 }
                 catch (System.ComponentModel.Win32Exception)
                 {
