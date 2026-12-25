@@ -44,6 +44,21 @@ public class SetContextMenuEnabledCommandTests
         package.Hidden.Should().BeFalse();
     }
 
+    /// <summary>出る場所を調べられなくても、項目は出ているので、できたとする。</summary>
+    /// <param name="registered">初めから登録しているかどうか。</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Handle_出る場所を調べられなくてもできたとする(bool registered)
+    {
+        var package = new FakePackage { Registered = registered, Hidden = true, FailsToFindPlace = true };
+
+        var result = await CreateHandler(package).HandleAsync(new SetContextMenuEnabledCommand(true), default);
+
+        result.Should().Be(new ContextMenuChangeResult(true, string.Empty));
+        package.Hidden.Should().BeFalse();
+    }
+
     /// <summary>パッケージの環境で動いているときは、切り替えない。</summary>
     [Fact]
     public async Task Handle_パッケージの環境では切り替えない()
@@ -119,7 +134,7 @@ public class SetContextMenuEnabledCommandTests
         new(
             package,
             NullLogger<SetContextMenuEnabledCommandHandler>.Instance,
-            package.HangAfterChange ? TimeSpan.FromMilliseconds(200) : TimeSpan.FromSeconds(10),
+            package.HangAfterChange ? TimeSpan.FromSeconds(2) : TimeSpan.FromSeconds(10),
             () => isPackaged);
 
     /// <summary>
@@ -139,8 +154,11 @@ public class SetContextMenuEnabledCommandTests
         /// <summary>従来のメニューだけに出ているかどうか。</summary>
         public bool ClassicOnly { get; set; }
 
+        /// <summary>出る場所を調べるのを失敗させるかどうか。</summary>
+        public bool FailsToFindPlace { get; init; }
+
         /// <summary>従来のメニューだけに出ているかを返す。</summary>
-        public override bool IsClassicOnly() => ClassicOnly;
+        public override bool IsClassicOnly() => FailsToFindPlace ? throw new InvalidOperationException() : ClassicOnly;
 
         /// <summary>登録の処理が始まるまで待ってから、項目を出せる登録があるかを返す。</summary>
         public override bool SettleRegistration()
