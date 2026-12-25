@@ -280,6 +280,24 @@
                 AutomationProperties.AutomationId="AddFolder"
                 Command="{Binding AddFolderCommand}"
                 Content="フォルダを足す" />
+
+            <!--  このアプリについて  -->
+            <TextBlock Style="{StaticResource SectionHeader}" Text="このアプリについて" />
+            <TextBlock AutomationProperties.AutomationId="Version" Text="{Binding VersionText}" />
+            <Expander
+                Margin="0,12,0,0"
+                AutomationProperties.AutomationId="Licenses"
+                Header="使っているライブラリのライセンス"
+                IsExpanded="{Binding ShowsLicenses.Value}">
+                <TextBox
+                    Height="320"
+                    AutomationProperties.AutomationId="LicenseText"
+                    AutomationProperties.Name="使っているライブラリのライセンス"
+                    IsReadOnly="True"
+                    Text="{Binding Licenses.Value, Mode=OneWay}"
+                    TextWrapping="Wrap"
+                    VerticalScrollBarVisibility="Auto" />
+            </Expander>
         </StackPanel>
     </ScrollViewer>
 </Window>

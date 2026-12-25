@@ -64,6 +64,18 @@ public sealed class SettingsViewModelTests : IDisposable
     /// <summary>要求の送り先。</summary>
     private IMediator Mediator => _services.GetRequiredService<IMediator>();
 
+    /// <summary>ライセンスは、初めて開いたときに読む。</summary>
+    [Fact]
+    public async Task Licenses_開いたときに読む()
+    {
+        using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
+        viewModel.Licenses.Value.Should().BeEmpty();
+
+        viewModel.ShowsLicenses.Value = true;
+
+        await WaitUntilAsync(() => viewModel.Licenses.Value.Contains("Apache License"));
+    }
+
     /// <summary>正しいホットキーを書いたら、少し待ってから保存し、変わったことを知らせる。</summary>
     [Fact]
     public async Task ShowHotkey_正しいホットキーを保存する()
