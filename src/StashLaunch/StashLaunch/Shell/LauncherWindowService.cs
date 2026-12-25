@@ -4,6 +4,7 @@ using StashLaunch.Shared.Interop;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -23,6 +24,14 @@ public sealed class LauncherWindowService(
     MainWindowViewModel viewModel,
     ILogger<LauncherWindowService> logger) : ILauncherWindow
 {
+    /// <summary>テーマの色が入れ替わったことを知るために、窓に付けておく値。</summary>
+    private static readonly DependencyProperty ThemeMarkerProperty =
+        DependencyProperty.RegisterAttached(
+            "ThemeMarker",
+            typeof(object),
+            typeof(LauncherWindowService),
+            new PropertyMetadata((target, _) => RestoreAcrylic((Window)target)));
+
     /// <summary>仮想デスクトップの状態。</summary>
     private readonly VirtualDesktop _virtualDesktop = new();
 
@@ -59,6 +68,10 @@ public sealed class LauncherWindowService(
         Dwmapi.SetRoundCorner(_handle);
         Dwmapi.SetAcrylic(_handle);
 
+        // テーマが変わると、WPF はテーマの色を入れ替えてから背景を設定し直す。知らせのメッセージがこの窓と WPF のどちらに先に届くかは
+        // 決まっていないので、色が入れ替わったことも合図にして、WPF の処理が終わってから Acrylic に戻す
+        window.SetResourceReference(ThemeMarkerProperty, "TextFillColorPrimaryBrush");
+
         // 自動で隠す設定で、📌のロックをしていなければ、フォーカスが外れたら隠す
         window.Deactivated += (_, _) =>
         {
@@ -86,6 +99,35 @@ public sealed class LauncherWindowService(
         Dwmapi.SetCloak(_handle, true);
         window.Show();
         ApplyToolWindowStyle();
+        WarmUpInput();
+    }
+
+    /// <summary>
+    /// 入力欄へ初めてフォーカスを移すときの準備(文字入力の仕組みの読み込みなど)を、済ませておく。済ませないと、最初の呼び出しだけ遅くなる。
+    /// </summary>
+    /// <remarks>
+    /// 起動した直後は前面に出る権利があり、フォーカスを移すだけで、見えない窓が前面になって入力を奪う。
+    /// そのため、終わるまで前面の切り替えを止める。止められないのは権利が無いときで、そのときは前面にならない。
+    /// </remarks>
+    private void WarmUpInput()
+    {
+        var isLocked = User32.LockSetForegroundWindow(User32.LSFW_LOCK);
+        try
+        {
+            var box = new TextBox();
+            using var source = new HwndSource(new HwndSourceParameters { ParentWindow = User32.HWND_MESSAGE, WindowStyle = 0 }) { RootVisual = box };
+            Keyboard.Focus(box);
+        }
+        catch (Exception ex)
+        {
+            // 速くするためだけの準備なので、文字入力の仕組みを読み込めなくても起動は続ける
+            logger.LogWarning(ex, "入力欄の準備ができませんでした。最初の表示が遅くなることがあります。");
+        }
+        finally
+        {
+            if (isLocked)
+                User32.LockSetForegroundWindow(User32.LSFW_UNLOCK);
+        }
     }
 
     /// <summary>
@@ -287,6 +329,13 @@ public sealed class LauncherWindowService(
         User32.SetWindowPos(_handle, 0, bounds.X, bounds.Y, bounds.Width, bounds.Height, User32.SWP_NOZORDER | User32.SWP_NOACTIVATE);
 
     /// <summary>
+    /// WPF の処理が終わってから、背景を Acrylic に戻す。
+    /// </summary>
+    /// <param name="window">ランチャーの窓。</param>
+    private static void RestoreAcrylic(Window window) =>
+        window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Dwmapi.SetAcrylic(new WindowInteropHelper(window).Handle));
+
+    /// <summary>
     /// メッセージを処理する。
     /// </summary>
     /// <param name="hwnd">窓のハンドル。</param>
@@ -304,11 +353,11 @@ public sealed class LauncherWindowService(
                 handled = true;
                 break;
 
-            // テーマの変更で WPF が背景を設定し直すため、WPF の処理が終わってから Acrylic に戻す
+            // WPF が背景を設定し直すことがあるため、WPF の処理が終わってから Acrylic に戻す
             case User32.WM_SETTINGCHANGE:
             case User32.WM_THEMECHANGED:
             case User32.WM_DWMCOMPOSITIONCHANGED:
-                window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => Dwmapi.SetAcrylic(_handle));
+                RestoreAcrylic(window);
                 break;
         }
 
