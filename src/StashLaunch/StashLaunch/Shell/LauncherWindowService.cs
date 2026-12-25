@@ -100,17 +100,18 @@ public sealed class LauncherWindowService(
     /// <summary>
     /// 窓を設定した位置に表示し、検索欄にフォーカスを移す。
     /// </summary>
-    /// <param name="byMouse">マウスで呼び出したかどうか。マウスのときは、カーソルの近くに出す。前面に出せないときは出さない。</param>
-    public void Open(bool byMouse = false)
+    /// <param name="method">呼び出した方法。マウスのときは、カーソルの近くに出す。ホットキーやトレイでなければ、前面に出せないときは出さない。</param>
+    public void Open(SummonMethod method = SummonMethod.Direct)
     {
         var started = Stopwatch.GetTimestamp();
 
         // 窓は呼び出した隅に接して出るので、使っている途中でもカーソルが隅に触れる。
         // 検索欄へフォーカスを移すと、書いている途中のメモやタブの名前が確定してしまう
-        if (byMouse && IsOpen && User32.GetForegroundWindow() == _handle)
+        if (method == SummonMethod.Mouse && IsOpen && User32.GetForegroundWindow() == _handle)
             return;
 
-        if (byMouse)
+        var hasForegroundRight = method == SummonMethod.Direct;
+        if (!hasForegroundRight)
             AcquireForegroundRight();
         if (IsOpen)
         {
@@ -136,7 +137,7 @@ public sealed class LauncherWindowService(
         }
 
         var desktopChecked = Stopwatch.GetTimestamp();
-        var isDpiChanged = MoveToMonitor(byMouse ? WindowPosition.NearCursor : _settings.WindowPosition);
+        var isDpiChanged = MoveToMonitor(method == SummonMethod.Mouse ? WindowPosition.NearCursor : _settings.WindowPosition);
         var moved = Stopwatch.GetTimestamp();
 
         // 呼び出し直後の入力を受け取れるよう、見せるより先にフォーカスを移す。
@@ -144,8 +145,8 @@ public sealed class LauncherWindowService(
         Activate();
         var activated = Stopwatch.GetTimestamp();
 
-        // 前面に出せないまま見せると、ほかの窓をクリックしても隠れず、邪魔になる。キーと違い、出すつもりが無かったこともある
-        if (byMouse && User32.GetForegroundWindow() != _handle)
+        // 前面に出せないまま見せると、ほかの窓をクリックしても隠れず、邪魔になる。ホットキーと違い、出すつもりが無かったこともある
+        if (!hasForegroundRight && User32.GetForegroundWindow() != _handle)
         {
             Close();
             return;
@@ -220,7 +221,7 @@ public sealed class LauncherWindowService(
 
     /// <summary>
     /// 窓を前面に出す権利を得る。Windows は、最後に入力を受け取ったアプリなどにしか、窓を前面に出させない。
-    /// ホットキーでは権利が付いてくるが、カーソルの位置を読むだけでは付かないので、動きの無いマウスの入力を自分で送る。
+    /// ホットキーでは権利が付いてくるが、カーソルの位置や入力の写しを読むだけでは付かないので、動きの無いマウスの入力を自分で送る。
     /// </summary>
     private static void AcquireForegroundRight() =>
         User32.SendInput(1, [default], Marshal.SizeOf<MouseInput>());

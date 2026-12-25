@@ -67,6 +67,87 @@ internal static class User32
     /// <summary>マウスの「進む」ボタン。</summary>
     public const int VK_XBUTTON2 = 0x06;
 
+    /// <summary>Shift キー。</summary>
+    public const int VK_SHIFT = 0x10;
+
+    /// <summary>Ctrl キー。</summary>
+    public const int VK_CONTROL = 0x11;
+
+    /// <summary>Alt キー。</summary>
+    public const int VK_MENU = 0x12;
+
+    /// <summary>左の Windows キー。</summary>
+    public const int VK_LWIN = 0x5B;
+
+    /// <summary>右の Windows キー。</summary>
+    public const int VK_RWIN = 0x5C;
+
+    /// <summary>Raw Input が届いた通知。</summary>
+    public const int WM_INPUT = 0x00FF;
+
+    /// <summary>メッセージを受け取るだけの窓の親。</summary>
+    public const nint HWND_MESSAGE = -3;
+
+    /// <summary>Raw Input: キーボードやマウスの分類。</summary>
+    public const ushort HID_USAGE_PAGE_GENERIC = 1;
+
+    /// <summary>Raw Input: マウス。</summary>
+    public const ushort HID_USAGE_GENERIC_MOUSE = 2;
+
+    /// <summary>Raw Input: キーボード。</summary>
+    public const ushort HID_USAGE_GENERIC_KEYBOARD = 6;
+
+    /// <summary>Raw Input: 受け取りをやめる。</summary>
+    public const uint RIDEV_REMOVE = 0x0001;
+
+    /// <summary>Raw Input: 前面でなくても受け取る。</summary>
+    public const uint RIDEV_INPUTSINK = 0x0100;
+
+    /// <summary>Raw Input: 入力の中身を読む。</summary>
+    public const uint RID_INPUT = 0x10000003;
+
+    /// <summary>Raw Input: マウスの入力。</summary>
+    public const uint RIM_TYPEMOUSE = 0;
+
+    /// <summary>Raw Input: キーボードの入力。</summary>
+    public const uint RIM_TYPEKEYBOARD = 1;
+
+    /// <summary>Raw Input: キーを放した。</summary>
+    public const ushort RI_KEY_BREAK = 1;
+
+    /// <summary>Raw Input: 左ボタンを押した。</summary>
+    public const ushort RI_MOUSE_LEFT_BUTTON_DOWN = 0x0001;
+
+    /// <summary>Raw Input: 左ボタンを放した。</summary>
+    public const ushort RI_MOUSE_LEFT_BUTTON_UP = 0x0002;
+
+    /// <summary>Raw Input: 右ボタンを押した。</summary>
+    public const ushort RI_MOUSE_RIGHT_BUTTON_DOWN = 0x0004;
+
+    /// <summary>Raw Input: 右ボタンを放した。</summary>
+    public const ushort RI_MOUSE_RIGHT_BUTTON_UP = 0x0008;
+
+    /// <summary>Raw Input: 中ボタンを押した。</summary>
+    public const ushort RI_MOUSE_MIDDLE_BUTTON_DOWN = 0x0010;
+
+    /// <summary>Raw Input: 中ボタンを放した。</summary>
+    public const ushort RI_MOUSE_MIDDLE_BUTTON_UP = 0x0020;
+
+    /// <summary>GetSystemMetrics: 左右のボタンを入れ替えているか。</summary>
+    public const int SM_SWAPBUTTON = 23;
+
+    /// <summary>GetSystemMetrics: ドラッグとみなすまでに横へ動く長さ。</summary>
+    public const int SM_CXDRAG = 68;
+
+    /// <summary>GetSystemMetrics: ドラッグとみなすまでに縦へ動く長さ。</summary>
+    public const int SM_CYDRAG = 69;
+
+    /// <summary>GetSystemMetrics: ダブルクリックとみなす幅。</summary>
+    public const int SM_CXDOUBLECLK = 36;
+
+    /// <summary>GetSystemMetrics: ダブルクリックとみなす高さ。</summary>
+    public const int SM_CYDOUBLECLK = 37;
+
     /// <summary>GetAncestor: 親をたどった、いちばん外の窓。</summary>
     public const uint GA_ROOT = 2;
 
@@ -182,6 +263,34 @@ internal static class User32
     [DllImport("user32.dll")]
     public static extern nint GetAncestor(nint window, uint flags);
 
+    /// <summary>窓のある画面を返す。</summary>
+    [DllImport("user32.dll")]
+    public static extern nint MonitorFromWindow(nint window, uint flags);
+
+    /// <summary>ダブルクリックとみなす間隔(ミリ秒)を返す。</summary>
+    [DllImport("user32.dll")]
+    public static extern uint GetDoubleClickTime();
+
+    /// <summary>処理中のメッセージの時刻(ミリ秒)を返す。</summary>
+    [DllImport("user32.dll")]
+    public static extern int GetMessageTime();
+
+    /// <summary>Raw Input の受け取りを始めるかやめる。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool RegisterRawInputDevices([In] RawInputDevice[] devices, uint count, int size);
+
+    /// <summary>Raw Input の中身を読む。読んだ大きさを返す。失敗したら -1。</summary>
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern int GetRawInputData(nint input, uint command, out RawInput data, ref int size, int headerSize);
+
+    /// <summary>座標にある、読み上げのための情報を返す。一覧の中の項目なら、その番号も返す。</summary>
+    [DllImport("oleacc.dll")]
+    public static extern int AccessibleObjectFromPoint(
+        NativePoint point,
+        [MarshalAs(UnmanagedType.IUnknown)] out object? accessible,
+        [MarshalAs(UnmanagedType.Struct)] out object? child);
+
     /// <summary>入力を送る。送れた数を返す。</summary>
     [DllImport("user32.dll", SetLastError = true)]
     public static extern uint SendInput(uint count, [In] MouseInput[] inputs, int size);
@@ -281,6 +390,128 @@ internal struct MouseInput
 
     /// <summary>追加の情報。</summary>
     public nint ExtraInfo;
+}
+
+/// <summary>
+/// Raw Input を受け取る機器の種類と、受け取る窓。
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct RawInputDevice
+{
+    /// <summary>機器の分類。</summary>
+    public ushort UsagePage;
+
+    /// <summary>機器の種類。</summary>
+    public ushort Usage;
+
+    /// <summary>受け取り方。</summary>
+    public uint Flags;
+
+    /// <summary>受け取る窓。</summary>
+    public nint Target;
+}
+
+/// <summary>
+/// Raw Input の先頭の情報。
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct RawInputHeader
+{
+    /// <summary>入力の種類。</summary>
+    public uint Type;
+
+    /// <summary>全体の大きさ。</summary>
+    public uint Size;
+
+    /// <summary>機器。</summary>
+    public nint Device;
+
+    /// <summary>WM_INPUT の wParam。</summary>
+    public nint WParam;
+}
+
+/// <summary>
+/// Raw Input のマウスの入力。
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct RawMouse
+{
+    /// <summary>位置の表し方。</summary>
+    public ushort Flags;
+
+    /// <summary>後ろの項目の位置を合わせるための空き。</summary>
+    public ushort Padding;
+
+    /// <summary>押したか放したボタン。</summary>
+    public ushort ButtonFlags;
+
+    /// <summary>ホイールの回転など。</summary>
+    public ushort ButtonData;
+
+    /// <summary>ボタンの生の状態。</summary>
+    public uint RawButtons;
+
+    /// <summary>横の動き。</summary>
+    public int LastX;
+
+    /// <summary>縦の動き。</summary>
+    public int LastY;
+
+    /// <summary>追加の情報。</summary>
+    public uint ExtraInformation;
+}
+
+/// <summary>
+/// Raw Input のキーの入力。
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct RawKeyboard
+{
+    /// <summary>キーの位置の番号。</summary>
+    public ushort MakeCode;
+
+    /// <summary>押したか放したか。</summary>
+    public ushort Flags;
+
+    /// <summary>使わない。</summary>
+    public ushort Reserved;
+
+    /// <summary>仮想キー。</summary>
+    public ushort VirtualKey;
+
+    /// <summary>対応するメッセージ。</summary>
+    public uint Message;
+
+    /// <summary>追加の情報。</summary>
+    public uint ExtraInformation;
+}
+
+/// <summary>
+/// Raw Input の、種類ごとの中身。同じ場所を種類に合わせて読む。
+/// </summary>
+[StructLayout(LayoutKind.Explicit)]
+internal struct RawInputBody
+{
+    /// <summary>マウスの入力。</summary>
+    [FieldOffset(0)]
+    public RawMouse Mouse;
+
+    /// <summary>キーの入力。</summary>
+    [FieldOffset(0)]
+    public RawKeyboard Keyboard;
+}
+
+/// <summary>
+/// Raw Input の 1 回の入力。
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct RawInput
+{
+    /// <summary>先頭の情報。</summary>
+    public RawInputHeader Header;
+
+    /// <summary>種類ごとの中身。</summary>
+    public RawInputBody Data;
 }
 
 /// <summary>

@@ -19,6 +19,7 @@ namespace StashLaunch.Shell;
 /// <param name="messageWindow">通知を受け取る窓。</param>
 /// <param name="hotkey">ホットキー。</param>
 /// <param name="mouseSummon">画面の隅と端での呼び出し。</param>
+/// <param name="inputSummon">Ctrl の 2 回押し、ホイールクリック、デスクトップのダブルクリックでの呼び出し。</param>
 /// <param name="tray">トレイのアイコン。</param>
 /// <param name="singleInstance">多重起動の防止。</param>
 /// <param name="settings">設定。</param>
@@ -35,6 +36,7 @@ public sealed class ShellController(
     ShellMessageWindow messageWindow,
     GlobalHotkeyService hotkey,
     MouseSummonService mouseSummon,
+    InputSummonService inputSummon,
     TrayIconService tray,
     SingleInstanceGuard singleInstance,
     SettingsStore settings,
@@ -93,7 +95,11 @@ public sealed class ShellController(
             .AddTo(ref _disposables);
         mouseSummon.Summoned
             .ObserveOn(SynchronizationContext.Current!)
-            .Subscribe(_ => Send(new ShowLauncherCommand(ByMouse: true)))
+            .Subscribe(_ => Send(new ShowLauncherCommand(SummonMethod.Mouse)))
+            .AddTo(ref _disposables);
+        inputSummon.Summoned
+            .ObserveOn(SynchronizationContext.Current!)
+            .Subscribe(OnInputSummoned)
             .AddTo(ref _disposables);
         tray.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _disposables);
         tray.ExitRequested.Subscribe(_ => Send(new ExitApplicationCommand())).AddTo(ref _disposables);
@@ -158,13 +164,46 @@ public sealed class ShellController(
     }
 
     /// <summary>
-    /// 表示の設定(窓の大きさと位置、画面の隅と端での呼び出し、自動で隠すか、初期のタブ、自動のタブ)を、窓とグリッドに渡す。
+    /// Ctrl の 2 回押しでは窓を出し入れし、マウスの操作では窓を出す。全画面のアプリを使っている間は出さない。
+    /// UI スレッドが長く塞がっていた間の操作では、後から急に出し入れしないよう、何もしない。
+    /// </summary>
+    /// <param name="summon">呼び出しの操作。</param>
+    private void OnInputSummoned(InputSummon summon)
+    {
+        const int MaxDelay = 1000;
+        var method = summon.Method;
+        if (unchecked(Environment.TickCount - summon.Time) > MaxDelay)
+        {
+            logger.LogDebug("操作してから時間が経っているので、窓を出し入れしませんでした。{Method}", method);
+            return;
+        }
+
+        // 隠すのは、全画面のアプリの上でも行う
+        var hides = method == SummonMethod.DoubleTap && window.IsOpen;
+        var isFullScreen = !hides
+            && (FullScreenDetector.IsFullScreenAtCursor()
+                || (method == SummonMethod.DoubleTap && FullScreenDetector.IsForegroundFullScreen()));
+        if (isFullScreen)
+        {
+            logger.LogDebug("全画面のアプリを使っているので、窓を出しませんでした。{Method}", method);
+            return;
+        }
+
+        if (method == SummonMethod.DoubleTap)
+            Send(new ToggleLauncherCommand(method));
+        else
+            Send(new ShowLauncherCommand(method));
+    }
+
+    /// <summary>
+    /// 表示の設定(窓の大きさと位置、キーやマウスでの呼び出し方、自動で隠すか、初期のタブ、自動のタブ)を、窓とグリッドに渡す。
     /// </summary>
     /// <param name="current">設定。</param>
     private void ApplyDisplaySettings(AppSettings current)
     {
         window.ApplySettings(current);
         mouseSummon.Apply(current);
+        inputSummon.Apply(current);
         viewModel.Board.InitialTab = current.InitialTab;
         viewModel.Board.ApplyAutoTabs(current.ShowFrequentTab, current.ShowRecentTab, current.ShowCategoryTab);
 

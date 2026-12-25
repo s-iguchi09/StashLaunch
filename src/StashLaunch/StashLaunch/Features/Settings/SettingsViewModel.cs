@@ -94,6 +94,11 @@ public sealed class SettingsViewModel : IDisposable
         ShowLabels = Bind(current.ShowLabels, (settings, value) => settings with { ShowLabels = value });
         InitialTab = Bind(current.InitialTab, (settings, value) => settings with { InitialTab = value });
         WindowPosition = Bind(current.WindowPosition, (settings, value) => settings with { WindowPosition = value });
+        SummonByDoubleTap = Bind(current.SummonByDoubleTap, (settings, value) => settings with { SummonByDoubleTap = value });
+        SummonByWheelClick = Bind(current.SummonByWheelClick, (settings, value) => settings with { SummonByWheelClick = value });
+        SummonByDesktopDoubleClick = Bind(
+            current.SummonByDesktopDoubleClick,
+            (settings, value) => settings with { SummonByDesktopDoubleClick = value });
         SummonByMouse = Bind(current.SummonByMouse, (settings, value) => settings with { SummonByMouse = value });
         SummonPlaces =
         [
@@ -202,6 +207,15 @@ public sealed class SettingsViewModel : IDisposable
 
     /// <summary>窓を出す位置。</summary>
     public BindableReactiveProperty<WindowPosition> WindowPosition { get; }
+
+    /// <summary>Ctrl を続けて 2 回押したら窓を出し入れするかどうか。</summary>
+    public BindableReactiveProperty<bool> SummonByDoubleTap { get; }
+
+    /// <summary>ホイールをクリックしたら窓を出すかどうか。</summary>
+    public BindableReactiveProperty<bool> SummonByWheelClick { get; }
+
+    /// <summary>デスクトップの何も無い所をダブルクリックしたら窓を出すかどうか。</summary>
+    public BindableReactiveProperty<bool> SummonByDesktopDoubleClick { get; }
 
     /// <summary>カーソルを画面の隅や端で止めたら窓を出すかどうか。</summary>
     public BindableReactiveProperty<bool> SummonByMouse { get; }

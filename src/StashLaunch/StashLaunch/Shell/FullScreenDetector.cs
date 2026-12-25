@@ -1,4 +1,5 @@
 using StashLaunch.Shared.Interop;
+using System.Runtime.InteropServices;
 
 namespace StashLaunch.Shell;
 
@@ -7,6 +8,32 @@ namespace StashLaunch.Shell;
 /// </summary>
 internal static class FullScreenDetector
 {
+    /// <summary>
+    /// カーソルのある画面で、全画面のアプリを使っているか、画面がロックされているかを返す。
+    /// </summary>
+    /// <returns>使っていれば <see langword="true"/>。カーソルや画面の情報を読めないときも <see langword="true"/>。</returns>
+    public static bool IsFullScreenAtCursor()
+    {
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        return !User32.GetCursorPos(out var cursor)
+            || !User32.GetMonitorInfoW(User32.MonitorFromPoint(cursor, User32.MONITOR_DEFAULTTONEAREST), ref info)
+            || IsFullScreen(cursor, info.Monitor);
+    }
+
+    /// <summary>
+    /// 前面の窓が、カーソルのある画面かどうかに関わらず、全画面のアプリの窓かどうかを返す。
+    /// キーでの呼び出しは、カーソルを別の画面に置いたまま、前面のアプリを操作している間にも起きる。
+    /// </summary>
+    /// <returns>全画面のアプリの窓なら <see langword="true"/>。</returns>
+    public static bool IsForegroundFullScreen()
+    {
+        var window = User32.GetForegroundWindow();
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        return window != 0
+            && User32.GetMonitorInfoW(User32.MonitorFromWindow(window, User32.MONITOR_DEFAULTTONEAREST), ref info)
+            && Covers(window, info.Monitor);
+    }
+
     /// <summary>
     /// 全画面のアプリを使っているか、画面がロックされているかを返す。
     /// </summary>

@@ -20,6 +20,15 @@ public sealed record AppSettings
     /// <summary>エクスプローラーで選んでいる項目を登録するホットキー。空なら使わない。</summary>
     public string StashHotkey { get; init; } = DefaultStashHotkey;
 
+    /// <summary>Ctrl を続けて 2 回押したら、窓を出し入れするか。</summary>
+    public bool SummonByDoubleTap { get; init; }
+
+    /// <summary>ホイールをクリックしたら、窓を出すか。</summary>
+    public bool SummonByWheelClick { get; init; }
+
+    /// <summary>デスクトップの何も無い所をダブルクリックしたら、窓を出すか。</summary>
+    public bool SummonByDesktopDoubleClick { get; init; }
+
     /// <summary>カーソルを画面の隅や端で止めたら、窓を出すか。</summary>
     public bool SummonByMouse { get; init; }
 
