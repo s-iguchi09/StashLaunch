@@ -53,6 +53,9 @@ public sealed class MainWindowViewModel : IDisposable
             SearchText.Select(string.IsNullOrEmpty),
             boardLogger ?? NullLogger<StashBoardViewModel>.Instance).AddTo(ref _disposables);
 
+        // 検索を始めたら、グリッドは結果の一覧に替わるので、展開したフォルダの中身を残さない
+        SearchText.Where(text => text.Length > 0).Subscribe(_ => Board.CollapseExpansion()).AddTo(ref _disposables);
+
         Clipboard = new ClipboardStashViewModel(
             mediator,
             SearchText.Select(string.IsNullOrEmpty),

@@ -58,6 +58,44 @@ public class StashBoardTabTests
         latest.Select(t => t.Name).Should().Equal("Stash", "仕事");
     }
 
+    /// <summary>終了の前に待つと、受け付けた変更の保存がすべて終わってから完了する。</summary>
+    [Fact]
+    public async Task WaitUntilSettled_受け付けた変更が終わるまで待つ()
+    {
+        using var context = new StashTestContext();
+        using var board = await CreateLoadedBoardAsync(context);
+        var gate = new TaskCompletionSource();
+        var file = context.CreateFile("a.txt");
+        _ = board.EnqueueExternalChangeAsync(async _ => { await gate.Task; return false; }, changed => changed);
+        Execute(board.DropCommand, new StashDrop(0, [file], null));
+
+        var waiting = board.WaitUntilSettledAsync(TimeSpan.FromSeconds(30));
+        var wasWaiting = !waiting.IsCompleted;
+        gate.SetResult();
+        var settled = await waiting;
+
+        wasWaiting.Should().BeTrue();
+        settled.Should().BeTrue();
+        (await context.TargetsAsync()).Should().Equal(file);
+    }
+
+    /// <summary>終わらない操作があっても、上限まで待ったらあきらめる。操作が無ければすぐ完了する。</summary>
+    [Fact]
+    public async Task WaitUntilSettled_終わらなければあきらめる()
+    {
+        using var context = new StashTestContext();
+        using var board = await CreateLoadedBoardAsync(context);
+        var idle = await board.WaitUntilSettledAsync(TimeSpan.FromSeconds(30));
+        var gate = new TaskCompletionSource();
+        _ = board.EnqueueExternalChangeAsync(async _ => { await gate.Task; return false; }, changed => changed);
+
+        var settled = await board.WaitUntilSettledAsync(TimeSpan.FromMilliseconds(50));
+        gate.SetResult();
+
+        idle.Should().BeTrue();
+        settled.Should().BeFalse();
+    }
+
     /// <summary>開いているタブに登録し、ほかのタブには登録しない。</summary>
     [Fact]
     public async Task Drop_開いているタブに登録する()

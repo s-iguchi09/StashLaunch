@@ -23,4 +23,20 @@ public class SingleInstanceGuardTests
         using var next = SingleInstanceGuard.TryAcquire(paths);
         next.Should().NotBeNull();
     }
+
+    /// <summary>1つ目が終わりかけていて頼めなければ、終わるのを待って1つ目になる。</summary>
+    [Fact]
+    public async Task AcquireOrNotify_終わるのを待って目印を取る()
+    {
+        var paths = new AppPaths($@"C:\StashLaunch.Tests\{Guid.NewGuid()}");
+        var first = SingleInstanceGuard.TryAcquire(paths)!;
+
+        var waiting = Task.Run(() => SingleInstanceGuard.AcquireOrNotify(paths, requestsShow: true));
+        await Task.Delay(200);
+        waiting.IsCompleted.Should().BeFalse();
+        first.Dispose();
+
+        using var next = await waiting.WaitAsync(TimeSpan.FromSeconds(10));
+        next.Should().NotBeNull();
+    }
 }

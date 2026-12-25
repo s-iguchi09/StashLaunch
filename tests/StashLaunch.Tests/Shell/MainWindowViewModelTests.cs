@@ -1,6 +1,8 @@
 using R3;
+using StashLaunch.Features.StashBoard;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shell;
+using StashLaunch.Tests.Features.StashBoard;
 
 namespace StashLaunch.Tests.Shell;
 
@@ -31,6 +33,29 @@ public class MainWindowViewModelTests
         viewModel.Reset();
 
         viewModel.SearchText.Value.Should().BeEmpty();
+    }
+
+    /// <summary>検索の文字を打つと、展開したフォルダの中身を閉じる。</summary>
+    [Fact]
+    public async Task SearchText_文字を打つと展開した中身を閉じる()
+    {
+        using var context = new StashTestContext();
+        SynchronizationContext.SetSynchronizationContext(new SerialSynchronizationContext());
+        using var viewModel = new MainWindowViewModel(context.Mediator);
+        await Task.Yield();
+        var folder = context.CreateFolder("Docs");
+        await context.Mediator.SendAsync(new StashItemsCommand(1, [folder], 0));
+        await viewModel.Board.LoadAsync();
+        viewModel.Board.SelectedIndex.Value = 0;
+        viewModel.Board.ExpandSelectedCommand.Execute(Unit.Default);
+        var tile = viewModel.Board.Tiles[0];
+        var expanded = tile.IsExpanded.Value;
+
+        viewModel.SearchText.Value = "d";
+
+        expanded.Should().BeTrue();
+        tile.IsExpanded.Value.Should().BeFalse();
+        tile.Expansion.Value.Should().BeNull();
     }
 
     /// <summary>キーで📌のロックを切り替えられる。自動で隠さない設定のときは使えない。</summary>
