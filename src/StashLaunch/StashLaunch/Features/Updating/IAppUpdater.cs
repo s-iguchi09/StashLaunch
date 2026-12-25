@@ -30,4 +30,10 @@ public interface IAppUpdater
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>取得し終えたら完了するタスク。</returns>
     Task DownloadAsync(AvailableUpdate update, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 取得しておいた版に、このアプリが終了してから入れ替え、起動し直すよう頼む。呼んだ後に、アプリを終了する。
+    /// </summary>
+    /// <param name="update">入れ替える版。</param>
+    void ApplyAfterExit(AvailableUpdate update);
 }

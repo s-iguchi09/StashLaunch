@@ -42,6 +42,16 @@ public sealed class VelopackAppUpdater : IAppUpdater
             cancelToken: cancellationToken);
 
     /// <summary>
+    /// 取得しておいた版に、このアプリが終了してから入れ替え、起動し直すよう頼む。呼んだ後に、60 秒以内にアプリを終了する。
+    /// </summary>
+    /// <param name="update">入れ替える版。</param>
+    public void ApplyAfterExit(AvailableUpdate update) =>
+        _manager.Value.WaitExitThenApplyUpdates(
+            update.Package?.TargetFullRelease ?? throw new ArgumentException("入れ替えに使う情報がありません。", nameof(update)),
+            silent: false,
+            restart: true);
+
+    /// <summary>
     /// 取得元を決めて、更新の管理を作る。
     /// </summary>
     /// <returns>更新の管理。</returns>

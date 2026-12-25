@@ -5,6 +5,7 @@ using StashLaunch.Features.AutoTabs;
 using StashLaunch.Features.ContextMenu;
 using StashLaunch.Features.EasyRegister;
 using StashLaunch.Features.Settings;
+using StashLaunch.Features.Updating;
 using StashLaunch.Shared.Interop;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shared.Persistence;
@@ -30,6 +31,7 @@ namespace StashLaunch.Shell;
 /// <param name="indexer">検索の索引を作るサービス。</param>
 /// <param name="index">検索の索引。</param>
 /// <param name="contextMenuPipe">右クリックメニューからの受信。</param>
+/// <param name="updateOffer">利用者に更新のしかたを選んでもらう、新しい版。</param>
 /// <param name="mediator">要求の送り先。</param>
 /// <param name="logger">ログの出力先。</param>
 public sealed class ShellController(
@@ -48,6 +50,7 @@ public sealed class ShellController(
     IndexerService indexer,
     AppIndex index,
     ContextMenuPipeService contextMenuPipe,
+    UpdateOffer updateOffer,
     IMediator mediator,
     ILogger<ShellController> logger) : IShellIntake, IDisposable
 {
@@ -111,6 +114,20 @@ public sealed class ShellController(
         singleInstance.ShowRequested.Subscribe(_ => Send(new ShowLauncherCommand())).AddTo(ref _intake);
         trayMenu.ToggleContextMenuCommand.Subscribe(unit => _ = ToggleContextMenuAsync()).AddTo(ref _intake);
         trayMenu.SettingsCommand.Subscribe(_ => Send(new OpenSettingsCommand())).AddTo(ref _intake);
+
+        trayMenu.UpdateNowCommand.Subscribe(unit => _ = UpdateAsync(now: true)).AddTo(ref _intake);
+        trayMenu.UpdateLaterCommand.Subscribe(unit => _ = UpdateAsync(now: false)).AddTo(ref _intake);
+        trayMenu.SkipUpdateCommand.Subscribe(unit => _ = SkipUpdateAsync()).AddTo(ref _intake);
+        updateOffer.Current
+            .ObserveOn(SynchronizationContext.Current!)
+            .Subscribe(OnUpdateOffered)
+            .AddTo(ref _intake);
+
+        // 自動の更新を切ったら、見つけてあった版も勧めない
+        settings.Changed
+            .Where(current => !current.AutoUpdate)
+            .Subscribe(_ => updateOffer.Current.Value = null)
+            .AddTo(ref _intake);
 
         // 設定の窓でホットキーを変えたら、登録し直す
         settings.Changed
@@ -368,6 +385,65 @@ public sealed class ShellController(
         finally
         {
             _isChangingContextMenu = false;
+        }
+    }
+
+    /// <summary>
+    /// 新しい版があることをトレイのメニューに反映し、お知らせを出す。
+    /// </summary>
+    /// <param name="update">選んでもらう版。無くなったときは <see langword="null"/>。</param>
+    private void OnUpdateOffered(AvailableUpdate? update)
+    {
+        trayMenu.NewVersion.Value = update?.Version;
+        if (update is not null)
+            tray.ShowInfo($"新しい版 {update.Version} があります", "トレイのアイコンを右クリックすると、更新のしかたを選べます。");
+    }
+
+    /// <summary>
+    /// 新しい版を取得する。今すぐなら、アプリを終了して入れ替え、起動し直す。
+    /// </summary>
+    /// <param name="now">今すぐ入れ替えるかどうか。<see langword="false"/> なら、次に起動したときに入れ替える。</param>
+    /// <returns>終了を始めるか、知らせ終えたら完了するタスク。</returns>
+    private async Task UpdateAsync(bool now)
+    {
+        if (!trayMenu.CanUpdate.Value || trayMenu.NewVersion.Value is not { } version)
+            return;
+
+        trayMenu.CanUpdate.Value = false;
+        try
+        {
+            tray.ShowInfo($"新しい版 {version} を取得しています", now ? "終わったら、StashLaunch を起動し直します。" : "終わったらお知らせします。");
+            await mediator.SendAsync(new DownloadOfferedUpdateCommand(AppliesAfterExit: now));
+            if (now)
+                Send(new ExitApplicationCommand());
+            else
+                tray.ShowInfo($"新しい版 {version} を取得しました", "次に起動したときに更新します。");
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "新しい版に更新できませんでした。{Version}", version);
+            tray.ShowWarning("更新できませんでした", "通信できるかを確かめて、トレイのメニューからもう一度選んでください。詳しくはログを確かめてください。");
+        }
+        finally
+        {
+            trayMenu.CanUpdate.Value = true;
+        }
+    }
+
+    /// <summary>
+    /// 見つかった新しい版を飛ばす。飛ばすことを保存できなければ知らせる。
+    /// </summary>
+    /// <returns>飛ばし終えたら完了するタスク。</returns>
+    private async Task SkipUpdateAsync()
+    {
+        try
+        {
+            if (!await mediator.SendAsync(new SkipOfferedUpdateCommand()))
+                tray.ShowWarning("設定を保存できませんでした", "この版は、次に起動したときにまたお知らせします。");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "新しい版を飛ばせませんでした。");
         }
     }
 

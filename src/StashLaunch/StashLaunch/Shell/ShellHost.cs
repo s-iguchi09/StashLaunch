@@ -155,6 +155,7 @@ public sealed class ShellHost : IDisposable
         builder.Services.AddSingleton<ContextMenuPipeService>();
         builder.Services.AddHostedService(services => services.GetRequiredService<ContextMenuPipeService>());
         builder.Services.AddSingleton<Features.Updating.IAppUpdater, Features.Updating.VelopackAppUpdater>();
+        builder.Services.AddSingleton<Features.Updating.UpdateOffer>();
         builder.Services.AddHostedService<Features.Updating.UpdateCheckService>();
         builder.Services.AddMediator(typeof(ShellHost).Assembly);
 
