@@ -73,14 +73,22 @@ public sealed class SingleInstanceGuard : IDisposable
     /// </summary>
     /// <param name="executable">実行ファイルの絶対パス。<see cref="Kernel32.GetProcessPath"/> と同じ書き方のもの。</param>
     /// <returns>あれば <see langword="true"/>。同じ名前のプロセスの場所を確かめられないときも、あるものとする。</returns>
-    public static bool HasOtherProcess(string executable)
+    public static bool HasOtherProcess(string executable) => HasOtherProcess(executable, Environment.ProcessId);
+
+    /// <summary>
+    /// 同じ実行ファイルから起動した、指定したもの以外のプロセスがあるかを調べる。
+    /// </summary>
+    /// <param name="executable">実行ファイルの絶対パス。</param>
+    /// <param name="ownProcessId">数えないプロセスの番号。</param>
+    /// <returns>あれば <see langword="true"/>。同じ名前のプロセスの場所を確かめられないときも、あるものとする。</returns>
+    internal static bool HasOtherProcess(string executable, int ownProcessId)
     {
         var found = false;
         foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(executable)))
         {
             using (process)
             {
-                if (found || process.Id == Environment.ProcessId)
+                if (found || process.Id == ownProcessId)
                     continue;
 
                 try

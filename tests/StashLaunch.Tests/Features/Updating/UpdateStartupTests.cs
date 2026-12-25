@@ -54,7 +54,7 @@ public sealed class UpdateStartupTests : IDisposable
         UpdateStartup.CanApply(_paths, Executable).Should().BeTrue();
     }
 
-    /// <summary>データの置き場所が違っても、同じ実行ファイルのプロセスがある間は入れ替えない。別のフォルダのものは数えない。</summary>
+    /// <summary>データの置き場所が違っても、同じ実行ファイルのプロセスがある間は入れ替えない。自分と、別のフォルダのものは数えない。</summary>
     [Fact]
     public void CanApply_同じ実行ファイルのプロセスがあれば入れ替えない()
     {
@@ -66,6 +66,7 @@ public sealed class UpdateStartupTests : IDisposable
         {
             process.StandardOutput.ReadLine();
             UpdateStartup.CanApply(_paths, Executable).Should().BeFalse();
+            SingleInstanceGuard.HasOtherProcess(Executable, process.Id).Should().BeFalse();
             UpdateStartup.CanApply(_paths, Path.Combine(_directory.FullName, "other", Path.GetFileName(Executable))).Should().BeTrue();
         }
         finally
@@ -77,15 +78,10 @@ public sealed class UpdateStartupTests : IDisposable
         UpdateStartup.CanApply(_paths, Executable).Should().BeTrue();
     }
 
-    /// <summary>自分のプロセスは数えない。</summary>
+    /// <summary>自分のプロセスの場所を読める。</summary>
     [Fact]
-    public void HasOtherProcess_自分は数えない()
-    {
-        var executable = Kernel32.GetProcessPath(Environment.ProcessId);
-
-        executable.Should().BeEquivalentTo(Environment.ProcessPath);
-        SingleInstanceGuard.HasOtherProcess(executable!).Should().BeFalse();
-    }
+    public void GetProcessPath_自分の実行ファイルの場所を返す() =>
+        Kernel32.GetProcessPath(Environment.ProcessId).Should().BeEquivalentTo(Environment.ProcessPath);
 
     /// <summary>データベースがまだ無ければ、控えを取らず、フォルダも作らない。</summary>
     [Fact]
