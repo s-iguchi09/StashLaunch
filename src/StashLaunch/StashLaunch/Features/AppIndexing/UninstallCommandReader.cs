@@ -74,9 +74,11 @@ public static class UninstallCommandReader
     /// <returns>管理用のアプリを開くだけなら <see langword="true"/>。</returns>
     internal static bool IsManagementApp(string uninstall, string? modify)
     {
+        // 引数にも実行ファイルが書かれていることがあるので、「.exe」が最後に1つだけあるときに、引数が無いとみなす
         var opened = uninstall.Trim().Trim('"');
         return modify is not null
             && opened.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            && !opened[..^".exe".Length].Contains(".exe", StringComparison.OrdinalIgnoreCase)
             && AppListFilter.ArgumentsFor(modify.Trim(), opened) is not null;
     }
 }
