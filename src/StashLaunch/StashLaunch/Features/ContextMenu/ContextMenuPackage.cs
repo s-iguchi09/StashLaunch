@@ -104,8 +104,11 @@ public class ContextMenuPackage
     /// <summary>
     /// 項目が最初のメニューには出ず、「その他のオプションを確認」の中だけに出るかを返す。
     /// </summary>
-    /// <returns>従来のメニューだけに登録していれば <see langword="true"/>。</returns>
-    public virtual bool IsClassicOnly() => _classic.IsRegistered() && !IsPackageRegistered();
+    /// <returns>
+    /// 従来のメニューだけに登録していれば <see langword="true"/>。開発者モードでなければ、外しきれていないパッケージは数えない。
+    /// </returns>
+    public virtual bool IsClassicOnly() =>
+        _classic.IsRegistered() && (!_deployment.IsDeveloperMode() || !IsPackageRegistered());
 
     /// <summary>
     /// このフォルダのパッケージが登録されているかを返す。
@@ -124,7 +127,7 @@ public class ContextMenuPackage
         var usesPackage = _deployment.IsDeveloperMode();
 
         // 前の切り替えで、パッケージの登録までは済んでいることがある。戻らなかった処理を、もう一度行わない
-        if (usesPackage && FinishRegistration())
+        if (FinishRegistration())
             return;
 
         // どこで止まっても項目が消えないよう、確実に出せる従来の登録を先に用意する
@@ -157,11 +160,21 @@ public class ContextMenuPackage
     }
 
     /// <summary>
+    /// Windows の処理が戻らないときに、今の登録の状態で切り替えを終える。登録そのものは済んでいることがある。
+    /// </summary>
+    /// <returns>項目を出せる登録があれば <see langword="true"/>。残りの切り替えは、次の起動で行う。</returns>
+    public virtual bool SettleRegistration() => FinishRegistration() || IsRegistered();
+
+    /// <summary>
     /// このフォルダの今の版のパッケージが登録済みなら、残っている従来の登録を外して、切り替えを終える。
+    /// 開発者モードでなければ、パッケージはこれから外すものなので、従来の登録を残す。
     /// </summary>
     /// <returns>登録済みで、切り替えを終えたら <see langword="true"/>。</returns>
-    public virtual bool FinishRegistration()
+    private bool FinishRegistration()
     {
+        if (!_deployment.IsDeveloperMode())
+            return false;
+
         var version = ReadManifestVersion();
         if (!_deployment.Find().Any(package => IsThisDirectory(package) && package.Version == version))
             return false;
@@ -224,7 +237,8 @@ public class ContextMenuPackage
     /// </summary>
     /// <returns>
     /// 次のどれかなら <see langword="true"/>。このフォルダを前の版のまま登録している。登録してあるフォルダがもう無い。
-    /// 切り替えが途中で止まり、パッケージと従来の登録が両方ある。従来の登録の後で開発者モードになり、最初のメニューに出せるようになった。
+    /// 切り替えが途中で止まり、パッケージと従来の登録が両方ある。
+    /// パッケージで登録した後で、開発者モードがオフになった。従来の登録の後で開発者モードになり、最初のメニューに出せるようになった。
     /// 登録していないときと、まだあるほかのフォルダを登録しているときは <see langword="false"/>。
     /// </returns>
     public virtual bool IsOutdated()
@@ -234,7 +248,7 @@ public class ContextMenuPackage
             return packages.Count > 0 || (_deployment.IsDeveloperMode() && !_classic.IsRefused(ReadManifestVersion()));
 
         if (packages.FirstOrDefault(IsThisDirectory) is { } own)
-            return own.Version != ReadManifestVersion();
+            return !_deployment.IsDeveloperMode() || own.Version != ReadManifestVersion();
 
         return packages.Count > 0 ? packages.All(package => package.IsDirectoryGone) : _classic.IsOrphaned();
     }
