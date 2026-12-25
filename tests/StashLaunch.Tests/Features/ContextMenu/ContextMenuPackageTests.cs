@@ -118,6 +118,48 @@ public sealed class ContextMenuPackageTests : IDisposable
         _deployment.RegisterCount.Should().Be(1);
     }
 
+    /// <summary>開発者モードがオフで、パッケージを外す処理が時間切れの後に終わっても、従来のメニューの項目は残る。</summary>
+    [Fact]
+    public async Task 外す処理が後から終わっても項目が消えない()
+    {
+        var removed = new TaskCompletionSource();
+        _deployment.BeforeRemove = removed.Task;
+        _deployment.Packages.Add(new("own", _package.Directory, IsDirectoryGone: false, new Version(1, 0, 0, 0)));
+        _package.IsOutdated().Should().BeTrue();
+        var handler = new SetContextMenuEnabledCommandHandler(
+            new VisiblePackage(_registry.Directory.FullName, _deployment, _registry.Root),
+            NullLogger<SetContextMenuEnabledCommandHandler>.Instance,
+            TimeSpan.FromMilliseconds(500),
+            () => false);
+
+        var result = await handler.HandleAsync(new SetContextMenuEnabledCommand(true), default);
+        removed.SetResult();
+
+        result.Should().Be(new ContextMenuChangeResult(true, string.Empty, IsClassicOnly: true));
+        SpinWait.SpinUntil(() => _deployment.Find().Count == 0, TimeSpan.FromSeconds(5)).Should().BeTrue();
+        _classic.IsRegistered().Should().BeTrue();
+        _package.IsOutdated().Should().BeFalse();
+    }
+
+    /// <summary>起動時の登録し直しで、登録は済んだのに処理が戻らなくても、二重に出たままにしない。</summary>
+    [Fact]
+    public async Task 起動時の登録し直しが戻らなくても二重に出たままにしない()
+    {
+        _deployment.DeveloperMode = true;
+        _deployment.HangsAfterRegister = true;
+        _deployment.Packages.Add(new("own", _package.Directory, IsDirectoryGone: false, new Version(0, 9, 0, 0)));
+        var handler = new RefreshContextMenuPackageCommandHandler(
+            new VisiblePackage(_registry.Directory.FullName, _deployment, _registry.Root),
+            NullLogger<RefreshContextMenuPackageCommandHandler>.Instance,
+            TimeSpan.FromMilliseconds(500),
+            () => false);
+
+        await handler.HandleAsync(new RefreshContextMenuPackageCommand(), default);
+
+        _classic.IsRegistered().Should().BeFalse();
+        _package.IsOutdated().Should().BeFalse();
+    }
+
     /// <summary>前のパッケージを外せなくても、従来のメニューには出せたとする。</summary>
     [Fact]
     public async Task RegisterAsync_前のパッケージを外せなくても先へ進む()
@@ -178,6 +220,10 @@ public sealed class ContextMenuPackageTests : IDisposable
         /// <summary>要るファイルはすべてあるとする。</summary>
         /// <returns>空の一覧。</returns>
         public override IReadOnlyList<string> FindMissingFiles() => [];
+
+        /// <summary>隠していないとする。</summary>
+        /// <returns>常に <see langword="false"/>。</returns>
+        public override bool IsHidden() => false;
 
         /// <summary>何もしない。</summary>
         /// <param name="hidden">隠すかどうか。</param>

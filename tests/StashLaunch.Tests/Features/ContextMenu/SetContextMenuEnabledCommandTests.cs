@@ -142,11 +142,11 @@ public class SetContextMenuEnabledCommandTests
         /// <summary>従来のメニューだけに出ているかを返す。</summary>
         public override bool IsClassicOnly() => ClassicOnly;
 
-        /// <summary>登録の処理が始まるまで待ってから、登録しているかを返す。</summary>
-        public override bool FinishRegistration()
+        /// <summary>登録の処理が始まるまで待ってから、項目を出せる登録があるかを返す。</summary>
+        public override bool SettleRegistration()
         {
             _changed.Wait(TimeSpan.FromSeconds(30));
-            return Registered;
+            return Registered || ClassicOnly;
         }
 
         /// <summary>登録した回数。</summary>

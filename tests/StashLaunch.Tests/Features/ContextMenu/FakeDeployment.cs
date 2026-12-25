@@ -19,6 +19,9 @@ internal sealed class FakeDeployment : IPackageDeployment
     /// <summary>登録を済ませた後、処理を戻さないかどうか。</summary>
     public bool HangsAfterRegister { get; set; }
 
+    /// <summary>登録を外す前に待つもの。</summary>
+    public Task BeforeRemove { get; set; } = Task.CompletedTask;
+
     /// <summary>登録しようとした回数。</summary>
     public int RegisterCount { get; private set; }
 
@@ -54,11 +57,11 @@ internal sealed class FakeDeployment : IPackageDeployment
     /// </summary>
     /// <param name="fullName">外すパッケージ。</param>
     /// <param name="cancellationToken">中断の通知。</param>
-    /// <returns>完了したタスク。</returns>
-    public Task RemoveAsync(string fullName, CancellationToken cancellationToken)
+    /// <returns>外し終えたら完了するタスク。</returns>
+    public async Task RemoveAsync(string fullName, CancellationToken cancellationToken)
     {
         BeforeChange?.Invoke();
+        await BeforeRemove;
         Packages.RemoveAll(package => package.FullName == fullName);
-        return Task.CompletedTask;
     }
 }

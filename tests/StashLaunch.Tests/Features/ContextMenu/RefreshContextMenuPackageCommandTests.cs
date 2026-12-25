@@ -98,6 +98,9 @@ public sealed class RefreshContextMenuPackageCommandTests
         /// <summary>登録が古いかを返す。</summary>
         public override bool IsOutdated() => Outdated;
 
+        /// <summary>項目を出せる登録は無いとする。</summary>
+        public override bool SettleRegistration() => false;
+
         /// <summary>登録した回数を数える。</summary>
         public override Task RegisterAsync(CancellationToken cancellationToken)
         {

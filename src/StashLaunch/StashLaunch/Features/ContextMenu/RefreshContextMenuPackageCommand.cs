@@ -44,14 +44,29 @@ public sealed class RefreshContextMenuPackageCommandHandler(
 
         // 登録の一覧を読むのにも、登録し直すのにも時間がかかるので、UI スレッドでは行わない。
         // Windows の処理が戻らないことがあるので、呼び出し元が先へ進めるよう、待つ長さを限る
-        await Task.Run(async () =>
+        var refresh = Task.Run(async () =>
         {
             if (!package.IsOutdated())
                 return;
 
             await package.RegisterAsync(cancellationToken);
-            logger.LogInformation("右クリックメニューの登録が今の本体や Windows の設定と合っていなかったので、登録し直しました。");
-        }, cancellationToken).WaitAsync(timeout, cancellationToken);
+            if (package.IsOutdated())
+                logger.LogWarning("右クリックメニューの登録を直しきれませんでした。次の起動でもう一度試します。");
+            else
+                logger.LogInformation("右クリックメニューの登録が今の本体や Windows の設定と合っていなかったので、登録し直しました。");
+        }, cancellationToken);
+        try
+        {
+            await refresh.WaitAsync(timeout, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            // 登録そのものは済んでいることがある。項目が二重に出たままにしない
+            if (!await Task.Run(package.SettleRegistration, cancellationToken).WaitAsync(timeout, cancellationToken))
+                throw;
+            logger.LogWarning("右クリックメニューの登録し直しが {Seconds} 秒で終わりませんでしたが、項目は出ています。", timeout.TotalSeconds);
+        }
+
         return Unit.Default;
     }
 }
