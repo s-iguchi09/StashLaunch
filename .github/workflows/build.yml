@@ -31,10 +31,14 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      - name: タグと版が同じかを確かめる
+      - name: タグが main にあり、版と同じかを確かめる
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          $status = gh api "repos/$env:GITHUB_REPOSITORY/compare/main...$(git rev-parse HEAD)" --jq .status
+          if ($status -cnotin "identical", "behind") { throw "タグ $env:GITHUB_REF_NAME のコミットが main に入っていません。($status)" }
           $version = dotnet msbuild src/StashLaunch/StashLaunch/StashLaunch.csproj -getProperty:Version
           if ($env:GITHUB_REF_NAME -cne "v$version") { throw "タグ $env:GITHUB_REF_NAME と、csproj の版 $version が違います。" }
 
