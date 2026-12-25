@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using R3;
 using StashLaunch.Features.Settings;
 using StashLaunch.Features.Updating;
 using StashLaunch.Shared;
@@ -20,6 +21,9 @@ public sealed class PrepareUpdateCommandTests : IDisposable
     /// <summary>更新の偽物。</summary>
     private readonly FakeUpdater _updater = new();
 
+    /// <summary>利用者に選んでもらう版。</summary>
+    private readonly UpdateOffer _offer = new();
+
     /// <summary>
     /// 既定の設定で始める。
     /// </summary>
@@ -29,7 +33,7 @@ public sealed class PrepareUpdateCommandTests : IDisposable
         _settings.Load();
     }
 
-    /// <summary>3桁目だけが上がった版は取得し、それ以外は勝手に取得しない。</summary>
+    /// <summary>3桁目だけが上がった版は取得し、それ以外は勝手に取得せず、選んでもらう。</summary>
     /// <param name="next">新しい版。</param>
     /// <param name="downloads">取得するかどうか。</param>
     [Theory]
@@ -43,6 +47,25 @@ public sealed class PrepareUpdateCommandTests : IDisposable
         await HandleAsync();
 
         _updater.Downloaded.Should().Be(downloads ? Version.Parse(next) : null);
+        _offer.Current.Value?.Version.Should().Be(Version.Parse(next));
+        (_offer.Current.Value is null).Should().Be(downloads);
+    }
+
+    /// <summary>飛ばすことにした版と、それより古い版は知らせず、もっと新しい版は知らせる。</summary>
+    /// <param name="next">新しい版。</param>
+    /// <param name="offers">知らせるかどうか。</param>
+    [Theory]
+    [InlineData("1.3.0", false)]
+    [InlineData("1.4.0", false)]
+    [InlineData("1.10.0", true)]
+    public async Task 飛ばした版は知らせない(string next, bool offers)
+    {
+        _settings.Save(new AppSettings { SkippedVersion = "1.4.0" });
+        _updater.Next = Version.Parse(next);
+
+        await HandleAsync();
+
+        (_offer.Current.Value is not null).Should().Be(offers);
     }
 
     /// <summary>新しい版が無ければ、何も取得しない。</summary>
@@ -93,6 +116,22 @@ public sealed class PrepareUpdateCommandTests : IDisposable
         _updater.Downloaded.Should().BeNull();
     }
 
+    /// <summary>選んでもらう版を置くのと同時に自動更新を切られても、置いたままにしない。</summary>
+    [Fact]
+    public async Task 置く直前に切られたら知らせない()
+    {
+        _updater.Next = new Version(1, 3, 0);
+
+        // 切ったことが、置く処理の確かめより後、置き終える前に入ったことにする
+        using var subscription = _offer.Current
+            .Where(update => update is not null)
+            .Subscribe(_ => _settings.Save(new AppSettings { AutoUpdate = false }));
+
+        await HandleAsync();
+
+        _offer.Current.Value.Should().BeNull();
+    }
+
     /// <summary>通信が終わらなくても、終了の通知で待つのをやめる。</summary>
     [Fact]
     public async Task 終了するときは通信を待たない()
@@ -123,7 +162,7 @@ public sealed class PrepareUpdateCommandTests : IDisposable
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>処理の完了。</returns>
     private async Task HandleAsync(CancellationToken cancellationToken = default) =>
-        await new PrepareUpdateCommandHandler(_updater, _settings, NullLogger<PrepareUpdateCommandHandler>.Instance)
+        await new PrepareUpdateCommandHandler(_updater, _settings, _offer, NullLogger<PrepareUpdateCommandHandler>.Instance)
             .HandleAsync(new PrepareUpdateCommand(), cancellationToken);
 
     /// <summary>
@@ -131,54 +170,8 @@ public sealed class PrepareUpdateCommandTests : IDisposable
     /// </summary>
     public void Dispose()
     {
+        _offer.Dispose();
         _settings.Dispose();
         _directory.Delete(recursive: true);
-    }
-
-    /// <summary>
-    /// 決めた版を返す、更新の偽物。
-    /// </summary>
-    private sealed class FakeUpdater : IAppUpdater
-    {
-        /// <summary>今の版。</summary>
-        public Version? CurrentVersion { get; set; } = new(1, 2, 3);
-
-        /// <summary>見つかる版。無ければ <see langword="null"/>。</summary>
-        public Version? Next { get; set; }
-
-        /// <summary>探している間に行うこと。</summary>
-        public Action? OnFind { get; set; }
-
-        /// <summary>探した結果の代わりに返すタスク。終わらない通信を試すのに使う。</summary>
-        public Task<AvailableUpdate?>? Pending { get; set; }
-
-        /// <summary>探した回数。</summary>
-        public int FindCount { get; private set; }
-
-        /// <summary>取得した版。</summary>
-        public Version? Downloaded { get; private set; }
-
-        /// <summary>
-        /// 決めた版を返す。
-        /// </summary>
-        /// <returns>見つかった版。</returns>
-        public Task<AvailableUpdate?> FindAsync()
-        {
-            FindCount++;
-            OnFind?.Invoke();
-            return Pending ?? Task.FromResult(Next is null ? null : new AvailableUpdate(Next, null));
-        }
-
-        /// <summary>
-        /// 取得した版を覚える。
-        /// </summary>
-        /// <param name="update">取得する版。</param>
-        /// <param name="cancellationToken">中断の通知。</param>
-        /// <returns>完了したタスク。</returns>
-        public Task DownloadAsync(AvailableUpdate update, CancellationToken cancellationToken)
-        {
-            Downloaded = update.Version;
-            return Task.CompletedTask;
-        }
     }
 }

@@ -20,6 +20,16 @@ public sealed class TrayMenuViewModel : IDisposable
         ToggleContextMenuCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
         SettingsCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
         ExitCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
+        UpdateNowCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
+        UpdateLaterCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
+        SkipUpdateCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
+        NewVersion = new BindableReactiveProperty<Version?>().AddTo(ref _disposables);
+        CanUpdate = new BindableReactiveProperty<bool>(true).AddTo(ref _disposables);
+        HasUpdate = NewVersion.Select(version => version is not null).ToBindableReactiveProperty().AddTo(ref _disposables);
+        UpdateHeader = NewVersion
+            .Select(version => $"新しい版 {version} があります")
+            .ToBindableReactiveProperty(string.Empty)
+            .AddTo(ref _disposables);
         ContextMenuState = new BindableReactiveProperty<ContextMenuState>(Features.ContextMenu.ContextMenuState.Unavailable).AddTo(ref _disposables);
         IsInContextMenu = ContextMenuState
             .Select(IsEnabledState)
@@ -52,6 +62,27 @@ public sealed class TrayMenuViewModel : IDisposable
 
     /// <summary>アプリを終了するコマンド。</summary>
     public ReactiveCommand<Unit> ExitCommand { get; }
+
+    /// <summary>新しい版に、今すぐ更新するコマンド。</summary>
+    public ReactiveCommand<Unit> UpdateNowCommand { get; }
+
+    /// <summary>新しい版に、次に起動したときに更新するコマンド。</summary>
+    public ReactiveCommand<Unit> UpdateLaterCommand { get; }
+
+    /// <summary>新しい版を飛ばすコマンド。</summary>
+    public ReactiveCommand<Unit> SkipUpdateCommand { get; }
+
+    /// <summary>更新のしかたを選んでもらう版。無ければ <see langword="null"/>。UI スレッドで変える。</summary>
+    public BindableReactiveProperty<Version?> NewVersion { get; }
+
+    /// <summary>更新のしかたを選べるかどうか。取得している間は選べない。</summary>
+    public BindableReactiveProperty<bool> CanUpdate { get; }
+
+    /// <summary>更新のしかたを選んでもらう版があるかどうか。</summary>
+    public BindableReactiveProperty<bool> HasUpdate { get; }
+
+    /// <summary>新しい版があることを示す、メニューの文。</summary>
+    public BindableReactiveProperty<string> UpdateHeader { get; }
 
     /// <summary>エクスプローラーの右クリックメニューの状態。UI スレッドで変える。</summary>
     public BindableReactiveProperty<ContextMenuState> ContextMenuState { get; }

@@ -55,7 +55,10 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
         _loadFailed = false;
         try
         {
-            Current = Read(paths);
+            var loaded = Read(paths);
+            Current = DropApprovalIfOff(loaded);
+            if (loaded.ApprovedVersion != Current.ApprovedVersion)
+                SaveDroppedApproval();
             return true;
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
@@ -75,24 +78,24 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     }
 
     /// <summary>
-    /// 常駐を始める前に、新しい版へ自動で更新してよいかだけを読む。ファイルは作らない。
+    /// 常駐を始める前に、新しい版へ入れ替えてよいかを決めるために設定を読む。ファイルは作らない。
     /// </summary>
     /// <param name="paths">データの置き場所。</param>
-    /// <returns>更新してよければ <see langword="true"/>。設定を読めず、利用者の選んだ値がわからないときは <see langword="false"/>。</returns>
-    public static bool ReadAutoUpdate(AppPaths paths)
+    /// <returns>設定。ファイルが無ければ既定値。読めず、利用者の選んだ値がわからないときは <see langword="null"/>。</returns>
+    public static AppSettings? ReadBeforeStart(AppPaths paths)
     {
         try
         {
-            return Read(paths).AutoUpdate;
+            return Read(paths);
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
             // File.Exists は読む権限が無いときも false を返すので、読んでみて、無いとはっきりわかったときだけ既定値にする
-            return new AppSettings().AutoUpdate;
+            return new AppSettings();
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            return false;
+            return null;
         }
     }
 
@@ -140,6 +143,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <param name="settings">新しい設定。</param>
     private void Write(AppSettings settings)
     {
+        settings = DropApprovalIfOff(settings);
         Directory.CreateDirectory(paths.DataDirectory);
         BackUpUnreadableFile();
         var temporary = paths.SettingsFile + ".tmp";
@@ -181,8 +185,33 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     }
 
     /// <summary>
+    /// 自動の更新を切っているなら、前に選んだ更新も取り消す。残すと、後で自動の更新を戻したときに、その版へ入れ替わってしまう。
+    /// 利用者がファイルを手で書き換えて切ることもあるので、保存するときだけでなく、起動して読むときにも行う。
+    /// </summary>
+    /// <param name="settings">設定。</param>
+    /// <returns>取り消した後の設定。</returns>
+    private static AppSettings DropApprovalIfOff(AppSettings settings) =>
+        settings.AutoUpdate ? settings : settings with { ApprovedVersion = null };
+
+    /// <summary>
+    /// 更新を取り消したことを、ファイルにも書く。書けなくても、自動の更新を切っている間は入れ替わらないので、ログに残すだけにする。
+    /// </summary>
+    private void SaveDroppedApproval()
+    {
+        try
+        {
+            Save(Current);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "選んであった更新の取り消しを、設定に書けませんでした。ファイル: {Path}", paths.SettingsFile);
+        }
+    }
+
+    /// <summary>
     /// 保存の前に、ファイルの今の中身を読む。起動時に読めなかったファイルも、利用者が直していれば読み直した中身を使う。
     /// ファイルが無いとき、読めないときは、今の設定を使い、上書きする前に別の名前で残すよう印を付ける。
+    /// 読めないファイルには自動の更新を切ったつもりの書き間違いがあるかもしれないので、前に選んだ更新は取り消す。
     /// </summary>
     /// <returns>変更の元にする設定。</returns>
     private AppSettings ReadLatest()
@@ -192,19 +221,19 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
 
         try
         {
-            return Read(paths);
+            return DropApprovalIfOff(Read(paths));
         }
         catch (JsonException ex)
         {
             logger.LogWarning(ex, "保存の前に設定を読み直せないため、今の設定を元にします。ファイル: {Path}", paths.SettingsFile);
             _loadFailed = true;
-            return Current;
+            return Current with { ApprovedVersion = null };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogWarning(ex, "保存の前に設定を読み直せないため、今の設定を元にします。ファイル: {Path}", paths.SettingsFile);
             _loadFailed = true;
-            return Current;
+            return Current with { ApprovedVersion = null };
         }
     }
 

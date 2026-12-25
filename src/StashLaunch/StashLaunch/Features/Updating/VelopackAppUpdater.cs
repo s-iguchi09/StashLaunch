@@ -1,3 +1,4 @@
+using StashLaunch.Shared.Interop;
 using Velopack;
 using Velopack.Sources;
 
@@ -17,9 +18,12 @@ public sealed class VelopackAppUpdater : IAppUpdater
     /// <summary>Velopack の更新の管理。初めて使うときに作る。</summary>
     private readonly Lazy<UpdateManager> _manager = new(CreateManager);
 
-    /// <summary>今の版(3桁)。インストーラーで入れたものでなければ <see langword="null"/>。</summary>
+    /// <summary>
+    /// 今の版(3桁)。インストーラーで入れたものでなければ <see langword="null"/>。
+    /// Windows のパッケージの環境の中で動いているときは、データの置き場所が振り替えられることがあるので、更新しないよう <see langword="null"/> にする。
+    /// </summary>
     public Version? CurrentVersion =>
-        _manager.Value is { IsInstalled: true, CurrentVersion: { } version } ? ToVersion(version) : null;
+        !Kernel32.HasPackageIdentity() && _manager.Value is { IsInstalled: true, CurrentVersion: { } version } ? ToVersion(version) : null;
 
     /// <summary>
     /// 今の版より新しい版を探す。
@@ -31,7 +35,7 @@ public sealed class VelopackAppUpdater : IAppUpdater
             : null;
 
     /// <summary>
-    /// 新しい版を取得する。取得した版は、次に起動したときに Velopack が入れ替える。
+    /// 新しい版を取得する。取得した版は、入れ替えてよければ、次に起動したときに Velopack が入れ替える。
     /// </summary>
     /// <param name="update">取得する版。</param>
     /// <param name="cancellationToken">中断の通知。</param>
@@ -40,6 +44,16 @@ public sealed class VelopackAppUpdater : IAppUpdater
         _manager.Value.DownloadUpdatesAsync(
             update.Package ?? throw new ArgumentException("取得に使う情報がありません。", nameof(update)),
             cancelToken: cancellationToken);
+
+    /// <summary>
+    /// 取得しておいた版に、このアプリが終了してから入れ替え、起動し直すよう頼む。呼んだ後に、60 秒以内にアプリを終了する。
+    /// </summary>
+    /// <param name="update">入れ替える版。</param>
+    public void ApplyAfterExit(AvailableUpdate update) =>
+        _manager.Value.WaitExitThenApplyUpdates(
+            update.Package?.TargetFullRelease ?? throw new ArgumentException("入れ替えに使う情報がありません。", nameof(update)),
+            silent: false,
+            restart: true);
 
     /// <summary>
     /// 取得元を決めて、更新の管理を作る。
@@ -54,6 +68,8 @@ public sealed class VelopackAppUpdater : IAppUpdater
     /// Velopack の版を、3桁の版にする。
     /// </summary>
     /// <param name="version">Velopack の版。</param>
-    /// <returns>3桁の版。</returns>
-    private static Version ToVersion(SemanticVersion version) => new(version.Major, version.Minor, version.Patch);
+    /// <returns>3桁の版。元が <see langword="null"/> なら <see langword="null"/>。</returns>
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(version))]
+    internal static Version? ToVersion(SemanticVersion? version) =>
+        version is null ? null : new(version.Major, version.Minor, version.Patch);
 }

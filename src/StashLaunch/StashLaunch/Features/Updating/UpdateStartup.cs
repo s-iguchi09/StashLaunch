@@ -18,15 +18,21 @@ public static class UpdateStartup
     /// <remarks>
     /// 入れ替えるときは、導入先で動いている本体がすべて止められる。常駐しているときの 2 つ目の起動では、入れ替えない。
     /// データの置き場所を変えて起動した本体も止められるので、同じ実行ファイルのプロセスがあるときも入れ替えない。
+    /// 1桁目か2桁目が上がった版は、利用者が選んだときだけ入れ替える。
     /// </remarks>
     /// <param name="paths">データの置き場所。</param>
     /// <param name="executable">今動いている実行ファイルの絶対パス。</param>
+    /// <param name="current">今の版(3桁)。インストーラーで入れたものでなければ <see langword="null"/>。</param>
+    /// <param name="downloaded">取得しておいた一番新しい版(3桁)。無ければ <see langword="null"/>。</param>
     /// <returns>入れ替えてよければ <see langword="true"/>。</returns>
-    public static bool CanApply(AppPaths paths, string executable) =>
-        !Kernel32.HasPackageIdentity()
+    public static bool CanApply(AppPaths paths, string executable, Version? current, Version? downloaded) =>
+        current is not null
+        && downloaded is not null
+        && !Kernel32.HasPackageIdentity()
         && !SingleInstanceGuard.IsRunning(paths)
         && !SingleInstanceGuard.HasOtherProcess(executable)
-        && SettingsStore.ReadAutoUpdate(paths);
+        && SettingsStore.ReadBeforeStart(paths) is { AutoUpdate: true } settings
+        && UpdatePolicy.CanApplyOnStartup(current, downloaded, settings.ApprovedVersion);
 
     /// <summary>
     /// 新しい版に入れ替える前に、データベースの控えを取る。取れなくても入れ替えは続くので、ログに残す。

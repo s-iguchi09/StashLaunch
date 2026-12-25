@@ -113,7 +113,8 @@ public sealed class SettingsViewModel : IDisposable
             CreateSummonPlace(current, ScreenPlace.Bottom, "下の端", 2, 1),
             CreateSummonPlace(current, ScreenPlace.BottomRight, "右下の隅", 2, 2),
         ];
-        AutoUpdate = Bind(current.AutoUpdate, (settings, value) => settings with { AutoUpdate = value });
+        // 切ったことを保存できず、戻したときにまとめて保存すると、切ったことが残らない。どちらに変えたときも、前に選んだ更新を取り消す
+        AutoUpdate = Bind(current.AutoUpdate, (settings, value) => settings with { AutoUpdate = value, ApprovedVersion = null });
         AutoHide = Bind(current.AutoHide, (settings, value) => settings with { AutoHide = value });
         DetectClipboard = Bind(current.DetectClipboard, (settings, value) => settings with { DetectClipboard = value });
         ShowFrequentTab = Bind(current.ShowFrequentTab, (settings, value) => settings with { ShowFrequentTab = value });
