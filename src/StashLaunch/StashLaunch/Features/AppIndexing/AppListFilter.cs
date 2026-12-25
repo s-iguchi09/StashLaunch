@@ -8,14 +8,17 @@ namespace StashLaunch.Features.AppIndexing;
 /// </summary>
 public static class AppListFilter
 {
-    /// <summary>起動するとアプリとして動くファイルの拡張子。</summary>
+    /// <summary>
+    /// 起動するとアプリとして動くファイルの拡張子。文書の種類は数えきれず、フォルダは拡張子が無いので、外す方ではなく並べる方を決める。
+    /// </summary>
     private static readonly FrozenSet<string> AppExtensions = FrozenSet.Create(
         StringComparer.OrdinalIgnoreCase,
-        ".exe", ".com", ".bat", ".cmd", ".msc", ".cpl", ".appref-ms", ".jar",
-        ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".py", ".pyw", ".ahk");
+        ".exe", ".com", ".bat", ".cmd", ".msc", ".cpl", ".scr", ".hta", ".rdp",
+        ".appref-ms", ".application", ".jar", ".jnlp",
+        ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".py", ".pyw", ".pyz", ".ahk");
 
     /// <summary>
-    /// アプリの一覧に並べるかを調べる。見分けられないものは並べる。
+    /// アプリの一覧に並べるかを調べる。リンク先がアプリとして動くものを並べ、アンインストーラーは、はっきり見分けられるものだけを外す。
     /// </summary>
     /// <param name="target">ショートカットのリンク先。ストアアプリのように無ければ <see langword="null"/>。</param>
     /// <param name="arguments">リンク先に渡す引数。無ければ <see langword="null"/>。</param>
