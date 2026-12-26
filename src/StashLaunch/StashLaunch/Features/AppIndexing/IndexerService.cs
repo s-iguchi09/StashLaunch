@@ -437,13 +437,15 @@ public sealed class IndexerService : IDisposable
     private (IReadOnlyList<IndexEntry> Entries, bool Truncated) ScanFolders(string source, IEnumerable<string> folders, bool recursive)
     {
         var entries = new List<IndexEntry>();
+        var read = new List<string>();
+        var unread = new List<string>();
         var truncated = false;
         foreach (var folder in folders)
         {
             // ネットワークの場所は、消されたのか一時的につながらないだけなのかを見分けられない。つながれば見張り直して読む
             if (IsRemote(folder) && !Directory.Exists(folder))
             {
-                entries.AddRange(PreviousEntries(source, folder));
+                unread.Add(folder);
                 continue;
             }
 
@@ -451,29 +453,38 @@ public sealed class IndexerService : IDisposable
             {
                 var (found, cut) = FolderScanner.Scan(folder, recursive, _stopping.Token);
                 entries.AddRange(found);
+                read.Add(folder);
                 truncated |= cut;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _logger.LogWarning("フォルダを最後まで読めませんでした。{Source} {Type} 0x{HResult:X8}", source, ex.GetType().Name, ex.HResult);
-                entries.AddRange(PreviousEntries(source, folder));
+                unread.Add(folder);
             }
         }
+
+        foreach (var folder in unread)
+            entries.AddRange(PreviousEntries(source, folder, read));
 
         // 上と下のフォルダの両方を指定していると、同じ項目が重なる。残したものを次も引き継ぐので、除かないと読み直すたびに増える
         return (entries.DistinctBy(entry => entry.Target, StringComparer.OrdinalIgnoreCase).ToList(), truncated);
     }
 
     /// <summary>
-    /// 前に読んだ項目のうち、フォルダの中のものを返す。
+    /// 前に読んだ項目のうち、読めなかったフォルダの中のものを返す。その下に読み直せたフォルダがあれば、その中のものは除く。
     /// </summary>
     /// <param name="source">索引の元の名前。</param>
-    /// <param name="folder">フォルダ。</param>
+    /// <param name="folder">読めなかったフォルダ。</param>
+    /// <param name="read">読み直せたフォルダ。</param>
     /// <returns>前に読んだ項目。</returns>
-    private IEnumerable<IndexEntry> PreviousEntries(string source, string folder)
+    private List<IndexEntry> PreviousEntries(string source, string folder, IEnumerable<string> read)
     {
         var prefix = FolderScanner.WithSeparator(folder);
-        return _index.EntriesOf(source).Where(entry => entry.Target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        var refreshed = read.Select(FolderScanner.WithSeparator).Where(path => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
+        return _index.EntriesOf(source)
+            .Where(entry => entry.Target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && !refreshed.Any(path => entry.Target.StartsWith(path, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
     }
 
     /// <summary>
@@ -481,7 +492,14 @@ public sealed class IndexerService : IDisposable
     /// </summary>
     /// <param name="folder">フォルダ。</param>
     /// <returns>ネットワークの場所なら <see langword="true"/>。</returns>
-    private static bool IsRemote(string folder) => new StashItem(0, 0, StashItemKind.Folder, folder, string.Empty, 0).IsRemote;
+    internal static bool IsRemote(string folder)
+    {
+        // 「\\?\C:\Tools」のような書き方は、サーバーの名前と同じ「\\」で始まるが、この PC の中の場所を指す
+        const string extendedPrefix = @"\\?\";
+        if (folder.StartsWith(extendedPrefix, StringComparison.Ordinal) && !folder.StartsWith(extendedPrefix + @"UNC\", StringComparison.OrdinalIgnoreCase))
+            folder = folder[extendedPrefix.Length..];
+        return new StashItem(0, 0, StashItemKind.Folder, folder, string.Empty, 0).IsRemote;
+    }
 
     /// <summary>
     /// 自分と、すべてのユーザーのデスクトップのフォルダ。

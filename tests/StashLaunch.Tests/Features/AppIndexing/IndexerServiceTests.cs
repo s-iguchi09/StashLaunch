@@ -90,6 +90,16 @@ public class IndexerServiceTests
         await WaitUntilAsync(() => NamesOf(index).SequenceEqual(["a.txt", "b.txt"]), TimeSpan.FromSeconds(30));
     }
 
+    /// <summary>書き方が違っても、この PC の中のフォルダと、ネットワークの場所を見分ける。</summary>
+    /// <param name="folder">フォルダ。</param>
+    /// <param name="expected">ネットワークの場所かどうか。</param>
+    [Theory]
+    [InlineData(@"\\server\share", true)]
+    [InlineData(@"\\?\UNC\server\share", true)]
+    [InlineData(@"\\?\C:\Tools", false)]
+    [InlineData(@"C:\Tools", false)]
+    public void IsRemote_書き方によらず見分ける(string folder, bool expected) => IndexerService.IsRemote(folder).Should().Be(expected);
+
     /// <summary>変更が多すぎて取りこぼしただけなら見張りは続いており、ほかのエラーなら止まっている。</summary>
     [Fact]
     public void IsStopped_取りこぼしと停止を見分ける()
