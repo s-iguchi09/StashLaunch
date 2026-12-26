@@ -56,12 +56,24 @@ public sealed class KeyboardRows
         if (virtualKey == 0)
             return null;
 
-        // MapVirtualKeyExW で文字に変えると、A〜Z のキーはキリル文字などの配列でも英字になるので使わない。
-        // 続けて打つ文字に付く記号のキー(デッドキー)では負の値が返るが、記号は取れる
+        // MapVirtualKeyExW で文字に変えると、A〜Z のキーはキリル文字などの配列でも英字になるので使わない
         var characters = new char[8];
         var count = User32.ToUnicodeEx(virtualKey, (uint)scanCode, new byte[256], characters, characters.Length, User32.TOUNICODE_KEEP_STATE, layout);
-        return count == 0 || characters[0] <= ' ' ? null : new((int)virtualKey, char.ToUpperInvariant(characters[0]).ToString());
+        return LabelOf(characters, count) is { } label ? new((int)virtualKey, label) : null;
     });
+
+    /// <summary>
+    /// <see cref="User32.ToUnicodeEx"/> の結果から、キーに書いてある文字を求める。
+    /// </summary>
+    /// <param name="characters">受け取った文字。</param>
+    /// <param name="count">戻り値。アラビア語の配列などでは、1 つのキーで 2 文字以上になることがある。続けて打つ文字に付く記号のキー(デッドキー)では負の値になる。</param>
+    /// <returns>文字。文字のキーでなければ <see langword="null"/>。</returns>
+    internal static string? LabelOf(char[] characters, int count)
+    {
+        // デッドキーでは、記号が先頭の 1 文字に入る
+        var length = count < 0 ? 1 : Math.Min(count, characters.Length);
+        return length == 0 || characters[0] <= ' ' ? null : new string(characters, 0, length).ToUpperInvariant();
+    }
 
     /// <summary>
     /// スキャンコードからキーを求める方法を指定して作る。

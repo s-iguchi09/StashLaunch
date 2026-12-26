@@ -43,6 +43,16 @@ public class TileKeyBehaviorTests
         Press(Key.Q, string.Empty, false, AltKey).Should().Be((false, ""));
     });
 
+    /// <summary>押し続けたときの 2 回目からは、起動せずに受け取るだけにする。</summary>
+    [Fact]
+    public void 押し続けても起動は1回だけにする() => RunInSta(() =>
+    {
+        SetKeyboardMessage(0x20100001);
+        Press(Key.Q, string.Empty, true, AltKey).Should().Be((true, "Q"));
+        SetKeyboardMessage(0x60100001);
+        Press(Key.Q, string.Empty, true, AltKey).Should().Be((true, ""));
+    });
+
     /// <summary>押し続けたかどうかは、押す直前もそのキーが押されていたか(ビット 30)で決める。</summary>
     /// <param name="lParam">メッセージの追加の情報。</param>
     /// <param name="expected">押し続けたとみなすか。</param>
@@ -81,6 +91,13 @@ public class TileKeyBehaviorTests
         box.RaiseEvent(e);
         return (e.Handled, received);
     }
+
+    /// <summary>
+    /// 呼び出したスレッドの、処理中のキーのメッセージを変える。WPF の外からは設定できないので、内部の設定を呼ぶ。
+    /// </summary>
+    /// <param name="lParam">メッセージの追加の情報。</param>
+    private static void SetKeyboardMessage(int lParam) =>
+        typeof(ComponentDispatcher).GetProperty("UnsecureCurrentKeyboardMessage", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, new MSG { lParam = lParam });
 
     /// <summary>
     /// 画面の要素を作れるスレッドで実行する。

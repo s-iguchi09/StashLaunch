@@ -71,6 +71,22 @@ public class KeyboardRowsTests
         (VkKeyScanExW(key.Label[0], layout) & 0xFF).Should().Be(key.VirtualKey);
     }
 
+    /// <summary>1 つのキーで打てる文字はすべて残し、文字の無いキーと空白や制御文字のキーは使わない。</summary>
+    /// <param name="characters">受け取った文字。</param>
+    /// <param name="count">文字の数。デッドキーでは負の値。</param>
+    /// <param name="expected">キーに書いてある文字。</param>
+    [Theory]
+    [InlineData("q\0\0", 1, "Q")]
+    [InlineData("\u0644\u0627\0", 2, "\u0644\u0627")]
+    [InlineData("^\0\0", -1, "^")]
+    [InlineData("abc", 3, "ABC")]
+    [InlineData("abc", 4, "ABC")]
+    [InlineData("q\0\0", 0, null)]
+    [InlineData(" \0\0", 1, null)]
+    [InlineData("\u001b\0\0", 1, null)]
+    public void LabelOf_キーの文字をすべて残す(string characters, int count, string? expected) =>
+        KeyboardRows.LabelOf(characters.ToCharArray(), count).Should().Be(expected);
+
     /// <summary>指定した配列で、文字を打つキーを返す。下位の 8 ビットが仮想キーコード。</summary>
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern short VkKeyScanExW(char character, nint layout);
