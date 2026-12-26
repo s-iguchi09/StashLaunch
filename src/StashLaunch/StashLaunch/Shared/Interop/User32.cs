@@ -10,6 +10,9 @@ internal static class User32
     /// <summary>システムの設定が変わった通知。</summary>
     public const int WM_SETTINGCHANGE = 0x001A;
 
+    /// <summary>キーボードの配列が変わった通知。</summary>
+    public const int WM_INPUTLANGCHANGE = 0x0051;
+
     /// <summary>右クリックメニューの要求。</summary>
     public const int WM_CONTEXTMENU = 0x007B;
 
@@ -24,6 +27,12 @@ internal static class User32
 
     /// <summary>ホットキーが押された通知。</summary>
     public const int WM_HOTKEY = 0x0312;
+
+    /// <summary>スキャンコードを仮想キーコードに変える(左右の区別あり)。</summary>
+    public const uint MAPVK_VSC_TO_VK_EX = 3;
+
+    /// <summary>仮想キーコードを、<c>Shift</c> を押さないときの文字に変える。</summary>
+    public const uint MAPVK_VK_TO_CHAR = 2;
 
     /// <summary>アプリが独自に使えるメッセージの先頭。</summary>
     public const int WM_APP = 0x8000;
@@ -198,6 +207,14 @@ internal static class User32
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool UnregisterHotKey(nint window, int id);
+
+    /// <summary>スレッドのキーボードの配列を返す。0 なら呼び出したスレッド。</summary>
+    [DllImport("user32.dll")]
+    public static extern nint GetKeyboardLayout(uint thread);
+
+    /// <summary>指定した配列で、スキャンコード、仮想キーコード、文字を変換する。対応するものが無ければ 0 を返す。</summary>
+    [DllImport("user32.dll")]
+    public static extern uint MapVirtualKeyExW(uint code, uint mapType, nint layout);
 
     /// <summary>前面の窓を返す。</summary>
     [DllImport("user32.dll")]

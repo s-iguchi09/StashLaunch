@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using StashLaunch.Features.Settings;
+using StashLaunch.Features.StashBoard;
 using StashLaunch.Shared.Interop;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -43,6 +44,9 @@ public sealed class LauncherWindowService(
 
     /// <summary>窓のハンドル。</summary>
     private nint _handle;
+
+    /// <summary>マスを起動するキーを読んだときの、キーボードの配列。読んでいなければ 0。</summary>
+    private nint _keyboardLayout;
 
     /// <summary>
     /// 窓を表示しているかどうか。
@@ -305,6 +309,7 @@ public sealed class LauncherWindowService(
         // 列か行の数が変わったときだけ、グリッドがマスを作り直す
         var metrics = LayoutMetrics.From(_settings, WindowPlacement.ToDeviceIndependent(workArea, dpi));
         viewModel.Board.ApplyLayout(metrics, _settings.ShowLabels);
+        ApplyKeyboardLayout(User32.GetKeyboardLayout(0));
         _size = new(metrics.WindowWidth, metrics.WindowHeight);
 
         var bounds = position == WindowPosition.NearCursor
@@ -319,6 +324,19 @@ public sealed class LauncherWindowService(
         // DPI の違う画面へ移ると WPF が大きさを変えるため、計算した範囲に合わせ直す
         SetBounds(bounds);
         return true;
+    }
+
+    /// <summary>
+    /// マスを起動するキーを、キーボードの配列に合わせる。配列が変わったときだけ読む。
+    /// </summary>
+    /// <param name="layout">キーボードの配列のハンドル。</param>
+    private void ApplyKeyboardLayout(nint layout)
+    {
+        if (_keyboardLayout == layout)
+            return;
+
+        _keyboardLayout = layout;
+        viewModel.Board.ApplyKeyboard(KeyboardRows.Read(layout));
     }
 
     /// <summary>
@@ -351,6 +369,11 @@ public sealed class LauncherWindowService(
             // Alt を含むホットキーで呼び出すとシステムメニューが開こうとし、直後の1文字目が奪われる
             case User32.WM_SYSCOMMAND when ((long)wParam & 0xFFF0) == User32.SC_KEYMENU:
                 handled = true;
+                break;
+
+            // 窓を出している間に入力の言語を切り替えたときも、マスに出すキーを合わせる
+            case User32.WM_INPUTLANGCHANGE:
+                ApplyKeyboardLayout(lParam);
                 break;
 
             // WPF が背景を設定し直すことがあるため、WPF の処理が終わってから Acrylic に戻す

@@ -376,6 +376,7 @@
                                             x:Name="Tile"
                                             Height="{Binding DataContext.Layout.Value.TileHeight, ElementName=Root}"
                                             Margin="2"
+                                            AutomationProperties.AcceleratorKey="{Binding ShortcutKey.Value.Label, StringFormat='Alt+{0}'}"
                                             AutomationProperties.Name="{Binding Name}"
                                             Background="Transparent"
                                             BorderBrush="Transparent"
@@ -423,7 +424,7 @@
                                                         TextWrapping="Wrap" />
                                                 </StackPanel>
                                                 <!--  縦型のリストでは、アイコンの右に名前と、メモ(無ければ対象のパスか URL)を出す  -->
-                                                <DockPanel x:Name="ListContent" Margin="10,0,28,0" Visibility="Collapsed">
+                                                <DockPanel x:Name="ListContent" Margin="22,0,28,0" Visibility="Collapsed">
                                                     <Grid
                                                         Width="{Binding DataContext.Layout.Value.ListIconSize, ElementName=Root}"
                                                         Height="{Binding DataContext.Layout.Value.ListIconSize, ElementName=Root}"
@@ -495,6 +496,16 @@
                                                         </TextBox>
                                                     </StackPanel>
                                                 </DockPanel>
+                                                <!--  Alt と一緒に押すと起動するキー  -->
+                                                <TextBlock
+                                                    x:Name="ShortcutMark"
+                                                    Margin="6,3,0,0"
+                                                    HorizontalAlignment="Left"
+                                                    VerticalAlignment="Top"
+                                                    FontSize="10"
+                                                    IsHitTestVisible="False"
+                                                    Opacity="0.6"
+                                                    Text="{Binding ShortcutKey.Value.Label}" />
                                                 <!--  自動のタブで、利用者のタブに登録している項目の印  -->
                                                 <Border
                                                     Width="18"
@@ -546,6 +557,8 @@
                                             <DataTrigger Binding="{Binding DataContext.Layout.Value.IsList, ElementName=Root}" Value="True">
                                                 <Setter TargetName="Content" Property="Visibility" Value="Collapsed" />
                                                 <Setter TargetName="ListContent" Property="Visibility" Value="Visible" />
+                                                <Setter TargetName="ShortcutMark" Property="VerticalAlignment" Value="Center" />
+                                                <Setter TargetName="ShortcutMark" Property="Margin" Value="6,0,0,0" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsEmpty}" Value="True">
                                                 <Setter TargetName="ListContent" Property="Visibility" Value="Hidden" />

@@ -61,8 +61,8 @@ public sealed record AppSettings
     /// <summary>グリッドの列数の最小値。</summary>
     public const int MinColumns = 3;
 
-    /// <summary>グリッドの列数の最大値。</summary>
-    public const int MaxColumns = 10;
+    /// <summary>グリッドの列数の最大値。日本語のキーボードの、文字の段のキーの数に合わせている。</summary>
+    public const int MaxColumns = 12;
 
     /// <summary>グリッドの行数(リストの表示数)の最小値。</summary>
     public const int MinRows = 1;
@@ -85,7 +85,7 @@ public sealed record AppSettings
     /// <summary>検索欄が空のときの、登録した項目の並べ方。</summary>
     public BoardLayout Layout { get; init; } = BoardLayout.Grid;
 
-    /// <summary>グリッドの列数(横の個数)。3〜10。範囲外の値は範囲に収める。</summary>
+    /// <summary>グリッドの列数(横の個数)。3〜12。範囲外の値は範囲に収める。</summary>
     public int Columns
     {
         get => _columns;
