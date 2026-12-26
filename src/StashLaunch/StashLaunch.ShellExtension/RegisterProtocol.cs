@@ -65,6 +65,35 @@ internal static class RegisterProtocol
     }
 
     /// <summary>
+    /// 要求を、送る形にする。本文が <see cref="MaxBodySize"/> を超えるときは、受け手に捨てられないよう、超えない数ずつに分ける。
+    /// </summary>
+    /// <param name="request">要求。</param>
+    /// <returns>1 回の接続で 1 つずつ送るバイト列。パスの順。</returns>
+    public static IEnumerable<byte[]> EncodeAll(RegisterRequest request)
+    {
+        // タブの行の分は、ID の桁数によらず足りる長さを空けておく
+        const int available = MaxBodySize - 64;
+        var paths = new List<string>();
+        var size = 0;
+        foreach (var path in request.Paths)
+        {
+            var length = Encoding.UTF8.GetByteCount(path) + 1;
+            if (paths.Count > 0 && size + length > available)
+            {
+                yield return Encode(request with { Paths = paths });
+                paths = [];
+                size = 0;
+            }
+
+            paths.Add(path);
+            size += length;
+        }
+
+        if (paths.Count > 0)
+            yield return Encode(request with { Paths = paths });
+    }
+
+    /// <summary>
     /// 先頭の 4 バイトから、本文の長さを読む。
     /// </summary>
     /// <param name="header">先頭の 4 バイト。</param>

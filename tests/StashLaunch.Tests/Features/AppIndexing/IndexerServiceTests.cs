@@ -31,6 +31,74 @@ public class IndexerServiceTests
         await WaitUntilAsync(() => NamesOf(index).SequenceEqual(["b.txt", "c.txt"]), TimeSpan.FromSeconds(15));
     }
 
+    /// <summary>見張っているフォルダの名前が変わり、同じ場所に別のフォルダができたら、新しい方を読み直して見張る。知らせもエラーも出ないため。</summary>
+    [Fact]
+    public async Task EnsureWatchers_別のフォルダに替わったら見張り直す()
+    {
+        using var directory = new TemporaryDirectory();
+        var folder = Directory.CreateDirectory(Path.Combine(directory.Path, "Tools")).FullName;
+        File.WriteAllText(Path.Combine(folder, "a.txt"), string.Empty);
+        using var index = new AppIndex();
+        using var indexer = new IndexerService(index, NullLogger<IndexerService>.Instance);
+        indexer.UpdateFolders([folder]);
+        await WaitUntilAsync(() => NamesOf(index).SequenceEqual(["a.txt"]));
+
+        Directory.Move(folder, folder + "-old");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "b.txt"), string.Empty);
+        indexer.EnsureWatchers(rescan: true);
+        await WaitUntilAsync(() => NamesOf(index).SequenceEqual(["b.txt"]), TimeSpan.FromSeconds(15));
+
+        File.WriteAllText(Path.Combine(folder, "c.txt"), string.Empty);
+        await WaitUntilAsync(() => NamesOf(index).SequenceEqual(["b.txt", "c.txt"]), TimeSpan.FromSeconds(15));
+    }
+
+    /// <summary>まだ無いフォルダは、できたら読んで見張る。消えたら、その項目も消す。</summary>
+    [Fact]
+    public async Task EnsureWatchers_できたフォルダを読み消えたフォルダの項目を消す()
+    {
+        using var directory = new TemporaryDirectory();
+        var folder = Path.Combine(directory.Path, "Later");
+        using var index = new AppIndex();
+        using var indexer = new IndexerService(index, NullLogger<IndexerService>.Instance);
+        indexer.UpdateFolders([folder]);
+
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "a.txt"), string.Empty);
+        indexer.EnsureWatchers(rescan: true);
+        await WaitUntilAsync(() => NamesOf(index).SequenceEqual(["a.txt"]), TimeSpan.FromSeconds(15));
+
+        Directory.Move(folder, folder + "-old");
+        indexer.EnsureWatchers(rescan: true);
+        await WaitUntilAsync(() => NamesOf(index).Count == 0, TimeSpan.FromSeconds(15));
+    }
+
+    /// <summary>変更が多すぎて取りこぼしただけなら見張りは続いており、ほかのエラーなら止まっている。</summary>
+    [Fact]
+    public void IsStopped_取りこぼしと停止を見分ける()
+    {
+        IndexerService.IsStopped(new InternalBufferOverflowException()).Should().BeFalse();
+        IndexerService.IsStopped(new System.ComponentModel.Win32Exception(5)).Should().BeTrue();
+    }
+
+    /// <summary>止めた後の変更や、2 回の破棄で、例外を出さず、索引も変えない。</summary>
+    [Fact]
+    public async Task Dispose_止めた後は何もしない()
+    {
+        using var directory = new TemporaryDirectory();
+        File.WriteAllText(Path.Combine(directory.Path, "a.txt"), string.Empty);
+        using var index = new AppIndex();
+        var indexer = new IndexerService(index, NullLogger<IndexerService>.Instance);
+
+        indexer.Dispose();
+        indexer.UpdateFolders([directory.Path]);
+        indexer.EnsureWatchers(rescan: true);
+        await Task.Delay(100);
+        indexer.Dispose();
+
+        index.Entries.Should().BeEmpty();
+    }
+
     /// <summary>
     /// 指定のフォルダから作った項目の名前を、名前の順に返す。
     /// </summary>

@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
+using StashLaunch.Features.StashBoard;
 using StashLaunch.Shared;
+using StashLaunch.Shared.Interop;
 using System.Diagnostics;
 using System.IO;
 using Windows.ApplicationModel;
@@ -246,8 +248,12 @@ public sealed class IndexerService : IDisposable
     /// </remarks>
     /// <param name="rescan">見張りを始めたら、その元を読み直すかどうか。初めの 1 回は、このあとその元を読むので読み直さない。</param>
     /// <param name="source">確かめる索引の元の名前。<see langword="null"/> なら全部。</param>
-    private void EnsureWatchers(bool rescan, string? source = null)
+    internal void EnsureWatchers(bool rescan, string? source = null)
     {
+        // 初めの 1 回は、まだ何も見張っていない
+        if (rescan)
+            DropStaleWatchers(source);
+
         List<WatchedFolder> unwatched;
         lock (_lock)
         {
@@ -258,7 +264,12 @@ public sealed class IndexerService : IDisposable
 
         foreach (var folder in unwatched)
         {
-            if (!Directory.Exists(folder.Folder) || CreateWatcher(folder) is not { } watcher)
+            if (!Directory.Exists(folder.Folder))
+                continue;
+
+            // 見張りを始めた後に調べると、その間に作り直されたことに気付けないので、先に調べる
+            var id = GetLocalFolderId(folder.Folder);
+            if (CreateWatcher(folder) is not { } watcher)
                 continue;
 
             lock (_lock)
@@ -278,6 +289,7 @@ public sealed class IndexerService : IDisposable
                 }
 
                 folder.Watcher = watcher;
+                folder.FolderId = id;
             }
 
             if (rescan)
@@ -286,25 +298,79 @@ public sealed class IndexerService : IDisposable
     }
 
     /// <summary>
-    /// 見張りが止まったときに、フォルダが消されていれば見張りを捨てる。作り直されたら <see cref="EnsureWatchers"/> が見張り直す。
+    /// 見張っているフォルダが無くなったり、別のフォルダに替わったりしていれば、見張りを捨てて読み直す。
+    /// </summary>
+    /// <remarks>
+    /// 見張りはフォルダそのものに付くので、フォルダの名前を変えると、知らせもエラーも出ないまま、名前の変わったフォルダを見張り続ける。
+    /// </remarks>
+    /// <param name="source">確かめる索引の元の名前。<see langword="null"/> なら全部。</param>
+    private void DropStaleWatchers(string? source)
+    {
+        List<(WatchedFolder Folder, FileSystemWatcher Watcher, (uint, ulong)? Id)> watched;
+        lock (_lock)
+        {
+            watched = _watchedFolders
+                .Where(folder => folder.Watcher is not null && (source is null || folder.Source == source))
+                .Select(folder => (folder, folder.Watcher!, folder.FolderId))
+                .ToList();
+        }
+
+        // ネットワークのフォルダは遅いことがあるので、ロックの外で確かめる
+        foreach (var (folder, watcher, id) in watched)
+        {
+            var isSame = Directory.Exists(folder.Folder)
+                && (id is null || GetLocalFolderId(folder.Folder) is not { } current || current == id);
+            if (!isSame && DropWatcher(folder, watcher))
+                ScheduleRescan(folder.Source);
+        }
+    }
+
+    /// <summary>
+    /// この PC の中のフォルダを見分ける番号を調べる。
+    /// </summary>
+    /// <param name="folder">フォルダ。</param>
+    /// <returns>番号。調べられないときと、番号が変わらないとは限らないネットワークの場所では <see langword="null"/>。</returns>
+    private static (uint, ulong)? GetLocalFolderId(string folder) =>
+        new StashItem(0, 0, StashItemKind.Folder, folder, string.Empty, 0).IsRemote ? null : Kernel32.GetFolderId(folder);
+
+    /// <summary>
+    /// 見張りがエラーを知らせたときに、読み直しを予約し、止まった見張りを捨てる。<see cref="EnsureWatchers"/> が見張り直す。
     /// </summary>
     /// <param name="folder">見張るフォルダ。</param>
-    /// <param name="watcher">止まった見張り。</param>
-    private void OnWatcherError(WatchedFolder folder, FileSystemWatcher watcher)
+    /// <param name="watcher">エラーを知らせた見張り。</param>
+    /// <param name="error">エラー。</param>
+    private void OnWatcherError(WatchedFolder folder, FileSystemWatcher watcher, Exception error)
     {
-        // 変更が多すぎて取りこぼしたときも、フォルダが消されたときも、まとめて読み直す
+        // 変更が多すぎて取りこぼしたときも、見張りが止まったときも、まとめて読み直す
         ScheduleRescan(folder.Source);
-        if (Directory.Exists(folder.Folder))
-            return;
+        if (IsStopped(error) || !Directory.Exists(folder.Folder))
+            DropWatcher(folder, watcher);
+    }
 
+    /// <summary>
+    /// エラーを知らせた見張りが、もう動いていないかを調べる。
+    /// </summary>
+    /// <param name="error">エラー。</param>
+    /// <returns>止まっていれば <see langword="true"/>。変更が多すぎて取りこぼしただけなら、見張りは続いている。</returns>
+    internal static bool IsStopped(Exception error) => error is not InternalBufferOverflowException;
+
+    /// <summary>
+    /// 見張りを捨てる。
+    /// </summary>
+    /// <param name="folder">見張るフォルダ。</param>
+    /// <param name="watcher">捨てる見張り。</param>
+    /// <returns>捨てたら <see langword="true"/>。先に別の見張りに替わっていれば <see langword="false"/>。</returns>
+    private bool DropWatcher(WatchedFolder folder, FileSystemWatcher watcher)
+    {
         lock (_lock)
         {
             if (!ReferenceEquals(folder.Watcher, watcher))
-                return;
+                return false;
             folder.Watcher = null;
         }
 
         watcher.Dispose();
+        return true;
     }
 
     /// <summary>
@@ -339,8 +405,8 @@ public sealed class IndexerService : IDisposable
             var (entries, truncated) = source switch
             {
                 AppsSource => (await _sta.RunAsync(AppsFolderScanner.Scan), false),
-                DesktopSource => await Task.Run(() => ScanFolders(DesktopFolders(), false), _stopping.Token),
-                _ => await Task.Run(() => ScanFolders(_folders, true), _stopping.Token),
+                DesktopSource => await Task.Run(() => ScanFolders(source, DesktopFolders(), false), _stopping.Token),
+                _ => await Task.Run(() => ScanFolders(source, _folders, true), _stopping.Token),
             };
             _index.Replace(source, entries);
             _logger.LogInformation("索引を作りました。{Source} {Count} 件 {Elapsed}ms", source, entries.Count, watch.ElapsedMilliseconds);
@@ -362,20 +428,30 @@ public sealed class IndexerService : IDisposable
     }
 
     /// <summary>
-    /// 複数のフォルダを読む。
+    /// 複数のフォルダを読む。読んでいる途中でつながらなくなったフォルダは、前に読んだ項目を残し、ほかのフォルダは読む。
     /// </summary>
+    /// <param name="source">索引の元の名前。</param>
     /// <param name="folders">フォルダ。</param>
     /// <param name="recursive">下の階層まで読むかどうか。</param>
     /// <returns>読んだ項目と、上限で打ち切ったかどうか。</returns>
-    private (IReadOnlyList<IndexEntry> Entries, bool Truncated) ScanFolders(IEnumerable<string> folders, bool recursive)
+    private (IReadOnlyList<IndexEntry> Entries, bool Truncated) ScanFolders(string source, IEnumerable<string> folders, bool recursive)
     {
         var entries = new List<IndexEntry>();
         var truncated = false;
         foreach (var folder in folders)
         {
-            var (found, cut) = FolderScanner.Scan(folder, recursive, _stopping.Token);
-            entries.AddRange(found);
-            truncated |= cut;
+            try
+            {
+                var (found, cut) = FolderScanner.Scan(folder, recursive, _stopping.Token);
+                entries.AddRange(found);
+                truncated |= cut;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning("フォルダを最後まで読めませんでした。{Source} {Type} 0x{HResult:X8}", source, ex.GetType().Name, ex.HResult);
+                var prefix = Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar;
+                entries.AddRange(_index.EntriesOf(source).Where(entry => entry.Target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
+            }
         }
 
         return (entries, truncated);
@@ -414,7 +490,7 @@ public sealed class IndexerService : IDisposable
             watcher.Changed += changed; // 隠し属性を付けたり外したりしたとき
             watcher.Renamed += (_, _) => ScheduleRescan(source);
             var created = watcher;
-            watcher.Error += (_, _) => OnWatcherError(folder, created);
+            watcher.Error += (_, args) => OnWatcherError(folder, created, args.GetException());
             watcher.EnableRaisingEvents = true;
             return watcher;
         }
@@ -542,5 +618,8 @@ public sealed class IndexerService : IDisposable
 
         /// <summary>見張り。見張れていなければ <see langword="null"/>。ロックの中で読み書きする。</summary>
         public FileSystemWatcher? Watcher { get; set; }
+
+        /// <summary>見張りを始めたときの、フォルダを見分ける番号。わからなければ <see langword="null"/>。ロックの中で読み書きする。</summary>
+        public (uint, ulong)? FolderId { get; set; }
     }
 }

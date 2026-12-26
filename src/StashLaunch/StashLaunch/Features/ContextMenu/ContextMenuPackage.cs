@@ -33,6 +33,9 @@ public class ContextMenuPackage
     /// <summary>パッケージを登録したり外したりするもの。</summary>
     private readonly IPackageDeployment _deployment;
 
+    /// <summary>右クリックメニューの項目を隠す印のファイル。</summary>
+    private readonly string _hiddenMarker;
+
     /// <summary>ログの出力先。</summary>
     private readonly ILogger _logger;
 
@@ -58,8 +61,10 @@ public class ContextMenuPackage
     /// <param name="deployment">パッケージを登録したり外したりするもの。</param>
     /// <param name="currentUser">利用者ごとの設定を置くキー。</param>
     /// <param name="logger">ログの出力先。無ければ残さない。</param>
-    internal ContextMenuPackage(string directory, IPackageDeployment deployment, RegistryKey currentUser, ILogger? logger = null)
+    /// <param name="hiddenMarker">項目を隠す印のファイル。省くと、右クリックメニューの DLL が見る場所。</param>
+    internal ContextMenuPackage(string directory, IPackageDeployment deployment, RegistryKey currentUser, ILogger? logger = null, string? hiddenMarker = null)
     {
+        _hiddenMarker = hiddenMarker ?? RegisterProtocol.GetHiddenMarkerPath();
         Directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
         _deployment = deployment;
         _classic = new ClassicContextMenu(Directory, currentUser);
@@ -80,7 +85,7 @@ public class ContextMenuPackage
     /// 右クリックメニューの項目を隠すことにしているかを返す。
     /// </summary>
     /// <returns>隠すなら <see langword="true"/>。</returns>
-    public virtual bool IsHidden() => File.Exists(RegisterProtocol.GetHiddenMarkerPath());
+    public virtual bool IsHidden() => File.Exists(_hiddenMarker);
 
     /// <summary>
     /// 右クリックメニューの項目を隠すかどうかを決める。隠すときは空の印のファイルを作り、出すときは消す。
@@ -89,15 +94,22 @@ public class ContextMenuPackage
     /// <param name="hidden">隠すなら <see langword="true"/>。</param>
     public virtual void SetHidden(bool hidden)
     {
-        var marker = RegisterProtocol.GetHiddenMarkerPath();
         if (!hidden)
         {
-            File.Delete(marker);
+            try
+            {
+                File.Delete(_hiddenMarker);
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // データの置き場所を変えていると、既定のフォルダがまだ無いことがある。印も無いので、何もしなくてよい
+            }
+
             return;
         }
 
-        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
-        File.WriteAllBytes(marker, []);
+        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(_hiddenMarker)!);
+        File.WriteAllBytes(_hiddenMarker, []);
     }
 
     /// <summary>
