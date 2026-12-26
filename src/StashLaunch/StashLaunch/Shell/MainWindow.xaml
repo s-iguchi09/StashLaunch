@@ -72,6 +72,8 @@
             VerticalContentAlignment="Center"
             AutomationProperties.AutomationId="SearchBox"
             AutomationProperties.Name="検索"
+            board:TileKeyBehavior.Command="{Binding Board.LaunchByKeyCommand}"
+            board:TileKeyBehavior.Keys="{Binding Board.Keyboard.Value}"
             FontSize="18"
             Padding="10,0,76,0"
             Text="{Binding SearchText.Value, UpdateSourceTrigger=PropertyChanged}">

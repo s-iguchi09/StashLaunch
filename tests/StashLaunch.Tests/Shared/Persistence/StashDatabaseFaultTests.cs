@@ -80,12 +80,12 @@ public class StashDatabaseFaultTests
     {
         using var context = new StashTestContext();
         using var other = context.Database.Open();
-        var watch = Stopwatch.StartNew();
         using (other.BeginTransaction())
         {
+            // 書き込みはここでは終わらないので、読み取りが待つ作りなら、時間切れの例外になる
             (await context.Mediator.QueryAsync(new GetTabItemsQuery(StashDatabase.DefaultTabId))).Should().BeEmpty();
-            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(1));
 
+            var watch = Stopwatch.StartNew();
             var add = async () => await context.Mediator.SendAsync(new AddTabCommand("長い"));
             await add.Should().ThrowAsync<SqliteException>();
             watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(12), "30 秒の既定値のままだと、変更の待ち行列が止まり続けるため");
