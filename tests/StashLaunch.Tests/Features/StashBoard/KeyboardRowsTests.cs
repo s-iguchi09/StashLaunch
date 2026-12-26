@@ -1,5 +1,6 @@
 using StashLaunch.Features.StashBoard;
 using StashLaunch.Shared.Interop;
+using System.Runtime.InteropServices;
 
 namespace StashLaunch.Tests.Features.StashBoard;
 
@@ -55,17 +56,24 @@ public class KeyboardRowsTests
         KeyboardRows.Empty.Contains('Q').Should().BeFalse();
     }
 
-    /// <summary>Windows の配列から、位置に合う仮想キーコードと、大文字にした文字を読む。日本語と英語の配列で同じになる位置だけを確かめる。</summary>
-    [Fact]
-    public void Read_Windowsの配列から読む()
+    /// <summary>Windows の配列から、位置に合う仮想キーコードと文字を読む。配列によらず成り立つよう、段の左端の文字から逆に引いたキーと比べる。</summary>
+    /// <param name="index">段の左端のマスの位置。</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(12)]
+    [InlineData(24)]
+    public void Read_Windowsの配列から読む(int index)
     {
-        var keys = KeyboardRows.Read(User32.GetKeyboardLayout(0));
+        var layout = User32.GetKeyboardLayout(0);
 
-        keys.KeyAt(0, 12).Should().Be(new TileKey('Q', "Q"));
-        keys.KeyAt(12, 12).Should().Be(new TileKey('A', "A"));
-        keys.KeyAt(24, 12).Should().Be(new TileKey('Z', "Z"));
-        keys.KeyAt(31, 12)!.Label.Should().Be(",");
+        var key = KeyboardRows.Read(layout).KeyAt(index, 12)!;
+
+        (VkKeyScanExW(key.Label[0], layout) & 0xFF).Should().Be(key.VirtualKey);
     }
+
+    /// <summary>指定した配列で、文字を打つキーを返す。下位の 8 ビットが仮想キーコード。</summary>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern short VkKeyScanExW(char character, nint layout);
 
     /// <summary>スキャンコードの順(1 段目、2 段目と右端、3 段目と右端)に並べた、日本語の配列の文字。</summary>
     internal const string Japanese = "QWERTYUIOP@[ASDFGHJKL;:]ZXCVBNM,./\\";
