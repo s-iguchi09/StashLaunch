@@ -74,7 +74,7 @@ public class IndexerServiceTests
         await WaitUntilAsync(() => NamesOf(index).Count == 0, TimeSpan.FromSeconds(15));
     }
 
-    /// <summary>つながらないネットワークのフォルダは、前に読んだ項目を残し、ほかのフォルダは読む。</summary>
+    /// <summary>つながらないネットワークのフォルダは、前に読んだ項目を重ねずに残し、ほかのフォルダは読む。</summary>
     [Fact]
     public async Task つながらない共有フォルダの項目を残す()
     {
@@ -82,10 +82,10 @@ public class IndexerServiceTests
         File.WriteAllText(Path.Combine(directory.Path, "b.txt"), string.Empty);
         var share = $@"\\127.0.0.1\none-{Guid.NewGuid():N}";
         using var index = new AppIndex();
-        index.Replace(IndexerService.FoldersSource, [new(StashItemKind.File, share + @"\a.txt", "a.txt", share)]);
+        index.Replace(IndexerService.FoldersSource, [new(StashItemKind.File, share + @"\sub\a.txt", "a.txt", share + @"\sub")]);
         using var indexer = new IndexerService(index, NullLogger<IndexerService>.Instance);
 
-        indexer.UpdateFolders([share, directory.Path]);
+        indexer.UpdateFolders([share, share + @"\sub", directory.Path]);
 
         await WaitUntilAsync(() => NamesOf(index).SequenceEqual(["a.txt", "b.txt"]), TimeSpan.FromSeconds(30));
     }

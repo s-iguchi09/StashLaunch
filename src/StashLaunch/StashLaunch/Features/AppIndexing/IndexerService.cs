@@ -460,7 +460,8 @@ public sealed class IndexerService : IDisposable
             }
         }
 
-        return (entries, truncated);
+        // 上と下のフォルダの両方を指定していると、同じ項目が重なる。残したものを次も引き継ぐので、除かないと読み直すたびに増える
+        return (entries.DistinctBy(entry => entry.Target, StringComparer.OrdinalIgnoreCase).ToList(), truncated);
     }
 
     /// <summary>
