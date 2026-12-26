@@ -372,7 +372,7 @@
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type board:StashTileViewModel}">
-                                        <Border
+                                        <board:TileBorder
                                             x:Name="Tile"
                                             Height="{Binding DataContext.Layout.Value.TileHeight, ElementName=Root}"
                                             Margin="2"
@@ -539,7 +539,7 @@
                                                     Visibility="{Binding CanExpand, Converter={StaticResource BoolToVisibility}}" />
                                                 <ContentControl x:Name="ExpansionHost" Focusable="False" />
                                             </Grid>
-                                        </Border>
+                                        </board:TileBorder>
                                         <DataTemplate.Triggers>
                                             <DataTrigger Binding="{Binding IsEmpty}" Value="False">
                                                 <Setter TargetName="Tile" Property="ContextMenu" Value="{StaticResource TileMenu}" />

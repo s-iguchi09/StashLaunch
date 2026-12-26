@@ -2,6 +2,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using R3;
 using StashLaunch.Features.StashBoard;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace StashLaunch.Tests.Features.StashBoard;
@@ -64,7 +66,13 @@ public class StashBoardViewTests
         var view = new StashBoardView { DataContext = board };
         board.DropCommand.Execute(new StashDrop(0, [folder, "https://example.com/"], null));
         await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 2);
+        board.ApplyKeyboard(KeyboardRowsTests.Create(KeyboardRowsTests.Japanese));
         Layout(view);
+
+        // 名前と起動するキーが、読み上げのソフトに伝わる。空きのマスは伝えない
+        var tiles = Descendants(view).OfType<TileBorder>().Select(UIElementAutomationPeer.CreatePeerForElement).ToList();
+        tiles.Take(3).Select(peer => (peer.GetName(), peer.GetAcceleratorKey(), peer.IsControlElement()))
+            .Should().Equal(("Docs", "Alt+Q", true), (board.Tiles[1].Name, "Alt+W", true), (string.Empty, string.Empty, false));
 
         board.SelectTabCommand.Execute(board.Tabs[^1]);
         await WaitUntilAsync(() => board.Groups.Count >= 2);
@@ -78,6 +86,16 @@ public class StashBoardViewTests
         var window = new StashLaunch.Shell.MainWindow(shellViewModel);
         window.Height.Should().Be(492);
     }
+
+    /// <summary>
+    /// 要素の中にある要素を、上から順に返す。
+    /// </summary>
+    /// <param name="parent">要素。</param>
+    /// <returns>中の要素。</returns>
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject parent) =>
+        Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(parent))
+            .Select(i => VisualTreeHelper.GetChild(parent, i))
+            .SelectMany(child => Descendants(child).Prepend(child));
 
     /// <summary>
     /// 画面の配置を今すぐ行う。テンプレートもここで組み立てる。

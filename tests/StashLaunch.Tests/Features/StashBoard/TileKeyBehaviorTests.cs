@@ -23,26 +23,33 @@ public class TileKeyBehaviorTests
     /// <summary>左の <c>Shift</c> の仮想キーコード。</summary>
     private const int ShiftKey = 0xA0;
 
-    /// <summary><c>Alt</c> だけと一緒に押した、割り当てのあるキーだけを受け取る。押し続けたときは起動しない。</summary>
+    /// <summary><c>Alt</c> だけと一緒に押した、割り当てのあるキーだけを受け取る。</summary>
     [Fact]
     public void Altと割り当てのあるキーだけを受け取る() => RunInSta(() =>
     {
-        Press(Key.Q, string.Empty, true, false, AltKey).Should().Be((true, "Q"));
-        Press(Key.Q, string.Empty, true, true, AltKey).Should().Be((true, ""));
-        Press(Key.F4, string.Empty, true, false, AltKey).Should().Be((false, ""));
-        Press(Key.Space, string.Empty, true, false, AltKey).Should().Be((false, ""));
-        Press(Key.Q, string.Empty, true, false, AltKey, CtrlKey).Should().Be((false, ""));
-        Press(Key.Q, string.Empty, true, false, AltKey, ShiftKey).Should().Be((false, ""));
-        Press(Key.Q, string.Empty, true, false).Should().Be((false, ""));
+        Press(Key.Q, string.Empty, true, AltKey).Should().Be((true, "Q"));
+        Press(Key.F4, string.Empty, true, AltKey).Should().Be((false, ""));
+        Press(Key.Space, string.Empty, true, AltKey).Should().Be((false, ""));
+        Press(Key.Q, string.Empty, true, AltKey, CtrlKey).Should().Be((false, ""));
+        Press(Key.Q, string.Empty, true, AltKey, ShiftKey).Should().Be((false, ""));
+        Press(Key.Q, string.Empty, true).Should().Be((false, ""));
     });
 
     /// <summary>検索欄に文字(変換中の文字を含む)があるときと、コマンドを実行できないときは、受け取らない。</summary>
     [Fact]
     public void 検索欄に文字があるときは受け取らない() => RunInSta(() =>
     {
-        Press(Key.Q, "あ", true, false, AltKey).Should().Be((false, ""));
-        Press(Key.Q, string.Empty, false, false, AltKey).Should().Be((false, ""));
+        Press(Key.Q, "あ", true, AltKey).Should().Be((false, ""));
+        Press(Key.Q, string.Empty, false, AltKey).Should().Be((false, ""));
     });
+
+    /// <summary>押し続けたかどうかは、押す直前もそのキーが押されていたか(ビット 30)で決める。</summary>
+    /// <param name="lParam">メッセージの追加の情報。</param>
+    /// <param name="expected">押し続けたとみなすか。</param>
+    [Theory]
+    [InlineData(0x20100001, false)]
+    [InlineData(0x60100001, true)]
+    public void IsHeld_直前も押されていたら押し続けたとみなす(int lParam, bool expected) => TileKeyBehavior.IsHeld(lParam).Should().Be(expected);
 
     /// <summary>
     /// 検索欄にキーの入力を起こす。
@@ -50,10 +57,9 @@ public class TileKeyBehaviorTests
     /// <param name="key">キー。</param>
     /// <param name="text">検索欄の文字。</param>
     /// <param name="canExecute">コマンドを実行できるか。</param>
-    /// <param name="isRepeat">押し続けたときの 2 回目からの入力か。</param>
     /// <param name="modifiers">一緒に押しているキーの仮想キーコード。</param>
     /// <returns>処理済みになったかと、コマンドが受け取ったキーの文字。</returns>
-    private static (bool Handled, string Keys) Press(Key key, string text, bool canExecute, bool isRepeat, params int[] modifiers)
+    private static (bool Handled, string Keys) Press(Key key, string text, bool canExecute, params int[] modifiers)
     {
         var state = new byte[256];
         foreach (var modifier in modifiers)
@@ -72,7 +78,6 @@ public class TileKeyBehaviorTests
         var e = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
         if (modifiers.Contains(AltKey))
             typeof(KeyEventArgs).GetMethod("MarkSystem", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, null);
-        typeof(KeyEventArgs).GetMethod("SetRepeat", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, [isRepeat]);
         box.RaiseEvent(e);
         return (e.Handled, received);
     }

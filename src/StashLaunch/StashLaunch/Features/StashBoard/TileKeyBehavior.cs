@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 
 namespace StashLaunch.Features.StashBoard;
 
@@ -77,9 +78,17 @@ public static class TileKeyBehavior
         if (box.Text.Length > 0 || GetKeys(box)?.Contains(virtualKey) != true || GetCommand(box) is not { } command || !command.CanExecute(virtualKey))
             return;
 
-        // 押し続けたときの 2 回目からは、起動せずに受け取るだけにする
-        if (!e.IsRepeat)
+        // 押し続けたときの 2 回目からは、起動せずに受け取るだけにする。
+        // KeyEventArgs.IsRepeat は最後に届いたキーと同じかどうかなので、窓を隠した後に離したキーを、次に押したときも押し続けたとみなしてしまう
+        if (!IsHeld(ComponentDispatcher.CurrentKeyboardMessage.lParam))
             command.Execute(virtualKey);
         e.Handled = true;
     }
+
+    /// <summary>
+    /// キーを押した知らせが、押し続けたときの 2 回目からのものかを調べる。
+    /// </summary>
+    /// <param name="lParam">キーを押したメッセージの追加の情報。</param>
+    /// <returns>直前も押されていたら <see langword="true"/>。</returns>
+    internal static bool IsHeld(nint lParam) => ((long)lParam & (1L << 30)) != 0;
 }
