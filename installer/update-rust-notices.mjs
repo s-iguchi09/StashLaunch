@@ -106,6 +106,23 @@ function* readTar(archive) {
     }
 }
 
+/** ライセンスや著作権の表示のファイルかどうか。 */
+const isNotice = path => /(^|\/)(un)?(licen[sc]e|copying|copyright|notice)[^/]*$/i.test(path) && !/\.(rs|toml|json|py|html|yml)$/i.test(path);
+
+/** 改行と、行末と前後の空白をそろえる。 */
+const normalize = content => content.toString("utf8").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/^\n+|\s+$/g, "");
+
+/** GitHub のリポジトリの、あるコミットのフォルダから、表示のファイルを読む。同じ場所は1度だけ読む。 */
+const sourceNotices = new Map();
+function readSourceNotices(repository, commit, directory) {
+    const url = `https://api.github.com/repos/${repository}/contents/${directory}?ref=${commit}`;
+    if (!sourceNotices.has(url)) sourceNotices.set(url, (async () => {
+        const files = JSON.parse((await download(url)).toString("utf8")).filter(file => file.type === "file" && isNotice(file.name));
+        return Promise.all(files.map(async file => ({ path: file.name, text: normalize(await download(file.download_url)) })));
+    })());
+    return sourceNotices.get(url);
+}
+
 /** 部品を取得し、照合値を確かめて、ライセンスのファイルと Cargo.toml の必要な値を読む。 */
 async function readCrate({ name, version, checksum }) {
     const archive = await download(`https://static.crates.io/crates/${name}/${name}-${version}.crate`);
@@ -113,16 +130,27 @@ async function readCrate({ name, version, checksum }) {
     const files = [...readTar(archive)];
     const manifest = files.find(file => file.path === "Cargo.toml").content.toString("utf8");
     const value = key => manifest.match(new RegExp(`^${key} = "(.*)"$`, "m"))?.[1];
+    let texts = files.filter(file => isNotice(file.path)).map(file => ({ path: file.path, text: normalize(file.content) }));
+    let source = "";
+    if (texts.length === 0) {
+        // 表示のファイルを入れ忘れている部品は、crate に記録された元のコミットから読む。著作権の表示を推測では作らない
+        const info = files.find(file => file.path === ".cargo_vcs_info.json");
+        const { git, path_in_vcs: directory = "" } = info ? JSON.parse(info.content.toString("utf8")) : {};
+        const repository = value("repository")?.match(/^https?:\/\/github\.com\/([^/]+\/[^/]+?)(\.git)?(\/.*)?$/)?.[1];
+        if (git && repository) {
+            source = `https://github.com/${repository}/tree/${git.sha1}`;
+            if (directory) texts = await readSourceNotices(repository, git.sha1, directory);
+            if (texts.length === 0) texts = await readSourceNotices(repository, git.sha1, "");
+        }
+    }
     return {
         name,
         version,
+        source,
         license: value("license") ?? "",
         repository: value("repository") ?? `https://crates.io/crates/${name}`,
-        authors: [...(manifest.match(/^authors = \[([\s\S]*?)\]/m)?.[1] ?? "").matchAll(/"(.+?)"/g)].map(match => match[1]),
         isProcMacro: /^proc-macro = true$/m.test(manifest),
-        texts: files
-            .filter(file => /(^|\/)(un)?(licen[sc]e|copying|copyright|notice)[^/]*$/i.test(file.path) && !/\.(rs|toml|json|py|html|yml)$/i.test(file.path))
-            .map(file => ({ path: file.path, text: file.content.toString("utf8").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/^\n+|\s+$/g, "") })),
+        texts,
     };
 }
 
@@ -258,11 +286,11 @@ const rust = `https://raw.githubusercontent.com/rust-lang/rust/${rustCommits[0]}
 const rustVersion = (await text(`${rust}/src/version`)).trim();
 const standardNames = ["addr2line", "adler2", "cfg-if", "gimli", "hashbrown", "memchr", "miniz_oxide", "object", "rustc-demangle", "rustc-literal-escaper"];
 const standard = await mapConcurrently(parseLock(await text(`${rust}/library/Cargo.lock`)).filter(item => standardNames.includes(item.name)), readCrate);
-crates.push({ name: "Rust standard library", version: rustVersion, license: "MIT OR Apache-2.0", repository: "https://github.com/rust-lang/rust", authors: ["The Rust Project Developers"],
+crates.push({ name: "Rust standard library", version: rustVersion, license: "MIT OR Apache-2.0", repository: "https://github.com/rust-lang/rust",
     texts: [{ path: "LICENSE-MIT", text: (await text(`${rust}/LICENSE-MIT`)).trim() }] });
 // 数値の計算などの compiler-builtins と libm は、標準ライブラリのリポジトリの中にあるが、条件が違う
 for (const [name, path, license] of [["compiler-builtins", "library/compiler-builtins", "MIT AND Apache-2.0 WITH LLVM-exception"], ["libm", "library/compiler-builtins/libm", "MIT"]])
-    crates.push({ name: `${name} (Rust standard library)`, version: rustVersion, license, repository: `https://github.com/rust-lang/rust/tree/${rustVersion}/${path}`, authors: [],
+    crates.push({ name: `${name} (Rust standard library)`, version: rustVersion, license, repository: `https://github.com/rust-lang/rust/tree/${rustVersion}/${path}`,
         texts: [{ path: "LICENSE.txt", text: (await text(`${rust}/${path}/LICENSE.txt`)).replace(/\r\n/g, "\n").trim() }] });
 for (const crate of standard) if (!crates.some(other => other.name === crate.name && other.version === crate.version)) crates.push(crate);
 
@@ -355,24 +383,21 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.`;
 
 // webview2-com-sys は、Microsoft の WebView2 SDK の静的ライブラリ(WebView2LoaderStatic.lib)を含むが、その表示を持っていない
 if (binaries.some(binary => binary.includes("WebView2: Failed to find"))) {
-    crates.push({ name: "Microsoft.Web.WebView2 (WebView2LoaderStatic.lib)", version: "", license: "BSD-3-Clause", repository: "https://www.nuget.org/packages/Microsoft.Web.WebView2", authors: [],
+    crates.push({ name: "Microsoft.Web.WebView2 (WebView2LoaderStatic.lib)", version: "", license: "BSD-3-Clause", repository: "https://www.nuget.org/packages/Microsoft.Web.WebView2",
         texts: [{ path: "LICENSE.txt", text: webView2Terms }] });
 }
 
-const mitTerms = readFileSync(join(root, "LICENSE"), "utf8").replace(/\r\n/g, "\n").split("\n\n").slice(2).join("\n\n").trim();
-const apacheTerms = (await text("https://www.apache.org/licenses/LICENSE-2.0.txt")).replace(/^\n+|\s+$/g, "");
+const apacheTerms = normalize(await download("https://www.apache.org/licenses/LICENSE-2.0.txt"));
 const groups = new Map();
-const withoutText = [];
 crates.sort((left, right) => left.name.localeCompare(right.name, "en") || left.version.localeCompare(right.version, "en"));
 for (const crate of crates) {
     let texts = selectTexts(crate).map(item => item.text);
-    if (texts.length === 0) {
-        withoutText.push(`${crate.name} ${crate.version}  ${crate.license}  ${crate.repository}`);
-        const authors = crate.authors.map(author => author.replace(/ <.*>$/, "")).join(", ") || `the ${crate.name} authors`;
-        texts = /\bMIT\b/.test(crate.license) ? [`MIT License\n\nCopyright (c) ${authors}\n\n${mitTerms}`]
-            : crate.license === "Apache-2.0" ? [apacheTerms] : [];
-        if (texts.length === 0) throw new Error(`ライセンスの文が見つかりません。 ${crate.name} ${crate.license}`);
+    // Apache-2.0 の全文には著作者の名前が入らないので、元のリポジトリにもファイルが無いときは、公式の全文を載せる
+    if (texts.length === 0 && crate.license === "Apache-2.0") {
+        texts = [apacheTerms];
+        crate.remark = "。元のリポジトリにライセンスのファイルが無いので、公式の全文を載せています";
     }
+    if (texts.length === 0) throw new Error(`ライセンスの文が見つかりません。元のリポジトリで確かめて、足してください。 ${crate.name} ${crate.version} ${crate.license} ${crate.repository}`);
     for (const body of new Set(texts)) {
         // 改行の位置だけが違う同じ文は、1つにまとめる
         const key = body.replace(/\s+/g, " ");
@@ -385,7 +410,7 @@ const section = [
     line, heading, line, "",
     `vpk ${vpkVersion}（Velopack ${commit}、Rust ${rustVersion}）が足す実行ファイルのもの。`,
     "installer/update-rust-notices.mjs で作っています。手では直しません。", "",
-    ...crates.map(crate => `  ${`${crate.name} ${crate.version}`.trim()}（${crate.license}） ${crate.repository}`), "",
+    ...crates.map(crate => `  ${`${crate.name} ${crate.version}`.trim()}（${crate.license}${crate.remark ?? ""}） ${crate.repository}`), "",
     ...[...groups.values()].flatMap(group => ["-".repeat(78), ...group.names.map(name => `  ${name}`), "-".repeat(78), "", group.body, ""]),
 ].join("\n");
 
@@ -393,4 +418,5 @@ const notices = readFileSync(noticesPath, "utf8").replace(/\r\n/g, "\n");
 const start = notices.indexOf(`${line}\n${heading}\n`);
 writeFileSync(noticesPath, `${(start < 0 ? notices : notices.slice(0, start)).trimEnd()}\n\n${section.trimEnd()}\n`.replace(/\n/g, "\r\n"));
 console.log(`部品 ${crates.length} 件、文 ${groups.size} 件、exe に名前が残る部品 ${embedded.length} 件(すべて一覧にあります)。`);
-if (withoutText.length > 0) console.log(`ライセンスのファイルが無く、ライセンスの標準の文で補った部品:\n${withoutText.join("\n")}`);
+const fromSource = crates.filter(crate => crate.source);
+if (fromSource.length > 0) console.log(`crate に文が無く、元のコミットから読んだ部品:\n${fromSource.map(crate => `${crate.name} ${crate.version}  ${crate.source}`).join("\n")}`);
