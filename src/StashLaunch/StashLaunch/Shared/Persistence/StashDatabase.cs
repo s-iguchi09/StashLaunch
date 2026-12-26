@@ -11,6 +11,9 @@ public sealed class StashDatabase
     /// <summary>このアプリが扱えるスキーマの版。<c>PRAGMA user_version</c> に記録する。</summary>
     public const int SchemaVersion = 3;
 
+    /// <summary>ほかの接続が書き込み中のときに待つ長さ(秒)。</summary>
+    private const int BusyTimeoutSeconds = 3;
+
     /// <summary>最初から用意しておく「Stash」タブの ID。</summary>
     public const long DefaultTabId = 1;
 
@@ -93,6 +96,9 @@ public sealed class StashDatabase
             DataSource = file,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Pooling = false,
+
+            // 省くと、busy_timeout とは別に 30 秒までやり直し、その間は変更の待ち行列が止まる
+            DefaultTimeout = BusyTimeoutSeconds,
         }.ToString();
     }
 
@@ -166,7 +172,7 @@ public sealed class StashDatabase
         try
         {
             connection.Open();
-            Execute(connection, "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;");
+            Execute(connection, $"PRAGMA foreign_keys = ON; PRAGMA busy_timeout = {BusyTimeoutSeconds * 1000};");
             return connection;
         }
         catch

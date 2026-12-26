@@ -14,7 +14,7 @@ Windows 11 用ランチャー。AI エージェント（Claude / その他モデ
 | --------------------------------------- | ------------------------------------------------------ |
 | `src\StashLaunch\StashLaunch`           | 本体                                                     |
 | `src\StashLaunch\StashLaunch.ShellExtension` | エクスプローラーの右クリックメニューの DLL（Native AOT）                    |
-| `tests\StashLaunch.Tests`               | 単体テスト（xUnit / FluentAssertions）                         |
+| `tests\StashLaunch.Tests`               | 単体テスト（xUnit / AwesomeAssertions）                        |
 | `tests\StashLaunch.ShellVerifier`       | 実際のキー入力で本体を操作し、表示の速さとフォーカスを測る道具                        |
 
 本体の中は機能ごとに分ける。1つの機能に関わる View、ViewModel、コマンド、クエリ、モデルは同じフォルダに置く。
@@ -79,6 +79,8 @@ Windows 11 用ランチャー。AI エージェント（Claude / その他モデ
 - `Microsoft.Extensions.*` は .NET 10 に合わせて 10 系に固定する。
 - 配布するときは、`Version` を上げて `main` に入れてから、同じ版のタグ（`v0.1.0` など）を付けて push する。GitHub Actions（`.github/workflows/build.yml`）がインストーラーを作り、下書きのリリースに載せる。**公開は、GitHub Actions が最後まで成功したことと、中身を確かめてから人が行う。** 途中で失敗したら、下書きを消してからやり直す。タグは付け替えない。
 - インストーラーにはまだ署名をしていない。
+- ライブラリを足すか版を上げたら、`ThirdPartyNotices.txt` も直す。`vpk` の版を上げたら、`dotnet tool restore` の後に `node installer/update-rust-notices.mjs` で末尾の節を作り直す（Node.js が要る）。
+- 通信、保存するもの、読み取るものを変えたら、README の「プライバシー」も直す。
 
 ## 動作確認
 

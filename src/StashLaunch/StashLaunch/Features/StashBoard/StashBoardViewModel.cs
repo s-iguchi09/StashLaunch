@@ -702,8 +702,11 @@ public sealed class StashBoardViewModel : IDisposable
         SelectedIndex.Value = -1;
         DropIndex.Value = -1;
         Message.Value = string.Empty;
-        foreach (var tab in Tabs)
-            tab.IsEditing.Value = false;
+
+        // 入力の途中で隠すと、入力欄からフォーカスが外れたことが届かないので、ここで確定する
+        foreach (var tab in Tabs.ToList())
+            CommitRename(tab);
+        CommitEditingMemo();
 
         // 次に出したときに開くタブへ切り替えておく。タブが変わるときだけ読み直す
         ApplyInitialTab();
@@ -1277,7 +1280,9 @@ public sealed class StashBoardViewModel : IDisposable
             return;
         }
 
-        tile.IsMissing.Value = result.IsMissing;
+        // 待つ間にタブを切り替えると、元のマスは破棄されている。破棄したマスを変えると例外になり、案内も出ない
+        if (Tiles.Contains(tile))
+            tile.IsMissing.Value = result.IsMissing;
         Message.Value = result.IsMissing && item.Id > 0
             ? $"「{item.DisplayName}」を開けません。{result.Reason} Delete キーか、窓の外へのドラッグで外せます。"
             : $"「{item.DisplayName}」を開けません。{result.Reason}";
@@ -1478,6 +1483,9 @@ public sealed class StashBoardViewModel : IDisposable
         CollapseExpansion();
         SelectedIndex.Value = -1;
         Message.Value = string.Empty;
+
+        // マスを空にすると入力欄ごと消えるので、書いている途中のメモは先に保存する
+        CommitEditingMemo();
         CurrentTab.Value = tab;
         // 読み込みの途中なら、前のタブの結果を新しいタブの見出しの下に出さないよう、その結果を捨てる
         _generation++;
@@ -1512,8 +1520,9 @@ public sealed class StashBoardViewModel : IDisposable
         if (!tab.IsManual)
             return;
 
-        foreach (var other in Tabs.Where(other => !ReferenceEquals(other, tab)))
-            other.IsEditing.Value = false;
+        // 見出しや「+」はフォーカスを取らず、入力欄からフォーカスが外れないので、打っている途中の名前はここで確定する
+        foreach (var other in Tabs.Where(other => !ReferenceEquals(other, tab)).ToList())
+            CommitRename(other);
         tab.EditingName.Value = tab.Name.Value;
         tab.IsEditing.Value = true;
     }
@@ -1536,6 +1545,15 @@ public sealed class StashBoardViewModel : IDisposable
         tile.EditingMemo.Value = _unsavedMemos.Remove(item.Id, out var unsaved) ? unsaved : LatestMemo(item);
         tile.KeepsMemoSelection.Value = false;
         tile.IsEditingMemo.Value = true;
+    }
+
+    /// <summary>
+    /// 書いている途中のメモがあれば保存する。
+    /// </summary>
+    private void CommitEditingMemo()
+    {
+        if (Tiles.FirstOrDefault(tile => tile.IsEditingMemo.Value) is { } editing)
+            CommitMemo(editing);
     }
 
     /// <summary>

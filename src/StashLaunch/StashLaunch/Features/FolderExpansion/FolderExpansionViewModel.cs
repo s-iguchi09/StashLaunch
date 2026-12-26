@@ -213,7 +213,8 @@ public sealed class FolderExpansionViewModel : IDisposable
         FolderContents contents;
         try
         {
-            contents = await _mediator.QueryAsync(new ExpandFolderQuery(folder), loading.Token);
+            // 応答の無い場所では、取り消しても読み込みがすぐには終わらない。待ち続けると次のクリックを受け付けられないので、待つのをやめる
+            contents = await _mediator.QueryAsync(new ExpandFolderQuery(folder), loading.Token).AsTask().WaitAsync(loading.Token);
         }
         catch (OperationCanceledException)
         {

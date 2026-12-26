@@ -8,6 +8,7 @@
     <UseWPF>true</UseWPF>
     <!--  版はここだけで管理する。ファイルバージョンは自動で4桁(4桁目は0)になる。  -->
     <Version>0.1.0</Version>
+    <Copyright>Copyright (c) 2026 s-iguchi09</Copyright>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>StashLaunch.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -19,9 +20,16 @@
     <InternalsVisibleTo Include="StashLaunch.Tests" />
   </ItemGroup>
 
-  <!--  使っているライブラリのライセンス。ライブラリを足すか版を上げたら、このファイルも直す。  -->
+  <!--
+    使っているライブラリのライセンス。ライブラリを足すか版を上げたら、このファイルも直す。右クリックメニューの DLL の RuntimeFrameworkVersion を上げたときも同じ。
+    vpk の版を上げたら、installer\update-rust-notices.mjs で末尾の節を作り直す。
+    設定の窓に出すほか、アプリを起動しなくても読めるよう、配布物にもファイルのまま入れる。
+  -->
   <ItemGroup>
     <EmbeddedResource Include="Features\About\ThirdPartyNotices.txt" LogicalName="ThirdPartyNotices.txt" />
+    <EmbeddedResource Include="..\..\..\LICENSE" LogicalName="LICENSE.txt" Link="Features\About\LICENSE.txt" />
+    <None Include="Features\About\ThirdPartyNotices.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\..\LICENSE" Link="LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!--  右クリックメニューの DLL と送受信の形式と、タブの一覧のファイルの形式を共有する。  -->

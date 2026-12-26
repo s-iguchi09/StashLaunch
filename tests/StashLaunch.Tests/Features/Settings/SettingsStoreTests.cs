@@ -29,6 +29,59 @@ public sealed class SettingsStoreTests : IDisposable
         _store = new(_paths, NullLogger<SettingsStore>.Instance);
     }
 
+    /// <summary>書き込めないときは例外で知らせ、今の設定もファイルも変えない。書けるようになれば保存できる。</summary>
+    [Fact]
+    public void Update_書き込めなければ何も変えない()
+    {
+        _store.Load();
+        var before = File.ReadAllText(_paths.SettingsFile);
+        var notified = 0;
+        using var subscription = _store.Changed.Subscribe(_ => notified++);
+        File.SetAttributes(_paths.SettingsFile, FileAttributes.ReadOnly);
+
+        var update = () => _store.Update(settings => settings with { Columns = 9 });
+
+        update.Should().Throw<UnauthorizedAccessException>();
+        _store.Current.Columns.Should().Be(AppSettings.DefaultColumns);
+        notified.Should().Be(0);
+        File.ReadAllText(_paths.SettingsFile).Should().Be(before);
+
+        File.SetAttributes(_paths.SettingsFile, FileAttributes.Normal);
+        update();
+        _store.Current.Columns.Should().Be(9);
+        notified.Should().Be(1);
+        Directory.GetFiles(_paths.DataDirectory).Should().Equal(_paths.SettingsFile);
+    }
+
+    /// <summary>ほかのアプリがファイルを握っている間の保存は失敗し、内容を失わない。</summary>
+    [Fact]
+    public void Update_ほかのアプリが使っている間は内容を失わない()
+    {
+        Write("{ \"columns\": 8 }");
+        _store.Load();
+        var update = () => _store.Update(settings => settings with { Rows = 5 });
+
+        using (new FileStream(_paths.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            update.Should().Throw<IOException>();
+        File.ReadAllText(_paths.SettingsFile).Should().Be("{ \"columns\": 8 }");
+
+        update();
+        _store.Load();
+        (_store.Current.Columns, _store.Current.Rows).Should().Be((8, 5));
+    }
+
+    /// <summary>複数のスレッドから同時に変えても、どの変更も失わない。</summary>
+    [Fact]
+    public void Update_同時に変えても失わない()
+    {
+        _store.Load();
+
+        Parallel.For(0, 50, i => _store.Update(settings => settings with { IndexFolders = [.. settings.IndexFolders, $@"C:\{i}"] }));
+
+        _store.Load();
+        _store.Current.IndexFolders.Should().BeEquivalentTo(Enumerable.Range(0, 50).Select(i => $@"C:\{i}"));
+    }
+
     /// <summary>ファイルが無ければ既定値で作り、次からはそれを読む。</summary>
     [Fact]
     public void Load_ファイルが無ければ既定値で作る()

@@ -65,13 +65,17 @@ internal static class PathSender
             if (executable is null)
                 return;
 
-            await using var pipe = await ConnectAsync(executable).ConfigureAwait(false);
-            if (pipe is null || !MainProcess.IsServer(pipe, executable))
-                return;
+            // 本体は 1 回の接続で 1 つだけ受け取るので、分けたときは繋ぎ直す
+            foreach (var message in RegisterProtocol.EncodeAll(new RegisterRequest(tabId, paths)))
+            {
+                await using var pipe = await ConnectAsync(executable).ConfigureAwait(false);
+                if (pipe is null || !MainProcess.IsServer(pipe, executable))
+                    return;
 
-            using var cancellation = new CancellationTokenSource(WriteTimeout);
-            await pipe.WriteAsync(RegisterProtocol.Encode(new RegisterRequest(tabId, paths)), cancellation.Token).ConfigureAwait(false);
-            await pipe.FlushAsync(cancellation.Token).ConfigureAwait(false);
+                using var cancellation = new CancellationTokenSource(WriteTimeout);
+                await pipe.WriteAsync(message, cancellation.Token).ConfigureAwait(false);
+                await pipe.FlushAsync(cancellation.Token).ConfigureAwait(false);
+            }
         }
         catch (Exception)
         {
