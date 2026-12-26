@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using StashLaunch.Features.FolderExpansion;
 using StashLaunch.Features.StashBoard;
 using System.IO;

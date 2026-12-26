@@ -39,11 +39,19 @@ public sealed class SingleInstanceGuard : IDisposable
     /// <returns>1つ目の起動なら目印。すでに起動しているときは <see langword="null"/>。</returns>
     public static SingleInstanceGuard? TryAcquire(AppPaths paths)
     {
-        var mutex = new Mutex(initiallyOwned: false, GetMutexName(paths), out var createdNew);
-        if (createdNew)
-            return new(mutex);
+        try
+        {
+            var mutex = new Mutex(initiallyOwned: false, GetMutexName(paths), out var createdNew);
+            if (createdNew)
+                return new(mutex);
 
-        mutex.Dispose();
+            mutex.Dispose();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // 管理者として起動した本体が先に常駐していると、その目印は開けない。すでに起動しているものとする
+        }
+
         return null;
     }
 

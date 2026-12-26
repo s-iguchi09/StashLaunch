@@ -50,6 +50,23 @@ public sealed class ContextMenuPackageTests : IDisposable
         _package.IsOutdated().Should().BeFalse();
     }
 
+    /// <summary>印を置くフォルダがまだ無くても、出すことにも隠すことにもできる。何度繰り返しても同じになる。</summary>
+    [Fact]
+    public void SetHidden_フォルダが無くても切り替えられる()
+    {
+        var marker = Path.Combine(_registry.Directory.FullName, "まだ無い", "contextmenu-hidden");
+        var package = new ContextMenuPackage(_registry.Directory.FullName, _deployment, _registry.Root, hiddenMarker: marker);
+
+        package.SetHidden(false);
+        package.IsHidden().Should().BeFalse();
+        package.SetHidden(true);
+        package.SetHidden(true);
+        package.IsHidden().Should().BeTrue();
+        package.SetHidden(false);
+        package.SetHidden(false);
+        package.IsHidden().Should().BeFalse();
+    }
+
     /// <summary>従来の登録の後で開発者モードになったら、古いとみなし、登録し直すとパッケージだけになる。</summary>
     [Fact]
     public async Task IsOutdated_開発者モードになったらパッケージへ移す()

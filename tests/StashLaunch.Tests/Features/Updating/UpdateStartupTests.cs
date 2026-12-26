@@ -250,6 +250,22 @@ public sealed class UpdateStartupTests : IDisposable
         Directory.GetFiles(_paths.BackupDirectory).Should().HaveCount(DatabaseBackup.KeepCount).And.Contain(file);
     }
 
+    /// <summary>データベースが壊れていて控えを取れないときは、前の控えを消さず、壊れた控えも残さない。</summary>
+    [Fact]
+    public void Create_取れなければ前の控えを残す()
+    {
+        Directory.CreateDirectory(_paths.BackupDirectory);
+        var previous = Path.Combine(_paths.BackupDirectory, "stash-20260101-000000-000.db");
+        File.WriteAllText(previous, "前の控え");
+        File.WriteAllText(_paths.DatabaseFile, new string('x', 10_000));
+
+        var create = () => new DatabaseBackup(_paths, TimeProvider.System).Create();
+
+        create.Should().Throw<SqliteException>();
+        Directory.GetFiles(_paths.BackupDirectory, "stash-*.db").Should().Equal(previous);
+        File.ReadAllText(previous).Should().Be("前の控え");
+    }
+
     /// <summary>
     /// データベースを開く。
     /// </summary>

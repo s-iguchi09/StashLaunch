@@ -7,6 +7,11 @@ namespace StashLaunch.Tests.Features.InstantSearch;
 /// </summary>
 public class SearchScorerTests
 {
+    /// <summary>対になっていないサロゲートを含む名前(NTFS では作れる)でも、例外を出さずにそろえる。</summary>
+    [Fact]
+    public void Normalize_不正な文字があっても例外を出さない() =>
+        SearchScorer.Normalize("A\uD800B").Should().Be("a\uFFFDb");
+
     /// <summary>全角と半角、大文字と小文字、カタカナとひらがなをそろえる。</summary>
     [Theory]
     [InlineData("ＷＯＲＤ", "word")]

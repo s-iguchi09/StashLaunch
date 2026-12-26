@@ -35,6 +35,10 @@ public static class SearchScorer
     /// <returns>そろえた文字列。</returns>
     public static string Normalize(string text)
     {
+        // NTFS は、対になっていないサロゲートを含む名前を許す。そのままでは Normalize が例外を投げ、検索全体が失敗するので置き換える
+        if (text.AsSpan().ContainsAnyInRange('\uD800', '\uDFFF'))
+            text = Encoding.Unicode.GetString(Encoding.Unicode.GetBytes(text));
+
         var normalized = text.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
         var builder = new StringBuilder(normalized.Length);
         foreach (var c in normalized)

@@ -26,4 +26,26 @@ public sealed class GetThirdPartyNoticesQueryTests
         used.Should().Contain("R3");
         used.Where(name => !listed.Any(item => item.EndsWith('*') ? name.StartsWith(item[..^1]) : name == item)).Should().BeEmpty();
     }
+
+    /// <summary>StashLaunch 自身のライセンスを、最初に出す。</summary>
+    [Fact]
+    public async Task HandleAsync_StashLaunch自身のライセンスが先頭にある()
+    {
+        var text = await new GetThirdPartyNoticesQueryHandler().HandleAsync(new(), CancellationToken.None);
+
+        text.Should().StartWith("StashLaunch のライセンス").And.Contain("Copyright (c) 2026 s-iguchi09");
+        text.IndexOf("s-iguchi09", StringComparison.Ordinal).Should().BeLessThan(text.IndexOf("Cysharp", StringComparison.Ordinal));
+    }
+
+    /// <summary>配布物に足す実行ファイルの部品の一覧は、今使っている vpk の版で作ったものである。</summary>
+    [Fact]
+    public async Task HandleAsync_実行ファイルの部品の一覧がvpkの版と合っている()
+    {
+        var text = await new GetThirdPartyNoticesQueryHandler().HandleAsync(new(), CancellationToken.None);
+
+        using var tools = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "dotnet-tools.json")));
+        var version = tools.RootElement.GetProperty("tools").GetProperty("vpk").GetProperty("version").GetString();
+
+        text.Should().Contain($"vpk {version}（", "vpk の版を変えたら、installer/update-rust-notices.mjs で作り直す");
+    }
 }

@@ -14,6 +14,9 @@ public sealed class StaWorker : IDisposable
     /// <summary>処理を実行するスレッド。</summary>
     private readonly Thread _thread;
 
+    /// <summary>破棄を始めたかどうか。</summary>
+    private int _isDisposed;
+
     /// <summary>
     /// 専用スレッドを始める。
     /// </summary>
@@ -58,10 +61,13 @@ public sealed class StaWorker : IDisposable
     }
 
     /// <summary>
-    /// 受け付けをやめ、待っている処理を終えてからスレッドを止める。
+    /// 受け付けをやめ、待っている処理を終えてからスレッドを止める。2 回目からは何もしない。
     /// </summary>
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _isDisposed, 1) != 0)
+            return;
+
         _queue.CompleteAdding();
 
         // 実行中の処理が長引いて止まりきらないときは、スレッドがまだ読むので破棄しない(背景スレッドなので終了時に止まる)

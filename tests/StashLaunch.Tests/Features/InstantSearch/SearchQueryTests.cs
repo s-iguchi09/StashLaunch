@@ -69,6 +69,62 @@ public class SearchQueryTests
             .Should().BeEquivalentTo([("https://example.com/Docs", 2), ("https://example.com/docs", 0)]);
     }
 
+    /// <summary>起動の回数による加点は上限で止まり、とても大きな回数でも桁があふれない。</summary>
+    [Fact]
+    public async Task Search_起動の回数の加点は上限で止まる()
+    {
+        var results = await SearchAsync("app", 10, Candidate("app a", 19), Candidate("app b", 20), Candidate("app c", 21), Candidate("app d", int.MaxValue / SearchItemsQueryHandler.LaunchBonus + 1), Candidate("app e", int.MaxValue));
+
+        var scores = results.ToDictionary(result => result.Entry.Name, result => result.Score);
+        scores["app b"].Should().Be(scores["app a"] + SearchItemsQueryHandler.LaunchBonus);
+        scores["app c"].Should().Be(scores["app b"]);
+        scores["app d"].Should().Be(scores["app b"]);
+        scores["app e"].Should().Be(scores["app b"]);
+    }
+
+    /// <summary>候補が無いとき、合うものが無いとき、上限が 0 のとき、長い文字列や空白だけのときも、空を返す。</summary>
+    [Fact]
+    public async Task Search_合わなければ空を返す()
+    {
+        (await SearchAsync("app", 10)).Should().BeEmpty();
+        (await SearchAsync("zzz", 10, Candidate("app", 0))).Should().BeEmpty();
+        (await SearchAsync("app", 0, Candidate("app", 0))).Should().BeEmpty();
+        (await SearchAsync(new string('a', 100_000), 10, Candidate("app", 0))).Should().BeEmpty();
+    }
+
+    /// <summary>索引の上限の 5 万件からでも、打つたびに待たされない速さで探す。上限は、遅い PC を見込んで緩くしている。</summary>
+    [Fact]
+    public async Task Search_五万件から速く探す()
+    {
+        var candidates = Enumerable.Range(0, FolderScanner.MaxEntries).Select(i => Candidate($"資料 Report {i} final version.docx", i % 5)).ToArray();
+        await SearchAsync("report", 20, candidates);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var results = await SearchAsync("rpt 49999", 20, candidates);
+
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(2));
+        results.Count.Should().BeLessThanOrEqualTo(20);
+    }
+
+    /// <summary>
+    /// 候補を作る。
+    /// </summary>
+    /// <param name="name">名前。</param>
+    /// <param name="launches">起動した回数。</param>
+    /// <returns>候補。</returns>
+    private static SearchCandidate Candidate(string name, int launches) =>
+        new(new(StashItemKind.App, name, name, string.Empty), SearchScorer.Normalize(name), false, launches);
+
+    /// <summary>
+    /// 候補から探す。
+    /// </summary>
+    /// <param name="text">検索の文字列。</param>
+    /// <param name="max">件数の上限。</param>
+    /// <param name="candidates">候補。</param>
+    /// <returns>結果。</returns>
+    private static async Task<IReadOnlyList<SearchResult>> SearchAsync(string text, int max, params SearchCandidate[] candidates) =>
+        await new SearchItemsQueryHandler().HandleAsync(new(new(candidates), text, max), CancellationToken.None);
+
     /// <summary>件数の上限を超えて返さない。</summary>
     [Fact]
     public async Task Search_上限の件数まで返す()

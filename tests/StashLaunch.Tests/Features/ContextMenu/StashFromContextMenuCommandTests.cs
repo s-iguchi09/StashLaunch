@@ -48,6 +48,19 @@ public class StashFromContextMenuCommandTests
         (await context.TargetsAsync()).Should().Equal(a);
     }
 
+    /// <summary>1,000 個を一度に選んでも、選んだ順にすべて登録する。</summary>
+    [Fact]
+    public async Task Stash_大量に選んでもすべて登録する()
+    {
+        using var context = new StashTestContext();
+        var files = Enumerable.Range(0, 1000).Select(i => context.CreateFile($"{i}.txt")).ToList();
+
+        var result = await context.Mediator.SendAsync(new StashFromContextMenuCommand(Tab, files));
+
+        result.Added.Should().HaveCount(1000);
+        (await context.TargetsAsync()).Should().Equal(files);
+    }
+
     /// <summary>選んだタブにだけ登録し、最初のタブは変えない。</summary>
     [Fact]
     public async Task Stash_選んだタブにだけ登録する()

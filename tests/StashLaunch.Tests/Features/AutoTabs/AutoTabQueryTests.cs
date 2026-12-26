@@ -131,6 +131,52 @@ public class AutoTabQueryTests
         command.ExecuteScalar().Should().Be("new");
     }
 
+    /// <summary>保持期間ちょうどの記録は数え、消さない。わずかでも過ぎた記録は数えず、消す。</summary>
+    [Fact]
+    public async Task 保持期間の境目()
+    {
+        using var context = new StashTestContext();
+        var time = new FixedTime(new(2026, 6, 1, 0, 0, 0, TimeSpan.Zero));
+        var limit = time.GetUtcNow() - LaunchLogRows.Retention;
+        Log(context, @"C:\on.txt", limit, StashItemKind.File, "on");
+        Log(context, @"C:\over.txt", limit.AddTicks(-1), StashItemKind.File, "over");
+
+        (await new GetRecentItemsQueryHandler(context.Database, context.Index, time).HandleAsync(new(10), default)).Select(item => item.Name).Should().Equal("on");
+        (await new GetFrequentItemsQueryHandler(context.Database, context.Index, time).HandleAsync(new(10), default)).Select(item => item.Name).Should().Equal("on");
+        (await new PruneLaunchLogCommandHandler(context.Database, time).HandleAsync(new(), default)).Should().Be(1);
+        (await new PruneLaunchLogCommandHandler(context.Database, time).HandleAsync(new(), default)).Should().Be(0);
+    }
+
+    /// <summary>並べる数が 0 なら空で、数を超えて返さない。</summary>
+    /// <param name="count">並べる数。</param>
+    /// <param name="expected">返る数。</param>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    [InlineData(3, 2)]
+    public async Task 並べる数の境目(int count, int expected)
+    {
+        using var context = new StashTestContext();
+        Log(context, @"C:\a.txt", DateTimeOffset.UtcNow.AddMinutes(-2), StashItemKind.File, "a");
+        Log(context, @"C:\b.txt", DateTimeOffset.UtcNow.AddMinutes(-1), StashItemKind.File, "b");
+
+        (await context.Mediator.QueryAsync(new GetRecentItemsQuery(count))).Should().HaveCount(expected);
+        (await context.Mediator.QueryAsync(new GetFrequentItemsQuery(count))).Should().HaveCount(expected);
+    }
+
+    /// <summary>
+    /// 決めた時刻を返す時計。
+    /// </summary>
+    /// <param name="now">返す時刻。</param>
+    private sealed class FixedTime(DateTimeOffset now) : TimeProvider
+    {
+        /// <summary>
+        /// 決めた時刻を返す。
+        /// </summary>
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
     /// <summary>
     /// 起動の記録を書く。
     /// </summary>
