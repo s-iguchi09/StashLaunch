@@ -260,26 +260,68 @@ const standardNames = ["addr2line", "adler2", "cfg-if", "gimli", "hashbrown", "m
 const standard = await mapConcurrently(parseLock(await text(`${rust}/library/Cargo.lock`)).filter(item => standardNames.includes(item.name)), readCrate);
 crates.push({ name: "Rust standard library", version: rustVersion, license: "MIT OR Apache-2.0", repository: "https://github.com/rust-lang/rust", authors: ["The Rust Project Developers"],
     texts: [{ path: "LICENSE-MIT", text: (await text(`${rust}/LICENSE-MIT`)).trim() }] });
+// 数値の計算などの compiler-builtins と libm は、標準ライブラリのリポジトリの中にあるが、条件が違う
+for (const [name, path, license] of [["compiler-builtins", "library/compiler-builtins", "MIT AND Apache-2.0 WITH LLVM-exception"], ["libm", "library/compiler-builtins/libm", "MIT"]])
+    crates.push({ name: `${name} (Rust standard library)`, version: rustVersion, license, repository: `https://github.com/rust-lang/rust/tree/${rustVersion}/${path}`, authors: [],
+        texts: [{ path: "LICENSE.txt", text: (await text(`${rust}/${path}/LICENSE.txt`)).replace(/\r\n/g, "\n").trim() }] });
 for (const crate of standard) if (!crates.some(other => other.name === crate.name && other.version === crate.version)) crates.push(crate);
 
-// exe に残っている名前と突き合わせる
-const embedded = [...new Set(binaries.flatMap(binary => [...binary.matchAll(/index\.crates\.io-[0-9a-f]+[/\\]([\w.+-]+)/g)].map(match => match[1])))];
+// exe に残っている名前と突き合わせる。標準ライブラリが使う部品は、/rust/deps の下のパスで残る
+const embedded = [...new Set(binaries.flatMap(binary => [...binary.matchAll(/(?:index\.crates\.io-[0-9a-f]+|\/rust\/deps)[/\\]([\w.+-]+)/g)].map(match => match[1])))];
 const listed = new Set(crates.map(crate => `${crate.name}-${crate.version}`));
 const unlisted = embedded.filter(name => !listed.has(name));
 if (unlisted.length > 0) throw new Error(`exe に入っているのに、一覧に無い部品があります。 ${unlisted.join(", ")}`);
 
-/** 選べるライセンスが複数あるときは、短い MIT を選ぶ。それ以外は、書かれているファイルをすべて載せる。 */
+/** 表示を添えれば配れるライセンス。ここに無いもの(GPL、LGPL、MPL など)が入ったら、配り方から見直す。 */
+const allowedLicenses = new Set(["0BSD", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "CDLA-Permissive-2.0", "ISC", "MIT", "Unicode-3.0", "Unlicense", "Zlib"]);
+
+/** ライセンスの式(SPDX。古い書き方の「/」は OR)を、許すライセンスだけで満たせるか。 */
+function isAllowed(expression) {
+    const tokens = expression.replace(/\//g, " OR ").match(/[()]|[^\s()]+/g) ?? [];
+    let position = 0;
+    const readTerm = () => {
+        const token = tokens[position++];
+        if (token === "(") {
+            const result = readAny();
+            if (tokens[position++] !== ")") throw new Error(`ライセンスの式を読めません。 ${expression}`);
+            return result;
+        }
+        if (tokens[position] !== "WITH") return allowedLicenses.has(token);
+        position += 2;
+        return allowedLicenses.has(`${token} WITH ${tokens[position - 1]}`);
+    };
+    const readAll = () => {
+        let result = readTerm();
+        while (tokens[position] === "AND") { position++; result = readTerm() && result; }
+        return result;
+    };
+    const readAny = () => {
+        let result = readAll();
+        while (tokens[position] === "OR") { position++; result = readAll() || result; }
+        return result;
+    };
+    const result = readAny();
+    if (position !== tokens.length) throw new Error(`ライセンスの式を読めません。 ${expression}`);
+    return result;
+}
+
+/** 載せる文を選ぶ。選べるライセンスが複数あるときは、短い MIT を選ぶ。それ以外は、書かれているファイルをすべて載せる。 */
 function selectTexts(crate) {
-    // zstd などは BSD と GPL から選べる。BSD の側を選び、GPL の全文は載せない。GPL しか選べない部品が入ったら、配り方から見直す
-    if (/GPL/.test(crate.license) && !/ OR /.test(crate.license)) throw new Error(`GPL 系の部品が入っています。 ${crate.name} ${crate.license}`);
-    crate.texts = crate.texts.filter(item => !/GNU GENERAL PUBLIC LICENSE/i.test(item.text.slice(0, 300)));
+    if (!isAllowed(crate.license)) throw new Error(`配り方を見直す必要のあるライセンスです。 ${crate.name} ${crate.license}`);
+    // GPL などの文は、ほかを選べるときだけ除く。zstd の C のコードも BSD と GPL から選べるが、crate の式には BSD だけが書かれている
+    const isCopyleft = item => /GNU (LESSER |LIBRARY |AFFERO )?GENERAL PUBLIC LICENSE|Mozilla Public License/i.test(item.text.slice(0, 300));
+    const isChoice = item => /GPL|MPL/.test(crate.license) || (crate.name === "zstd-sys" && item.path === "zstd/COPYING");
+    const unexpected = crate.texts.filter(item => isCopyleft(item) && !isChoice(item));
+    if (unexpected.length > 0) throw new Error(`ソースの公開を求めるライセンスの文があります。 ${crate.name} ${unexpected.map(item => item.path).join(", ")}`);
+    const texts = crate.texts.filter(item => !isCopyleft(item));
+
     const isTop = item => !item.path.includes("/");
     const choices = crate.license.replace(/\//g, " OR ").split(/ OR /).map(choice => choice.trim());
-    const mit = choices.length > 1 && choices.includes("MIT") ? crate.texts.filter(item => isTop(item) && /Permission is hereby granted, free of charge/.test(item.text) && !/Apache License/.test(item.text)) : [];
-    const own = mit.length > 0 ? mit : crate.texts.filter(isTop);
-    // 中に含む C のコードなどの表示と、NOTICE、COPYRIGHT は、選び方にかかわらず載せる
-    const others = crate.texts.filter(item => !own.includes(item) && (!isTop(item) || /^(notice|copyright)/i.test(item.path)));
-    return [...own, ...others];
+    const mit = choices.length > 1 && choices.includes("MIT") ? texts.filter(item => isTop(item) && /Permission is hereby granted, free of charge/.test(item.text) && !/Apache License/.test(item.text)) : [];
+    if (mit.length === 0) return texts;
+    // 選ばなかったライセンスの文だけを除く。中に含むほかのコードの表示(LICENSE-THIRD-PARTY、NOTICE など)は、必ず載せる
+    const isUnchosen = item => isTop(item) && /^(licen[sc]e[-_.]?(apache|zlib|0bsd|isc|unlicense|bsd|cc0)|unlicense|copying)/i.test(item.path);
+    return [...mit, ...texts.filter(item => !mit.includes(item) && !isUnchosen(item))];
 }
 
 /** Microsoft.Web.WebView2 の NuGet パッケージにある LICENSE.txt。 */
