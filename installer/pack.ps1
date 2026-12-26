@@ -32,11 +32,20 @@ function Read-Words([string]$Path) { ([System.IO.File]::ReadAllText($Path) -repl
 $extension = New-Object System.Xml.XmlDocument
 $extension.Load((Join-Path $root "src\StashLaunch\StashLaunch.ShellExtension\StashLaunch.ShellExtension.csproj"))
 $runtimeVersion = $extension.SelectSingleNode("/Project/PropertyGroup/RuntimeFrameworkVersion").InnerText
-$packages = $env:NUGET_PACKAGES
-if (-not $packages) { $packages = Join-Path $env:USERPROFILE ".nuget\packages" }
+# 保存先は NuGet の設定でも変えられるので、NuGet に聞く
+Push-Location $root
+try { $locals = Invoke-Checked { dotnet nuget locals global-packages --list --force-english-output } }
+finally { Pop-Location }
+$packages = ($locals -join "`n") -replace '(?s)^.*global-packages:\s*', '' -replace '\s+$', ''
 $runtimeNotices = Read-Words (Join-Path $packages "microsoft.netcore.app.runtime.nativeaot.win-x64\$runtimeVersion\THIRD-PARTY-NOTICES.TXT")
 if (-not (Read-Words (Join-Path $publish "THIRD-PARTY-NOTICES.txt")).Contains($runtimeNotices)) {
     throw "ThirdPartyNotices.txt に、.NET のランタイム $runtimeVersion の THIRD-PARTY-NOTICES.TXT の内容がありません。"
+}
+
+# vpk が足す実行ファイルの部品の一覧が、今の vpk の版で作ったものかを確かめる
+$vpkVersion = ([System.IO.File]::ReadAllText((Join-Path $root ".config\dotnet-tools.json")) | ConvertFrom-Json).tools.vpk.version
+if (-not (Read-Words (Join-Path $publish "THIRD-PARTY-NOTICES.txt")).Contains("vpk $vpkVersion（")) {
+    throw "ThirdPartyNotices.txt の部品の一覧が、vpk $vpkVersion のものではありません。dotnet tool restore の後に、node installer/update-rust-notices.mjs で作り直してください。"
 }
 
 # Get-Content は文字コードを読み違えることがあるので、XML として読む

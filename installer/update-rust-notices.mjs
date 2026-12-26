@@ -6,9 +6,9 @@
 //
 // 部品は、Velopack の Cargo.lock と、Windows 向けの依存と機能の宣言から選ぶ。使われない部品が少し混ざることはあるが、漏れは避ける。
 // 選んだ結果に、実際の exe に名前が残っている部品がすべて入っているかも確かめる。
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 
@@ -18,7 +18,9 @@ const line = "=".repeat(78);
 const heading = "Velopack の Setup.exe、Update.exe、起動用の StashLaunch.exe に含まれる部品";
 
 const vpkVersion = JSON.parse(readFileSync(join(root, ".config/dotnet-tools.json"), "utf8")).tools.vpk.version;
-const vendor = join(process.env.NUGET_PACKAGES ?? join(homedir(), ".nuget/packages"), "vpk", vpkVersion.toLowerCase(), "vendor");
+// 保存先は NuGet の設定でも変えられるので、NuGet に聞く
+const packagesPath = execFileSync("dotnet", ["nuget", "locals", "global-packages", "--list", "--force-english-output"], { cwd: root, encoding: "utf8" }).replace(/^[\s\S]*global-packages:\s*/, "").trim();
+const vendor = join(packagesPath, "vpk", vpkVersion.toLowerCase(), "vendor");
 
 /** 中身を取得する。無ければ null。 */
 async function download(url, allowMissing = false) {
