@@ -15,7 +15,7 @@ public sealed class TileBorder : Border
     protected override AutomationPeer OnCreateAutomationPeer() => new TileBorderAutomationPeer(this);
 
     /// <summary>
-    /// マスを、一覧の 1 項目として読み上げのソフトに伝える。空きのマスは伝えない。
+    /// マスを、一覧の 1 項目として読み上げのソフトに伝える。空きのマスと、検索中などで隠れているマスは伝えない。
     /// </summary>
     /// <param name="owner">マスの枠。</param>
     private sealed class TileBorderAutomationPeer(TileBorder owner) : FrameworkElementAutomationPeer(owner)
@@ -35,13 +35,13 @@ public sealed class TileBorder : Border
         /// <summary>
         /// 操作できる要素として伝えるかどうかを返す。
         /// </summary>
-        /// <returns>項目のあるマスなら <see langword="true"/>。</returns>
-        protected override bool IsControlElementCore() => GetNameCore().Length > 0;
+        /// <returns>見えていて、項目のあるマスなら <see langword="true"/>。</returns>
+        protected override bool IsControlElementCore() => base.IsControlElementCore() && GetNameCore().Length > 0;
 
         /// <summary>
         /// 内容のある要素として伝えるかどうかを返す。
         /// </summary>
-        /// <returns>項目のあるマスなら <see langword="true"/>。</returns>
-        protected override bool IsContentElementCore() => GetNameCore().Length > 0;
+        /// <returns>見えていて、項目のあるマスなら <see langword="true"/>。</returns>
+        protected override bool IsContentElementCore() => IsControlElementCore();
     }
 }

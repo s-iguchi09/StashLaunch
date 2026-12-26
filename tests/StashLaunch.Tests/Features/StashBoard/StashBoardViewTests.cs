@@ -3,6 +3,7 @@ using R3;
 using StashLaunch.Features.StashBoard;
 using System.Windows;
 using System.Windows.Automation.Peers;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -69,10 +70,7 @@ public class StashBoardViewTests
         board.ApplyKeyboard(KeyboardRowsTests.Create(KeyboardRowsTests.Japanese));
         Layout(view);
 
-        // 名前と起動するキーが、読み上げのソフトに伝わる。空きのマスは伝えない
-        var tiles = Descendants(view).OfType<TileBorder>().Select(UIElementAutomationPeer.CreatePeerForElement).ToList();
-        tiles.Take(3).Select(peer => (peer.GetName(), peer.GetAcceleratorKey(), peer.IsControlElement()))
-            .Should().Equal(("Docs", "Alt+Q", true), (board.Tiles[1].Name, "Alt+W", true), (string.Empty, string.Empty, false));
+        AssertAutomation(view, board);
 
         board.SelectTabCommand.Execute(board.Tabs[^1]);
         await WaitUntilAsync(() => board.Groups.Count >= 2);
@@ -85,6 +83,28 @@ public class StashBoardViewTests
         using var shellViewModel = new StashLaunch.Shell.MainWindowViewModel(context.Mediator);
         var window = new StashLaunch.Shell.MainWindow(shellViewModel);
         window.Height.Should().Be(492);
+    }
+
+    /// <summary>
+    /// 名前と起動するキーが、読み上げのソフトに伝わることを確かめる。
+    /// 見えているかどうかも関わるので、画面に出ない窓につなぐ。フォーカスを移す操作の前に外す。
+    /// </summary>
+    /// <param name="view">画面。</param>
+    /// <param name="board">グリッド。1 つ目のマスがフォルダ、2 つ目が URL で、3 つ目からは空き。</param>
+    private static void AssertAutomation(StashBoardView view, StashBoardViewModel board)
+    {
+        using var source = new HwndSource(new HwndSourceParameters { ParentWindow = -3, WindowStyle = 0, Width = 560, Height = 440 }) { RootVisual = view };
+        // 空きのマスは伝えない
+        var tiles = Descendants(view).OfType<TileBorder>().Select(UIElementAutomationPeer.CreatePeerForElement).ToList();
+        tiles.Take(3).Select(peer => (peer.GetName(), peer.GetAcceleratorKey(), peer.IsControlElement()))
+            .Should().Equal(("Docs", "Alt+Q", true), (board.Tiles[1].Name, "Alt+W", true), (string.Empty, string.Empty, false));
+
+        // 検索中のように画面を隠している間は、どのマスも伝えない。戻すと、また伝える
+        view.Visibility = Visibility.Collapsed;
+        tiles.Should().OnlyContain(peer => !peer.IsControlElement() && !peer.IsContentElement());
+        view.Visibility = Visibility.Visible;
+        tiles.Count(peer => peer.IsControlElement() && peer.IsContentElement()).Should().Be(2);
+        source.RootVisual = null;
     }
 
     /// <summary>
