@@ -41,10 +41,10 @@
 
 GitHub の CodeRabbit には回数の上限があるので、手元で指摘を無くしてから依頼する。
 
-1. `code-review`（`xhigh`）を行い、直すべき指摘を直す。
+1. `code-review`（`xhigh`）を行い、直すべき指摘を直す。直したら、ビルドとテストを通して commit する（`--committed` は、commit していない変更を見ないため）。
 2. CodeRabbit CLI を `--deep` 付きで行う（`coderabbit review --deep --agent --committed --base main`）。CLI にも回数の上限があるので、1 の指摘を反映してからまとめて出す。
-3. 直したら commit し、直した差分だけを対象に 1 と 2 をもう一度行う（CLI は `--base main` の代わりに `--base-commit <直す前のコミット>` を付ける）。両方で直すべき指摘が無くなるまで繰り返す。
-4. それから GitHub の CodeRabbit に依頼する。
+3. 直したら、ビルドとテストを通して commit し、直した差分だけを対象に 1 と 2 をもう一度行う（CLI は `--base main` の代わりに `--base-commit <直す前のコミット>` を付ける）。両方で直すべき指摘が無くなるまで繰り返す。
+4. 直した分を push してから、GitHub の CodeRabbit に依頼する。
 
 - CLI の指摘が 0 件とみなすのは、出力に `"type":"complete"` と `"findings":0` があるときだけにする。上限やエラーで終わったときも指摘は出ないので、取り違えない。
 - CLI の上限に当たったら、残りの回数を `coderabbit usage` で見て、枠が空くまで（長くて 1 時間）待ってから行う。
