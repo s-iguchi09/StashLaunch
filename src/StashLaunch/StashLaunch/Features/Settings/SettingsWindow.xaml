@@ -110,6 +110,7 @@
                 AutomationProperties.AutomationId="SummonByDoubleTap"
                 Content="Ctrl を続けて 2 回押したら窓を出す、隠す"
                 IsChecked="{Binding SummonByDoubleTap.Value}" />
+            <TextBlock Style="{StaticResource Note}" Text="オンの間は、Ctrl の 2 回押しを見分けるために、ほかのアプリを使っているときのキー操作も受け取ります。押したキーは記録も送信もしません。" />
             <CheckBox
                 Margin="0,8,0,0"
                 AutomationProperties.AutomationId="SummonByDesktopDoubleClick"
@@ -293,15 +294,19 @@
             <!--  このアプリについて  -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="このアプリについて" />
             <TextBlock AutomationProperties.AutomationId="Version" Text="{Binding VersionText}" />
+            <TextBlock
+                Margin="0,4,0,0"
+                AutomationProperties.AutomationId="Copyright"
+                Text="{Binding CopyrightText}" />
             <Expander
                 Margin="0,12,0,0"
                 AutomationProperties.AutomationId="Licenses"
-                Header="使っているライブラリのライセンス"
+                Header="StashLaunch と、使っているライブラリのライセンス"
                 IsExpanded="{Binding ShowsLicenses.Value}">
                 <TextBox
                     Height="320"
                     AutomationProperties.AutomationId="LicenseText"
-                    AutomationProperties.Name="使っているライブラリのライセンス"
+                    AutomationProperties.Name="StashLaunch と、使っているライブラリのライセンス"
                     IsReadOnly="True"
                     Text="{Binding Licenses.Value, Mode=OneWay}"
                     TextWrapping="Wrap"

@@ -4,6 +4,7 @@ using StashLaunch.Features.Startup;
 using StashLaunch.Shared.Mediator;
 using StashLaunch.Shell;
 using System.Collections.ObjectModel;
+using System.Reflection;
 
 namespace StashLaunch.Features.Settings;
 
@@ -274,10 +275,13 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>アプリの名前と版。</summary>
     public string VersionText { get; } = $"StashLaunch {typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3)}";
 
-    /// <summary>使っているライブラリのライセンスを開いているかどうか。</summary>
+    /// <summary>StashLaunch の著作権表示。csproj の Copyright を使う。</summary>
+    public string CopyrightText { get; } = typeof(SettingsViewModel).Assembly.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright ?? string.Empty;
+
+    /// <summary>StashLaunch と、使っているライブラリのライセンスを開いているかどうか。</summary>
     public BindableReactiveProperty<bool> ShowsLicenses { get; }
 
-    /// <summary>使っているライブラリのライセンス。初めて開くまでは空。</summary>
+    /// <summary>StashLaunch と、使っているライブラリのライセンス。初めて開くまでは空。</summary>
     public BindableReactiveProperty<string> Licenses { get; }
 
     /// <summary>検索の対象にするフォルダ。</summary>
