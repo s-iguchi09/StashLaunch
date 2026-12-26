@@ -138,9 +138,9 @@ async function readCrate({ name, version, checksum }) {
         const { git, path_in_vcs: directory = "" } = info ? JSON.parse(info.content.toString("utf8")) : {};
         const repository = value("repository")?.match(/^https?:\/\/github\.com\/([^/]+\/[^/]+?)(\.git)?(\/.*)?$/)?.[1];
         if (git && repository) {
-            source = `https://github.com/${repository}/tree/${git.sha1}`;
             if (directory) texts = await readSourceNotices(repository, git.sha1, directory);
             if (texts.length === 0) texts = await readSourceNotices(repository, git.sha1, "");
+            if (texts.length > 0) source = `https://github.com/${repository}/tree/${git.sha1}`;
         }
     }
     return {
