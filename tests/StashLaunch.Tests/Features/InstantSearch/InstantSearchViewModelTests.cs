@@ -74,7 +74,11 @@ public sealed class InstantSearchViewModelTests : IDisposable
         _text.OnNext("app 1");
         _search.LaunchCommand.Execute(old);
         _search.LaunchSelectedCommand.Execute(Unit.Default);
-        _text.OnNext("app 2");
+        _mediator.Gate = Task.CompletedTask;
+        await TypeAsync("app 2");
+        _search.Results.Select(row => row.Name).Should().Equal("app 2");
+
+        // 古い検索の結果が後から届いても、新しい結果を上書きしない
         gate.SetResult();
         await SettleAsync();
 

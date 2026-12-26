@@ -449,7 +449,7 @@ public sealed class IndexerService : IDisposable
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _logger.LogWarning("フォルダを最後まで読めませんでした。{Source} {Type} 0x{HResult:X8}", source, ex.GetType().Name, ex.HResult);
-                var prefix = Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar;
+                var prefix = FolderScanner.WithSeparator(folder);
                 entries.AddRange(_index.EntriesOf(source).Where(entry => entry.Target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
             }
         }

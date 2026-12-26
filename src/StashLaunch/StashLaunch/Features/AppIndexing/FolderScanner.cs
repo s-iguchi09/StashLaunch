@@ -53,29 +53,43 @@ public static class FolderScanner
     }
 
     /// <summary>
+    /// そのフォルダだけを飛ばして、ほかを読み続けてよいエラーかを調べる。
+    /// </summary>
+    /// <remarks>
+    /// 装置の故障やネットワークの切断まで飛ばすと、一部しか読めていない結果で、前に作った索引を置き換えてしまう。
+    /// アクセスの拒否と、見つからないフォルダは、<see cref="EnumerationOptions.IgnoreInaccessible"/> が飛ばす。
+    /// </remarks>
+    /// <param name="error">Windows のエラーの番号。</param>
+    /// <returns>飛ばしてよければ <see langword="true"/>。</returns>
+    internal static bool IsSkippable(int error) => error is
+        1392 // ERROR_FILE_CORRUPT
+        or 1920 // ERROR_CANT_ACCESS_FILE
+        or 1921 // ERROR_CANT_RESOLVE_FILENAME
+        or 4390 // ERROR_NOT_A_REPARSE_POINT
+        or 4392 // ERROR_INVALID_REPARSE_DATA
+        or 4393 // ERROR_REPARSE_TAG_INVALID
+        or 4394; // ERROR_REPARSE_TAG_MISMATCH
+
+    /// <summary>
+    /// 名前の途中まで同じだけのフォルダを同じ場所とみなさないよう、末尾に区切りを付ける。ドライブの直下のように、もう付いていれば足さない。
+    /// </summary>
+    /// <param name="path">フォルダの絶対パス。</param>
+    /// <returns>末尾に区切りの付いたパス。</returns>
+    internal static string WithSeparator(string path) =>
+        Path.EndsInDirectorySeparator(path) ? path : path + Path.DirectorySeparatorChar;
+
+    /// <summary>
     /// フォルダの中を順に読む。読めない下のフォルダと、同じ場所を何度も読むことになるリンクの中は飛ばす。
     /// </summary>
     /// <param name="root">読むフォルダ。</param>
     /// <param name="options">読み方。</param>
     private sealed class Enumerator(string root, EnumerationOptions options) : FileSystemEnumerator<string>(root, options)
     {
-        /// <summary>つながらなくなったことを示すエラーの番号。下のフォルダごとに応答を待たないよう、続けずに終える。</summary>
-        private static readonly int[] DisconnectedErrors =
-        [
-            21, // ERROR_NOT_READY
-            51, // ERROR_REM_NOT_LIST
-            53, // ERROR_BAD_NETPATH
-            55, // ERROR_DEV_NOT_EXIST
-            59, // ERROR_UNEXP_NET_ERR
-            64, // ERROR_NETNAME_DELETED
-            67, // ERROR_BAD_NET_NAME
-            121, // ERROR_SEM_TIMEOUT
-            1231, // ERROR_NETWORK_UNREACHABLE
-            1236, // ERROR_CONNECTION_ABORTED
-        ];
+        /// <summary>初めのフォルダ。</summary>
+        private readonly string _root = WithSeparator(Path.GetFullPath(root));
 
-        /// <summary>中を読む場所。初めのフォルダと、たどったリンクの指す先。</summary>
-        private readonly List<string> _places = [WithSeparator(Path.GetFullPath(root))];
+        /// <summary>たどったリンクと、その指す先。</summary>
+        private readonly List<(string Link, string Place)> _links = [];
 
         /// <summary>
         /// 項目の絶対パスを返す。
@@ -85,7 +99,7 @@ public static class FolderScanner
         /// <summary>
         /// 開けないフォルダ(互いを指すリンクなど)があっても、そこだけを飛ばして続ける。
         /// </summary>
-        protected override bool ContinueOnError(int error) => !DisconnectedErrors.Contains(error);
+        protected override bool ContinueOnError(int error) => IsSkippable(error);
 
         /// <summary>
         /// 下のフォルダの中を読むかを決める。リンクは、まだ読んでいない場所を指すときだけたどる。
@@ -96,19 +110,20 @@ public static class FolderScanner
         /// </remarks>
         protected override bool ShouldRecurseIntoEntry(ref FileSystemEntry entry)
         {
+            var path = WithSeparator(entry.ToFullPath());
             if (!entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
-                return true;
+                return !IsReadThroughLink(path);
 
             try
             {
                 if (entry.ToFileSystemInfo().ResolveLinkTarget(returnFinalTarget: true) is not { } target)
-                    return true;
+                    return !IsReadThroughLink(path);
 
                 var place = WithSeparator(target.FullName);
-                if (_places.Any(known => known.StartsWith(place, StringComparison.OrdinalIgnoreCase) || place.StartsWith(known, StringComparison.OrdinalIgnoreCase)))
+                if (IsInside(place, _root) || IsInside(_root, place) || _links.Any(known => IsInside(place, known.Place)))
                     return false;
 
-                _places.Add(place);
+                _links.Add((path, place));
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -119,10 +134,24 @@ public static class FolderScanner
         }
 
         /// <summary>
-        /// 名前の途中まで同じだけのフォルダを同じ場所とみなさないよう、末尾に区切りを付ける。
+        /// リンクの中のフォルダが、別のリンクからもう読んだ場所かを調べる。先に下のフォルダを、後から上のフォルダを指すリンクがあるときに当たる。
         /// </summary>
-        /// <param name="path">フォルダの絶対パス。</param>
-        /// <returns>末尾に区切りの付いたパス。</returns>
-        private static string WithSeparator(string path) => Path.TrimEndingDirectorySeparator(path) + Path.DirectorySeparatorChar;
+        /// <param name="path">末尾に区切りの付いた、フォルダのパス。</param>
+        /// <returns>もう読んだ場所なら <see langword="true"/>。</returns>
+        private bool IsReadThroughLink(string path)
+        {
+            // リンクの中のリンクでは、内側のリンクの指す先で考える
+            var (link, place) = _links.Where(known => IsInside(path, known.Link)).DefaultIfEmpty().MaxBy(known => known.Link?.Length);
+            return link is not null
+                && _links.Any(known => string.Equals(known.Place, place + path[link.Length..], StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// 場所が、別の場所と同じか、その中にあるかを調べる。
+        /// </summary>
+        /// <param name="path">末尾に区切りの付いたパス。</param>
+        /// <param name="parent">末尾に区切りの付いた、別の場所のパス。</param>
+        /// <returns>同じか、中にあれば <see langword="true"/>。</returns>
+        private static bool IsInside(string path, string parent) => path.StartsWith(parent, StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -57,6 +57,16 @@ public class StaWorkerTests
         late.IsCanceled.Should().BeTrue();
     }
 
+    /// <summary>2 回破棄しても例外を出さない。</summary>
+    [Fact]
+    public void Dispose_二回呼んでもよい()
+    {
+        var worker = new StaWorker("Test");
+        worker.Dispose();
+
+        worker.Invoking(w => w.Dispose()).Should().NotThrow();
+    }
+
     /// <summary>終わらない処理があっても、破棄はいつまでも待たない。</summary>
     [Fact]
     public async Task Dispose_終わらない処理を待ち続けない()

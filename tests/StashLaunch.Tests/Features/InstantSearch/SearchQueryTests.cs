@@ -73,12 +73,13 @@ public class SearchQueryTests
     [Fact]
     public async Task Search_起動の回数の加点は上限で止まる()
     {
-        var results = await SearchAsync("app", 10, Candidate("app a", 19), Candidate("app b", 20), Candidate("app c", 21), Candidate("app d", int.MaxValue / SearchItemsQueryHandler.LaunchBonus));
+        var results = await SearchAsync("app", 10, Candidate("app a", 19), Candidate("app b", 20), Candidate("app c", 21), Candidate("app d", int.MaxValue / SearchItemsQueryHandler.LaunchBonus + 1), Candidate("app e", int.MaxValue));
 
         var scores = results.ToDictionary(result => result.Entry.Name, result => result.Score);
         scores["app b"].Should().Be(scores["app a"] + SearchItemsQueryHandler.LaunchBonus);
         scores["app c"].Should().Be(scores["app b"]);
         scores["app d"].Should().Be(scores["app b"]);
+        scores["app e"].Should().Be(scores["app b"]);
     }
 
     /// <summary>候補が無いとき、合うものが無いとき、上限が 0 のとき、長い文字列や空白だけのときも、空を返す。</summary>

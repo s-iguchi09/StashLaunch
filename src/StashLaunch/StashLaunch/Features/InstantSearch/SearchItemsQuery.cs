@@ -39,7 +39,7 @@ public sealed class SearchItemsQueryHandler : IQueryHandler<SearchItemsQuery, IR
                 continue;
 
             // 合ったものの中で、よく使うものと登録したものを上にする
-            score += Math.Min(candidate.LaunchCount * LaunchBonus, MaxLaunchBonus);
+            score += Math.Min(candidate.LaunchCount, MaxLaunchBonus / LaunchBonus) * LaunchBonus;
             if (candidate.IsStashed)
                 score += StashBonus;
             results.Add((candidate, score));

@@ -81,7 +81,7 @@ public sealed class IconCacheTests : IDisposable
     {
         Directory.CreateDirectory(_paths.DataDirectory);
         File.WriteAllText(_paths.IconCacheDirectory, string.Empty);
-        var cache = Create();
+        using var cache = Create();
 
         (await cache.GetAsync(CreateItem("a.txt"))).Should().NotBeNull();
         cache.Dispose();

@@ -95,6 +95,38 @@ public sealed class FolderScannerTests : IDisposable
         NamesOf(_directory.Path).Should().Equal("one", "two", "x.txt");
     }
 
+    /// <summary>先に下のフォルダを、後から上のフォルダを指すリンクがあっても、上のフォルダの残りを読み、下のフォルダは二度読まない。</summary>
+    [Fact]
+    public void Scan_もう読んだ場所の残りを読む()
+    {
+        using var outside = new TemporaryDirectory();
+        var sub = Directory.CreateDirectory(Path.Combine(outside.Path, "sub")).FullName;
+        File.WriteAllText(Path.Combine(sub, "x.txt"), string.Empty);
+        File.WriteAllText(Path.Combine(outside.Path, "other.txt"), string.Empty);
+        CreateJunction("a", sub);
+        CreateJunction("b", outside.Path);
+
+        NamesOf(_directory.Path).Should().Equal("a", "b", "other.txt", "sub", "x.txt");
+    }
+
+    /// <summary>壊れたリンクなどは飛ばし、装置の故障やネットワークの切断は飛ばさない。</summary>
+    /// <param name="error">エラーの番号。</param>
+    /// <param name="expected">飛ばしてよいかどうか。</param>
+    [Theory]
+    [InlineData(1921, true)]
+    [InlineData(1392, true)]
+    [InlineData(1117, false)]
+    [InlineData(64, false)]
+    [InlineData(21, false)]
+    public void IsSkippable_飛ばしてよいエラー(int error, bool expected) => FolderScanner.IsSkippable(error).Should().Be(expected);
+
+    /// <summary>ドライブの直下には、区切りを重ねない。</summary>
+    [Theory]
+    [InlineData(@"C:\", @"C:\")]
+    [InlineData(@"C:\a", @"C:\a\")]
+    [InlineData(@"C:\a\", @"C:\a\")]
+    public void WithSeparator_区切りを重ねない(string path, string expected) => FolderScanner.WithSeparator(path).Should().Be(expected);
+
     /// <summary>
     /// 一時フォルダと、ジャンクションを消す。
     /// </summary>

@@ -94,6 +94,7 @@ public class LaunchItemCommandTests
         }
 
         (await context.Mediator.SendAsync(new LaunchItemCommand(item))).Should().Be(LaunchResult.Success);
+        context.Launcher.Launched.Should().Equal(item.Target);
     }
 
     /// <summary>開けなかったときは、理由を返す。</summary>
