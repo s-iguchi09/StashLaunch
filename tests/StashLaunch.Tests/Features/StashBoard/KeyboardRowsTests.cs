@@ -33,10 +33,13 @@ public class KeyboardRowsTests
     public void KeyAt_列が少ないときも行と段が合う() =>
         Labels(Create(Japanese), 6, 0, 24).Should().Be("QWERTYASDFGHZXCVBN------");
 
-    /// <summary>縦型のリスト(1 列)では、段をつないで上から順に割り当てる。</summary>
+    /// <summary>縦型のリスト(1 列)では、2 段目だけを上から順に割り当てる。</summary>
     [Fact]
-    public void KeyAt_縦型のリストでは上から順に割り当てる() =>
-        Labels(Create(English), 1, 0, 35).Should().Be("QWERTYUIOP[]ASDFGHJKL;'ZXCVBNM,./--");
+    public void KeyAt_縦型のリストでは2段目だけを割り当てる()
+    {
+        Labels(Create(Japanese), 1, 0, 14).Should().Be("ASDFGHJKL;:]--");
+        Labels(Create(English), 1, 0, 14).Should().Be("ASDFGHJKL;'---");
+    }
 
     /// <summary>文字の無い位置があっても、ほかのキーはずれない。</summary>
     [Fact]

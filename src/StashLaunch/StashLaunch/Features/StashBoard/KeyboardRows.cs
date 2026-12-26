@@ -99,12 +99,12 @@ public sealed class KeyboardRows
     /// マスを起動するキーを返す。
     /// </summary>
     /// <param name="index">マスの位置(0 から)。</param>
-    /// <param name="columns">グリッドの列の数。1 なら縦型のリストとみなし、段をつないで上から順に割り当てる。</param>
+    /// <param name="columns">グリッドの列の数。1 なら縦型のリストとみなし、2 段目(<c>A</c> から始まる段)だけを上から順に割り当てる。</param>
     /// <returns>キー。割り当てるキーが無ければ <see langword="null"/>。</returns>
     public TileKey? KeyAt(int index, int columns)
     {
         if (columns == 1)
-            return _rows.SelectMany(row => row).Where(key => key is not null).ElementAtOrDefault(index);
+            return _rows.ElementAtOrDefault(1)?.Where(key => key is not null).ElementAtOrDefault(index);
 
         var (row, column) = Math.DivRem(index, columns);
         return row < _rows.Length && column < _rows[row].Length ? _rows[row][column] : null;

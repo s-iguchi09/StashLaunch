@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using R3;
+using StashLaunch.Features.AppIndexing;
 using StashLaunch.Features.Settings;
 using StashLaunch.Features.StashBoard;
+using StashLaunch.Features.Tabs;
 using System.Windows.Input;
 
 namespace StashLaunch.Tests.Features.StashBoard;
@@ -46,6 +48,34 @@ public class StashBoardShortcutTests
         board.ApplyLayout(new LayoutMetrics(4, 2, 88, 92, 1.0), showLabels: true);
         await WaitUntilAsync(() => board.Tiles.Count == 8);
         LabelsOf(board).Should().Be("aWERA---");
+    }
+
+    /// <summary>スタートメニューのアプリが並ぶ「カテゴリ」タブでも、見出しをまたいで行と段を合わせて割り当て、起動する。縦型のリストでは 2 段目だけを使う。</summary>
+    [Fact]
+    public async Task LaunchByKey_カテゴリのタブでも起動する()
+    {
+        using var context = new StashTestContext();
+        context.Index.Replace(IndexerService.AppsSource, Enumerable.Range(1, 13)
+            .Select(i => new IndexEntry(StashItemKind.App, $@"shell:AppsFolder\App{i:00}", $"App{i:00}", string.Empty))
+            .ToList());
+        using var board = CreateBoard(context, Observable.Return(true));
+        await StashAsync(context, board, 1);
+        board.ApplyKeyboard(KeyboardRowsTests.Create(KeyboardRowsTests.Japanese));
+
+        Execute(board.SelectTabCommand, board.Tabs.Single(t => t.Kind == TabKind.Category));
+        await WaitUntilAsync(() => board.Groups.Count == 2);
+        LabelsOf(board).Should().Be("QWERTYASDFGHZ-----------");
+        Execute(board.LaunchByKeyCommand, (int)'S');
+        await WaitUntilAsync(() => context.Launcher.Launched.Count > 0);
+        context.Launcher.Launched.Should().Equal(@"shell:AppsFolder\App08");
+
+        board.ApplyLayout(new LayoutMetrics(1, 12, 300, 52, 1.0, IsList: true), showLabels: true);
+        await WaitUntilAsync(() => board.Tiles.Count == 14);
+        LabelsOf(board).Should().Be("ASDFGHJKL;:]--");
+        Execute(board.LaunchByKeyCommand, (int)'Q');
+        Execute(board.LaunchByKeyCommand, (int)']');
+        await WaitUntilAsync(() => context.Launcher.Launched.Count > 1);
+        context.Launcher.Launched.Skip(1).Should().Equal(@"shell:AppsFolder\App12");
     }
 
     /// <summary>検索欄に文字があるときは、キーを受け取らない。</summary>
