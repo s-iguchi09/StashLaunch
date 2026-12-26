@@ -136,9 +136,22 @@ public class FolderExpansionViewModelTests
     /// <param name="folder">開くフォルダ。</param>
     /// <param name="launched">起動した対象を足す一覧。</param>
     /// <returns>ViewModel。</returns>
-    private static async Task<FolderExpansionViewModel> OpenAsync(FakeMediator mediator, string folder, List<string> launched)
+    private static Task<FolderExpansionViewModel> OpenAsync(FakeMediator mediator, string folder, List<string> launched)
     {
+        // async メソッドの中で設定すると、戻るときに元へ戻り、呼び出し元のテストが別のスレッドで動くので、ここで設定する
         SynchronizationContext.SetSynchronizationContext(new SerialSynchronizationContext());
+        return OpenCoreAsync(mediator, folder, launched);
+    }
+
+    /// <summary>
+    /// フォルダを開いた ViewModel を作る。
+    /// </summary>
+    /// <param name="mediator">要求の送り先。</param>
+    /// <param name="folder">開くフォルダ。</param>
+    /// <param name="launched">起動した対象を足す一覧。</param>
+    /// <returns>ViewModel。</returns>
+    private static async Task<FolderExpansionViewModel> OpenCoreAsync(FakeMediator mediator, string folder, List<string> launched)
+    {
         await Task.Yield();
         var expansion = new FolderExpansionViewModel(mediator, item =>
         {

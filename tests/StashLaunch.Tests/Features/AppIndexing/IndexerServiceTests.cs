@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using StashLaunch.Features.AppIndexing;
+using StashLaunch.Features.StashBoard;
 using System.IO;
 
 namespace StashLaunch.Tests.Features.AppIndexing;
@@ -71,6 +72,22 @@ public class IndexerServiceTests
         Directory.Move(folder, folder + "-old");
         indexer.EnsureWatchers(rescan: true);
         await WaitUntilAsync(() => NamesOf(index).Count == 0, TimeSpan.FromSeconds(15));
+    }
+
+    /// <summary>つながらないネットワークのフォルダは、前に読んだ項目を残し、ほかのフォルダは読む。</summary>
+    [Fact]
+    public async Task つながらない共有フォルダの項目を残す()
+    {
+        using var directory = new TemporaryDirectory();
+        File.WriteAllText(Path.Combine(directory.Path, "b.txt"), string.Empty);
+        var share = $@"\\127.0.0.1\none-{Guid.NewGuid():N}";
+        using var index = new AppIndex();
+        index.Replace(IndexerService.FoldersSource, [new(StashItemKind.File, share + @"\a.txt", "a.txt", share)]);
+        using var indexer = new IndexerService(index, NullLogger<IndexerService>.Instance);
+
+        indexer.UpdateFolders([share, directory.Path]);
+
+        await WaitUntilAsync(() => NamesOf(index).SequenceEqual(["a.txt", "b.txt"]), TimeSpan.FromSeconds(30));
     }
 
     /// <summary>変更が多すぎて取りこぼしただけなら見張りは続いており、ほかのエラーなら止まっている。</summary>

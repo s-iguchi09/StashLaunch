@@ -331,7 +331,7 @@ public sealed class IndexerService : IDisposable
     /// <param name="folder">フォルダ。</param>
     /// <returns>番号。調べられないときと、番号が変わらないとは限らないネットワークの場所では <see langword="null"/>。</returns>
     private static (uint, ulong)? GetLocalFolderId(string folder) =>
-        new StashItem(0, 0, StashItemKind.Folder, folder, string.Empty, 0).IsRemote ? null : Kernel32.GetFolderId(folder);
+        IsRemote(folder) ? null : Kernel32.GetFolderId(folder);
 
     /// <summary>
     /// 見張りがエラーを知らせたときに、読み直しを予約し、止まった見張りを捨てる。<see cref="EnsureWatchers"/> が見張り直す。
@@ -428,7 +428,7 @@ public sealed class IndexerService : IDisposable
     }
 
     /// <summary>
-    /// 複数のフォルダを読む。読んでいる途中でつながらなくなったフォルダは、前に読んだ項目を残し、ほかのフォルダは読む。
+    /// 複数のフォルダを読む。つながらないフォルダは、前に読んだ項目を残し、ほかのフォルダは読む。
     /// </summary>
     /// <param name="source">索引の元の名前。</param>
     /// <param name="folders">フォルダ。</param>
@@ -440,6 +440,13 @@ public sealed class IndexerService : IDisposable
         var truncated = false;
         foreach (var folder in folders)
         {
+            // ネットワークの場所は、消されたのか一時的につながらないだけなのかを見分けられない。つながれば見張り直して読む
+            if (IsRemote(folder) && !Directory.Exists(folder))
+            {
+                entries.AddRange(PreviousEntries(source, folder));
+                continue;
+            }
+
             try
             {
                 var (found, cut) = FolderScanner.Scan(folder, recursive, _stopping.Token);
@@ -449,13 +456,31 @@ public sealed class IndexerService : IDisposable
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _logger.LogWarning("フォルダを最後まで読めませんでした。{Source} {Type} 0x{HResult:X8}", source, ex.GetType().Name, ex.HResult);
-                var prefix = FolderScanner.WithSeparator(folder);
-                entries.AddRange(_index.EntriesOf(source).Where(entry => entry.Target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
+                entries.AddRange(PreviousEntries(source, folder));
             }
         }
 
         return (entries, truncated);
     }
+
+    /// <summary>
+    /// 前に読んだ項目のうち、フォルダの中のものを返す。
+    /// </summary>
+    /// <param name="source">索引の元の名前。</param>
+    /// <param name="folder">フォルダ。</param>
+    /// <returns>前に読んだ項目。</returns>
+    private IEnumerable<IndexEntry> PreviousEntries(string source, string folder)
+    {
+        var prefix = FolderScanner.WithSeparator(folder);
+        return _index.EntriesOf(source).Where(entry => entry.Target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// フォルダがネットワークの場所にあるかを調べる。ネットワークには問い合わせない。
+    /// </summary>
+    /// <param name="folder">フォルダ。</param>
+    /// <returns>ネットワークの場所なら <see langword="true"/>。</returns>
+    private static bool IsRemote(string folder) => new StashItem(0, 0, StashItemKind.Folder, folder, string.Empty, 0).IsRemote;
 
     /// <summary>
     /// 自分と、すべてのユーザーのデスクトップのフォルダ。

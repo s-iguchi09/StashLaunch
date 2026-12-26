@@ -102,9 +102,20 @@ public class StashBoardInterruptionTests
     /// </summary>
     /// <param name="mediator">グリッドが使う送り先。</param>
     /// <returns>グリッド。</returns>
-    private static async Task<StashBoardViewModel> CreateBoardAsync(IMediator mediator)
+    private static Task<StashBoardViewModel> CreateBoardAsync(IMediator mediator)
     {
+        // async メソッドの中で設定すると、戻るときに元へ戻り、呼び出し元のテストが別のスレッドで動くので、ここで設定する
         SynchronizationContext.SetSynchronizationContext(new SerialSynchronizationContext());
+        return LoadBoardAsync(mediator);
+    }
+
+    /// <summary>
+    /// グリッドを作り、読み込む。
+    /// </summary>
+    /// <param name="mediator">グリッドが使う送り先。</param>
+    /// <returns>グリッド。</returns>
+    private static async Task<StashBoardViewModel> LoadBoardAsync(IMediator mediator)
+    {
         var board = new StashBoardViewModel(mediator, Observable.Return(true), NullLogger<StashBoardViewModel>.Instance);
         await Task.Yield();
         await board.LoadAsync();
