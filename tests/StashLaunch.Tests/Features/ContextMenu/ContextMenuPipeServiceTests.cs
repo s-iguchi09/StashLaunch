@@ -59,6 +59,37 @@ public class ContextMenuPipeServiceTests
         received.Should().ContainSingle().Which.Paths.Should().Equal(@"C:\a.txt");
     }
 
+    /// <summary>壊れたデータや、送らずに切れた接続の後も受け付けを続け、同時に来た 20 件を 1 件も落とさない。</summary>
+    [Fact]
+    public async Task Received_壊れた接続の後も同時の接続をすべて受け取る()
+    {
+        var name = $"StashLaunch.Tests.{Guid.NewGuid():N}";
+        using var service = new ContextMenuPipeService(name, NullLogger<ContextMenuPipeService>.Instance);
+        var received = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using var subscription = service.Received.Subscribe(request => received.Add(request.Paths.Single()));
+        await service.StartAsync(CancellationToken.None);
+        service.StartAccepting();
+        async Task SendAsync(byte[] message)
+        {
+            await using var pipe = new NamedPipeClientStream(".", name, PipeDirection.Out, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
+            await pipe.ConnectAsync(20_000);
+            await pipe.WriteAsync(message);
+        }
+
+        await SendAsync([]);
+        await SendAsync([1, 2]);
+        await SendAsync(BitConverter.GetBytes(-1));
+        await SendAsync([.. BitConverter.GetBytes(100), 1]);
+        var paths = Enumerable.Range(0, 20).Select(i => $@"C:\{i}.txt").ToList();
+        await Task.WhenAll(paths.Select(path => SendAsync(RegisterProtocol.Encode(new(null, [path])))));
+
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (received.Count < paths.Count && DateTime.UtcNow < deadline)
+            await Task.Delay(20);
+        await service.StopAsync(CancellationToken.None);
+        received.Should().BeEquivalentTo(paths);
+    }
+
     /// <summary>受け付けを始めるまでは、接続を受け付けない(購読の前に届いたパスを捨てないため)。</summary>
     [Fact]
     public async Task StartAccepting_呼ぶまでは接続を受け付けない()

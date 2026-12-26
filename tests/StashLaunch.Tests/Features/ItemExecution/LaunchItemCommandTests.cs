@@ -63,6 +63,39 @@ public class LaunchItemCommandTests
         LogRows(context).Should().Equal((item.Target, 0L));
     }
 
+    /// <summary>UAC の確認を取り消したときや、関連付けの無いときも、例外にせず理由を返して記録する。</summary>
+    /// <param name="isCancel">UAC の取り消しかどうか。</param>
+    /// <param name="reason">返る理由。</param>
+    [Theory]
+    [InlineData(true, "起動が取り消されました。")]
+    [InlineData(false, "開けない")]
+    public async Task 起動の例外を理由にして返す(bool isCancel, string reason)
+    {
+        using var context = new StashTestContext();
+        var item = await StashAsync(context, context.CreateFile("a.txt"));
+        context.Launcher.Failure = isCancel ? new Win32Exception(1223) : new InvalidOperationException("開けない");
+
+        (await context.Mediator.SendAsync(new LaunchItemCommand(item))).Should().Be(new LaunchResult(false, false, reason));
+
+        LogRows(context).Should().Equal((item.Target, 0L));
+    }
+
+    /// <summary>起動ログに書けなくても、開けたことを返す。</summary>
+    [Fact]
+    public async Task 記録できなくても起動の結果を返す()
+    {
+        using var context = new StashTestContext();
+        var item = await StashAsync(context, context.CreateFile("a.txt"));
+        using (var connection = context.Database.Open())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "DROP TABLE launch_log;";
+            command.ExecuteNonQuery();
+        }
+
+        (await context.Mediator.SendAsync(new LaunchItemCommand(item))).Should().Be(LaunchResult.Success);
+    }
+
     /// <summary>開けなかったときは、理由を返す。</summary>
     [Fact]
     public async Task 開けなかったら理由を返す()

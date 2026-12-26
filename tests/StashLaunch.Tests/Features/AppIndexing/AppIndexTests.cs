@@ -23,6 +23,21 @@ public class AppIndexTests
         index.Entries.Select(entry => entry.Name).Should().Equal("app");
     }
 
+    /// <summary>複数のスレッドから同時に置き換えても、最後の中身が欠けず、読む側は途中の一覧を見ない。</summary>
+    [Fact]
+    public void Replace_同時に置き換えても欠けない()
+    {
+        using var index = new AppIndex();
+
+        Parallel.For(0, 200, i =>
+        {
+            index.Replace($"元{i % 4}", [new(StashItemKind.File, $@"C:\{i % 4}.txt", "a", ""), new(StashItemKind.File, @"C:\same.txt", "b", "")]);
+            index.Entries.Select(entry => entry.Target).Should().OnlyHaveUniqueItems();
+        });
+
+        index.Entries.Select(entry => entry.Target).Should().BeEquivalentTo(@"C:\0.txt", @"C:\1.txt", @"C:\2.txt", @"C:\3.txt", @"C:\same.txt");
+    }
+
     /// <summary>フォルダの中を読み、隠しファイルは飛ばす。</summary>
     [Fact]
     public void FolderScanner_隠しファイルを飛ばす()
