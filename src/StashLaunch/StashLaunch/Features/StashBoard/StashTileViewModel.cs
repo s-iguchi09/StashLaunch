@@ -34,8 +34,11 @@ public sealed class StashTileViewModel : IDisposable
         IsEditingMemo = new BindableReactiveProperty<bool>().AddTo(ref _disposables);
         EditingMemo = new BindableReactiveProperty<string>(string.Empty).AddTo(ref _disposables);
         KeepsMemoSelection = new BindableReactiveProperty<bool>().AddTo(ref _disposables);
+        ShortcutKey = new BindableReactiveProperty<TileKey?>().AddTo(ref _disposables);
         ToolTip = IsMissing
-            .Select(isMissing => item is null ? null : isMissing ? $"見つかりません: {item.Target}" : item.Target)
+            .CombineLatest(ShortcutKey, (isMissing, key) => item is null
+                ? null
+                : (isMissing ? $"見つかりません: {item.Target}" : item.Target) + (key is null ? string.Empty : $"\nAlt + {key.Label} で開く"))
             .ToReadOnlyBindableReactiveProperty()
             .AddTo(ref _disposables);
     }
@@ -81,7 +84,10 @@ public sealed class StashTileViewModel : IDisposable
     /// </summary>
     public BindableReactiveProperty<bool> KeepsMemoSelection { get; }
 
-    /// <summary>ツールチップに出す対象のパスか URL。</summary>
+    /// <summary><c>Alt</c> と一緒に押すと起動するキー。空きのマスや、割り当てるキーが無いマスでは <see langword="null"/>。</summary>
+    public BindableReactiveProperty<TileKey?> ShortcutKey { get; }
+
+    /// <summary>ツールチップに出す、対象のパスか URL と、起動するキー。</summary>
     public IReadOnlyBindableReactiveProperty<string?> ToolTip { get; }
 
     /// <summary>アイコンが取れないときに出す文字(Segoe Fluent Icons)。</summary>

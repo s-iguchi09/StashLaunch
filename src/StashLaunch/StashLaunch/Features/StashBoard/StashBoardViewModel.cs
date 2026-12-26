@@ -189,6 +189,18 @@ public sealed class StashBoardViewModel : IDisposable
         LaunchSelectedCommand = gridKeys.ToReactiveCommand<Unit>().AddTo(ref _disposables);
         LaunchSelectedCommand.Subscribe(_ => EnqueueLaunch(SelectedTile?.Item)).AddTo(ref _disposables);
 
+        Keyboard = new BindableReactiveProperty<KeyboardRows>(KeyboardRows.Empty).AddTo(ref _disposables);
+        LaunchByKeyCommand = keys.ToReactiveCommand<int>().AddTo(ref _disposables);
+        LaunchByKeyCommand.Subscribe(virtualKey =>
+        {
+            // マスに出しているキーで探すので、列の数を変えてマスを作り直すまでの間も、見えているとおりに起動する
+            if (Tiles.FirstOrDefault(tile => tile.ShortcutKey.Value?.VirtualKey == virtualKey) is not { } tile)
+                return;
+
+            CollapseExpansion();
+            EnqueueLaunch(tile.Item);
+        }).AddTo(ref _disposables);
+
         MoveSelectionCommand = gridKeys.ToReactiveCommand<int>().AddTo(ref _disposables);
         MoveSelectionCommand.Subscribe(MoveSelection).AddTo(ref _disposables);
 
@@ -415,6 +427,12 @@ public sealed class StashBoardViewModel : IDisposable
 
     /// <summary>選んでいるマスを起動するコマンド(<c>Enter</c>)。</summary>
     public ReactiveCommand<Unit> LaunchSelectedCommand { get; }
+
+    /// <summary>マスの起動に使うキー。Windows のキーボードの配列で変わる。</summary>
+    public BindableReactiveProperty<KeyboardRows> Keyboard { get; }
+
+    /// <summary>キーに合うマスを起動するコマンド(<c>Alt</c> と文字のキー)。引数は仮想キーコード。</summary>
+    public ReactiveCommand<int> LaunchByKeyCommand { get; }
 
     /// <summary>選ぶマスを動かすコマンド。引数は動かす量(左右は ±1、上下は ±列の数)。</summary>
     public ReactiveCommand<int> MoveSelectionCommand { get; }
@@ -722,6 +740,25 @@ public sealed class StashBoardViewModel : IDisposable
             SelectedIndex.Value = -1;
             Enqueue(ct => new ValueTask(LoadAsync(ct)));
         }
+    }
+
+    /// <summary>
+    /// マスの起動に使うキーを変える。マスは作り直さず、割り当てだけを変える。UI スレッドで呼ぶ。
+    /// </summary>
+    /// <param name="keyboard">マスの起動に使うキー。</param>
+    public void ApplyKeyboard(KeyboardRows keyboard)
+    {
+        Keyboard.Value = keyboard;
+        UpdateShortcutKeys();
+    }
+
+    /// <summary>
+    /// 項目のあるマスに、位置に合うキーを割り当てる。
+    /// </summary>
+    private void UpdateShortcutKeys()
+    {
+        foreach (var tile in Tiles)
+            tile.ShortcutKey.Value = tile.IsEmpty ? null : Keyboard.Value.KeyAt(tile.Index, Columns);
     }
 
     /// <summary>
@@ -1049,6 +1086,8 @@ public sealed class StashBoardViewModel : IDisposable
 
         if (expanded is var (parent, expansion))
             AttachExpansion(parent, expansion);
+
+        UpdateShortcutKeys();
 
         foreach (var tile in Tiles)
             tile.IsSelected.Value = tile.Index == SelectedIndex.Value;
