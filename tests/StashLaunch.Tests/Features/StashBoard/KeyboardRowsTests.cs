@@ -1,4 +1,5 @@
 using StashLaunch.Features.StashBoard;
+using StashLaunch.Shared.Interop;
 
 namespace StashLaunch.Tests.Features.StashBoard;
 
@@ -52,6 +53,18 @@ public class KeyboardRowsTests
         KeyboardRows.Empty.KeyAt(0, 6).Should().BeNull();
         KeyboardRows.Empty.KeyAt(0, 1).Should().BeNull();
         KeyboardRows.Empty.Contains('Q').Should().BeFalse();
+    }
+
+    /// <summary>Windows の配列から、位置に合う仮想キーコードと、大文字にした文字を読む。日本語と英語の配列で同じになる位置だけを確かめる。</summary>
+    [Fact]
+    public void Read_Windowsの配列から読む()
+    {
+        var keys = KeyboardRows.Read(User32.GetKeyboardLayout(0));
+
+        keys.KeyAt(0, 12).Should().Be(new TileKey('Q', "Q"));
+        keys.KeyAt(12, 12).Should().Be(new TileKey('A', "A"));
+        keys.KeyAt(24, 12).Should().Be(new TileKey('Z', "Z"));
+        keys.KeyAt(31, 12)!.Label.Should().Be(",");
     }
 
     /// <summary>スキャンコードの順(1 段目、2 段目と右端、3 段目と右端)に並べた、日本語の配列の文字。</summary>

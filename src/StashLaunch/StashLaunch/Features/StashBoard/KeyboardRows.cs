@@ -53,10 +53,14 @@ public sealed class KeyboardRows
     public static KeyboardRows Read(nint layout) => Create(scanCode =>
     {
         var virtualKey = User32.MapVirtualKeyExW((uint)scanCode, User32.MAPVK_VSC_TO_VK_EX, layout);
+        if (virtualKey == 0)
+            return null;
 
-        // 上位のビットは、続けて打つ文字に付く記号のキー(デッドキー)の印
-        var character = (char)(User32.MapVirtualKeyExW(virtualKey, User32.MAPVK_VK_TO_CHAR, layout) & 0xFFFF);
-        return virtualKey == 0 || character <= ' ' ? null : new((int)virtualKey, char.ToUpperInvariant(character).ToString());
+        // MapVirtualKeyExW で文字に変えると、A〜Z のキーはキリル文字などの配列でも英字になるので使わない。
+        // 続けて打つ文字に付く記号のキー(デッドキー)では負の値が返るが、記号は取れる
+        var characters = new char[8];
+        var count = User32.ToUnicodeEx(virtualKey, (uint)scanCode, new byte[256], characters, characters.Length, User32.TOUNICODE_KEEP_STATE, layout);
+        return count == 0 || characters[0] <= ' ' ? null : new((int)virtualKey, char.ToUpperInvariant(characters[0]).ToString());
     });
 
     /// <summary>

@@ -31,8 +31,8 @@ internal static class User32
     /// <summary>スキャンコードを仮想キーコードに変える(左右の区別あり)。</summary>
     public const uint MAPVK_VSC_TO_VK_EX = 3;
 
-    /// <summary>仮想キーコードを、<c>Shift</c> を押さないときの文字に変える。</summary>
-    public const uint MAPVK_VK_TO_CHAR = 2;
+    /// <summary>キーを文字に変えるときに、デッドキーなどの入力の途中の状態を変えない。</summary>
+    public const uint TOUNICODE_KEEP_STATE = 4;
 
     /// <summary>アプリが独自に使えるメッセージの先頭。</summary>
     public const int WM_APP = 0x8000;
@@ -212,9 +212,13 @@ internal static class User32
     [DllImport("user32.dll")]
     public static extern nint GetKeyboardLayout(uint thread);
 
-    /// <summary>指定した配列で、スキャンコード、仮想キーコード、文字を変換する。対応するものが無ければ 0 を返す。</summary>
+    /// <summary>指定した配列で、スキャンコードと仮想キーコードを変換する。対応するものが無ければ 0 を返す。</summary>
     [DllImport("user32.dll")]
     public static extern uint MapVirtualKeyExW(uint code, uint mapType, nint layout);
+
+    /// <summary>指定した配列で、キーを押したときの文字を返す。戻り値は文字の数。デッドキーなら負の値、文字が無ければ 0。</summary>
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int ToUnicodeEx(uint virtualKey, uint scanCode, byte[] keyState, [Out] char[] buffer, int bufferLength, uint flags, nint layout);
 
     /// <summary>前面の窓を返す。</summary>
     [DllImport("user32.dll")]
