@@ -25,13 +25,21 @@ dotnet list "src\StashLaunch\StashLaunch.slnx" package --include-transitive
 dotnet list "src\StashLaunch\StashLaunch.slnx" package --include-transitive --vulnerable
 ```
 
-push すると、途中のコミットの中身も公開される。後のコミットで消した秘密情報や個人情報は上の差分に出ないので、`git log -p "origin/main..HEAD"` でも見る。
+push すると、途中のコミットの中身も公開される。後のコミットで消した秘密情報や個人情報は上の差分に出ないので、途中のコミットも見る。1 つ目は、マージも含めた各コミットの差分、2 つ目は、中身が差分に出ないバイナリの一覧である。
+
+```powershell
+git log -m -p "origin/main..HEAD"
+git log -m --diff-filter=ACMR --numstat --format="%h" "origin/main..HEAD" | Select-String "^(-\t-|[0-9a-f]{7,}$)"
+```
+
+バイナリがあれば、`git show <コミット>:<パス>` で取り出して中身を見る。アーカイブは、リポジトリの外の空のフォルダに展開して見る。
+秘密情報が見つかったら push せず、利用者に知らせる。消すコミットを足すだけでは、履歴に残る。
 
 ## 2. 確かめる 5 項目
 
 ### (1) Anthropic の利用規約
 
-- 使っているプランに当てはまる規約（個人向けは Consumer Terms、法人向けと API は Commercial Terms）と利用ポリシーを見る。施行日が下の表と違えば、変わった所を読み、表も直す。
+- 使っているサービスと契約に当てはまる規約と、利用ポリシーを見る。個人向けのサービス（Claude.ai の Pro など）は、仕事で使っていても Consumer Terms、API や法人向けの契約は Commercial Terms が当てはまる。どちらか分からないときは、利用者に聞く。施行日が下の表と違えば、変わった所を読み、表も直す。
 - Claude の出力を、公開と配布に使うことに反しない。Claude と競合するものを作る用途や、禁じられた用途に当たらない。
 - Anthropic の名前やロゴを、公認や提携と受け取られる形で使っていない。
 
