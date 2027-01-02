@@ -22,7 +22,7 @@ public static class GuardedKeyBindings
         new PropertyMetadata(null, OnBindingsChanged));
 
     /// <summary>
-    /// キーの割り当ての一覧を取得する。無ければ作って設定する(XAML で子要素として書けるようにするため)。
+    /// キーの割り当ての一覧を取得する。なければ作って設定する(XAML で子要素として書けるようにするため)。
     /// </summary>
     /// <remarks>
     /// 一覧は <see cref="Freezable"/> なので、設定した要素の DataContext を引き継ぎ、中のバインディングが解決される。

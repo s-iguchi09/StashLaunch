@@ -9,7 +9,7 @@ namespace StashLaunch.Tests.Shared;
 /// </summary>
 public class MediatorRegistrationTests
 {
-    /// <summary>本体のどの要求にも、ハンドラーがちょうど 1 つある。書き忘れは、使うまで気付けないため。</summary>
+    /// <summary>本体のどの要求にも、ハンドラーがちょうど1つある。書き忘れは、使うまで気付けないため。</summary>
     [Fact]
     public void 本体の要求にはハンドラーが1つずつある()
     {

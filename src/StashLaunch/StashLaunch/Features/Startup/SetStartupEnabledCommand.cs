@@ -45,7 +45,7 @@ public sealed class SetStartupEnabledCommandHandler(
     {
     }
 
-    /// <summary>登録するコマンド。窓を出さずに常駐を始める。</summary>
+    /// <summary>登録するコマンド。ウィンドウを開かずに常駐を始める。</summary>
     internal static string CommandLine { get; } = $"\"{Environment.ProcessPath}\" {RegisterProtocol.BackgroundArgument}";
 
     /// <summary>

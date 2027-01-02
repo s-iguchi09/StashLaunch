@@ -4,10 +4,10 @@ namespace StashLaunch.Shell;
 /// 決まった回数のクリックをしたかどうかを判断する。ドラッグや長押しは数えない。
 /// </summary>
 /// <param name="count">知らせるまでのクリックの回数。</param>
-/// <param name="readLimits">クリックとみなす範囲を読む処理。Windows の設定は使っている間に変わるので、1 回目を押すたびに読む。</param>
+/// <param name="readLimits">クリックとみなす範囲を読む処理。Windows の設定は使っている間に変わるので、1回目を押すたびに読む。</param>
 internal sealed class ClickDetector(int count, Func<ClickLimits> readLimits)
 {
-    /// <summary>1 回のクリックとみなす、押してから放すまでの長さの上限(ミリ秒)。</summary>
+    /// <summary>1回のクリックとみなす、押してから放すまでの長さの上限(ミリ秒)。</summary>
     private const int MaxHold = 500;
 
     /// <summary>ボタンを押していて、クリックになるかもしれないかどうか。この間だけ、カーソルの動きを渡す。</summary>

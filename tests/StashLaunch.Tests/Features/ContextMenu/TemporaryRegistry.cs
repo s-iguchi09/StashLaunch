@@ -37,7 +37,7 @@ internal sealed class TemporaryRegistry : IDisposable
         Directory.Delete(recursive: true);
     }
 
-    /// <summary>ファイルのレジストリを、このプロセスだけに読み込む。無ければ作る。</summary>
+    /// <summary>ファイルのレジストリを、このプロセスだけに読み込む。なければ作る。</summary>
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
     private static extern int RegLoadAppKeyW(string file, out SafeRegistryHandle key, int access, int options, int reserved);
 }

@@ -40,7 +40,7 @@ public sealed class StashItemsCommandHandler(StashDatabase database, TimeProvide
                 targets.Add((target, kind, name));
         }
 
-        // 置くものが無ければ、データベースには触らない
+        // 置くものがなければ、データベースには触らない
         if (targets.Count == 0)
             return 0;
 

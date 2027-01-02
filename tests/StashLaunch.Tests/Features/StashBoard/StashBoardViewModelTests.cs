@@ -51,7 +51,7 @@ public class StashBoardViewModelTests
         board.Tiles[1].IsSelected.Value.Should().BeTrue();
     }
 
-    /// <summary>Delete で外し、Ctrl + Z で元の位置に戻して選ぶ。</summary>
+    /// <summary>Delete で外し、Ctrl+Z で元の位置に戻して選ぶ。</summary>
     [Fact]
     public async Task Unstash_と_Undo_で元に戻る()
     {
@@ -73,12 +73,12 @@ public class StashBoardViewModelTests
         board.SelectedIndex.Value.Should().Be(1);
     }
 
-    /// <summary>登録できるものが無いドロップは、一覧を読み込み直さずに案内だけを出す。</summary>
+    /// <summary>登録できるものがないドロップは、一覧を読み込み直さずに案内だけを出す。</summary>
     /// <param name="targets">落とした対象。</param>
     [Theory]
     [InlineData]
     [InlineData("hello")]
-    public async Task Drop_登録できるものが無ければ案内する(params string[] targets)
+    public async Task Drop_登録できるものがなければ案内する(params string[] targets)
     {
         using var context = new StashTestContext();
         using var board = CreateBoard(context);
@@ -88,7 +88,7 @@ public class StashBoardViewModelTests
         var loads = context.LoadCount;
 
         Execute(board.DropCommand, new StashDrop(0, targets, null));
-        // 後ろに登録を 1 つ入れ、それが終われば、登録できないドロップの処理も済んでいる
+        // 後ろに登録を1つ入れ、それが終われば、登録できないドロップの処理も済んでいる
         Execute(board.DropCommand, new StashDrop(1, [context.CreateFile("b.txt")], null));
         await WaitUntilAsync(() => TargetsOf(board).Count == 2);
 
@@ -118,7 +118,7 @@ public class StashBoardViewModelTests
         await WaitUntilAsync(() => board.Tiles[0].Icon.Value is not null);
     }
 
-    /// <summary>Ctrl + Z は、先に受け付けた操作が終わるまで受け付けない。終わってから押すと、外したものがそのまま戻る。</summary>
+    /// <summary>Ctrl+Z は、先に受け付けた操作が終わるまで受け付けない。終わってから押すと、外したものがそのまま戻る。</summary>
     [Fact]
     public async Task Undo_キーは操作が終わってから受け付ける()
     {
@@ -138,7 +138,7 @@ public class StashBoardViewModelTests
         Execute(undo, Unit.Default);
         await WaitUntilAsync(() => TargetsOf(board).Count == 3);
         Execute(board.UnstashCommand, board.Tiles[2]);
-        // 途中(b を外した直後)も 2 件なので、最後の操作の結果がそろうまで待つ
+        // 途中(b を外した直後)も2件なので、最後の操作の結果がそろうまで待つ
         await WaitUntilAsync(() => board.Tiles.Count(t => !t.IsEmpty) == 2 && board.UndoText.Value == "「c.txt」を元に戻す");
 
         board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).Should().Equal(paths[0], paths[1]);
@@ -158,7 +158,7 @@ public class StashBoardViewModelTests
         Execute(board.UnstashCommand, a);
         await WaitUntilAsync(() => undo.CanExecute(null) && board.UndoText.Value == "「a.txt」を元に戻す");
 
-        // a を示している間に b を外し始めたら、b の解除が終わるまで押せない
+        // a を示している間に b を外し始めたら、b を外す操作が終わるまで押せない
         Execute(board.UnstashCommand, b);
         undo.CanExecute(null).Should().BeFalse();
         await WaitUntilAsync(() => undo.CanExecute(null) && board.UndoText.Value == "「b.txt」を元に戻す");
@@ -187,7 +187,7 @@ public class StashBoardViewModelTests
         Execute(board.MoveSelectedItemCommand, 1);
         Execute(board.LaunchCommand, a);
         Execute(board.UnstashCommand, a);
-        // 後ろにもう 1 つ解除を入れ、それが終われば、ここまでの操作も済んでいる
+        // 後ろにもう1つ外す操作を入れ、それが終われば、ここまでの操作も済んでいる
         Execute(board.UnstashCommand, c);
         await WaitUntilAsync(() => board.UndoText.Value == "「c.txt」を元に戻す" && TargetsOf(board).Count == 2);
 
@@ -195,9 +195,9 @@ public class StashBoardViewModelTests
         context.Launcher.Launched.Should().BeEmpty();
     }
 
-    /// <summary>解除を受け付けた後に押した起動は、解除が終わってから行い、外れた項目は起動しない。</summary>
+    /// <summary>外す操作を受け付けた後に押した起動は、外す操作が終わってから行い、外れた項目は起動しない。</summary>
     [Fact]
-    public async Task Launch_先に受け付けた解除で外れた項目は起動しない()
+    public async Task Launch_先に受け付けた外す操作で外れた項目は起動しない()
     {
         using var context = new StashTestContext();
         using var board = CreateBoard(context);
@@ -207,14 +207,14 @@ public class StashBoardViewModelTests
 
         Execute(board.UnstashCommand, a);
         Execute(board.LaunchCommand, a);
-        // 起動の後ろにもう 1 つ解除を入れ、それが終われば起動も済んでいる
+        // 起動の後ろにもう1つ外す操作を入れ、それが終われば起動も済んでいる
         Execute(board.UnstashCommand, b);
         await WaitUntilAsync(() => board.Tiles.All(t => t.IsEmpty));
 
         context.Launcher.Launched.Should().BeEmpty();
     }
 
-    /// <summary>Ctrl + 矢印で、選んでいる項目を動かし、選択もついていく。</summary>
+    /// <summary>Ctrl+矢印で、選んでいる項目を動かし、選択もついていく。</summary>
     [Fact]
     public async Task MoveSelectedItem_項目を動かす()
     {
@@ -247,9 +247,9 @@ public class StashBoardViewModelTests
         board.Message.Value.Should().BeEmpty();
     }
 
-    /// <summary>起動を待つ間に窓を隠したら、起動はするが、出し直した窓には結果を反映しない。</summary>
+    /// <summary>起動を待つ間にウィンドウを隠したら、起動はするが、出し直したウィンドウには結果を反映しない。</summary>
     [Fact]
-    public async Task Launch_待つ間に窓を隠したら結果を反映しない()
+    public async Task Launch_待つ間にウィンドウを隠したら結果を反映しない()
     {
         using var context = new StashTestContext();
         using var board = CreateBoard(context);
@@ -263,7 +263,7 @@ public class StashBoardViewModelTests
         await Task.Delay(50);
         board.Reset();
         gate.Set();
-        // 後ろに解除を 1 つ入れ、それが終われば、起動の結果の処理も済んでいる
+        // 後ろに外す操作を1つ入れ、それが終われば、起動の結果の処理も済んでいる
         Execute(board.UnstashCommand, board.Tiles[1]);
         await WaitUntilAsync(() => TargetsOf(board).Count == 1);
 
@@ -271,9 +271,9 @@ public class StashBoardViewModelTests
         launched.Should().Be(0);
     }
 
-    /// <summary>順番を待つ起動は、その間に窓を隠したら、出し直した窓の選択を変えない。</summary>
+    /// <summary>順番を待つ起動は、その間にウィンドウを隠したら、出し直したウィンドウの選択を変えない。</summary>
     [Fact]
-    public async Task Launch_順番を待つ間に窓を隠したら選択を変えない()
+    public async Task Launch_順番を待つ間にウィンドウを隠したら選択を変えない()
     {
         using var context = new StashTestContext();
         using var board = CreateBoard(context);
@@ -281,7 +281,7 @@ public class StashBoardViewModelTests
         var launched = 0;
         using var subscription = board.Launched.Subscribe(_ => launched++);
 
-        // データベースを握って、先に入れた解除を待たせる
+        // データベースを握って、先に入れた外す操作を待たせる
         using (var connection = context.Database.Open())
         using (var transaction = connection.BeginTransaction())
         {
@@ -299,7 +299,7 @@ public class StashBoardViewModelTests
         board.SelectedIndex.Value.Should().Be(-1);
     }
 
-    /// <summary>窓の外からの変更は、先に受け付けた操作の後に行い、変わったら読み込み直してから結果を返す。</summary>
+    /// <summary>ウィンドウの外からの変更は、先に受け付けた操作の後に行い、変わったら読み込み直してから結果を返す。</summary>
     [Fact]
     public async Task EnqueueExternalChange_先の操作の後に行い読み込み直す()
     {
@@ -318,7 +318,7 @@ public class StashBoardViewModelTests
         TargetsOf(board).Should().Equal(paths[1], c);
     }
 
-    /// <summary>窓の外からの変更が失敗したら、その例外を返し、待ち行列は止めない。</summary>
+    /// <summary>ウィンドウの外からの変更が失敗したら、その例外を返し、待ち行列は止めない。</summary>
     [Fact]
     public async Task EnqueueExternalChange_失敗は呼び出し元に返す()
     {
@@ -391,9 +391,9 @@ public class StashBoardViewModelTests
         board.Message.Value.Should().Be("Stash の内容を読み込めませんでした。ログを確かめてください。");
     }
 
-    /// <summary>起動したときにデータベースを開けなくても、原因が無くなれば、窓を隠したときに読み直す。</summary>
+    /// <summary>起動したときにデータベースを開けなくても、原因がなくなれば、ウィンドウを隠したときに読み直す。</summary>
     [Fact]
-    public async Task Load_開けなかったデータベースは窓を隠したときに開き直す()
+    public async Task Load_開けなかったデータベースはウィンドウを隠したときに開き直す()
     {
         using var context = new StashTestContext();
         await context.Mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, [context.CreateFile("a.txt")], 0));
@@ -446,7 +446,7 @@ public class StashBoardViewModelTests
     }
 
     /// <summary>
-    /// キーを使える状態のグリッドを作る。この後の最初の <c>await</c> から、テストもグリッドも 1 つずつ順に動く。
+    /// キーを使える状態のグリッドを作る。この後の最初の <c>await</c> から、テストもグリッドも1つずつ順に動く。
     /// </summary>
     /// <param name="context">テストの環境。</param>
     /// <returns>グリッド。</returns>
@@ -502,7 +502,7 @@ public class StashBoardViewModelTests
         board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).ToList();
 
     /// <summary>
-    /// 条件が満たされるまで待つ。10 秒で打ち切る(並行して動くほかのテストや、初回の JIT で遅れることがあるため)。
+    /// 条件が満たされるまで待つ。10秒で打ち切る(並行して動くほかのテストや、初回の JIT で遅れることがあるため)。
     /// </summary>
     /// <param name="condition">条件。</param>
     /// <returns>待ち終わり。</returns>

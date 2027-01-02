@@ -293,7 +293,7 @@
                                         tabs:TabRenameBehavior.CommitCommand="{Binding DataContext.CommitRenameCommand, ElementName=Root}"
                                         tabs:TabRenameBehavior.IsEditing="{Binding IsEditing.Value}">
                                             <!--
-                                                タブの名前と同じ場所に、同じ見た目で入力できるよう、枠と背景の無い見た目にする。
+                                                タブの名前と同じ場所に、同じ見た目で入力できるよう、枠と背景のない見た目にする。
                                                 テーマの入力欄にある「消す」ボタンは、押すとフォーカスが外れて名前を確定してしまうので置かない。
                                             -->
                                             <TextBox.Template>
@@ -423,7 +423,7 @@
                                                         TextTrimming="CharacterEllipsis"
                                                         TextWrapping="Wrap" />
                                                 </StackPanel>
-                                                <!--  縦型のリストでは、アイコンの右に名前と、メモ(無ければ対象のパスか URL)を出す  -->
+                                                <!--  縦型のリストでは、アイコンの右に名前と、メモ(なければ対象のパスか URL)を出す  -->
                                                 <DockPanel x:Name="ListContent" Margin="22,0,28,0" Visibility="Collapsed">
                                                     <Grid
                                                         Width="{Binding DataContext.Layout.Value.ListIconSize, ElementName=Root}"
@@ -461,7 +461,7 @@
                                                             Opacity="0.6"
                                                             Text="{Binding Detail}"
                                                             TextTrimming="CharacterEllipsis" />
-                                                        <!--  メモの入力欄。名前の下の文字と同じ場所に、同じ見た目で入力できるよう、枠の無い見た目にする  -->
+                                                        <!--  メモの入力欄。名前の下の文字と同じ場所に、同じ見た目で入力できるよう、枠のない見た目にする  -->
                                                         <TextBox
                                                             x:Name="MemoEditor"
                                                             AcceptsReturn="True"

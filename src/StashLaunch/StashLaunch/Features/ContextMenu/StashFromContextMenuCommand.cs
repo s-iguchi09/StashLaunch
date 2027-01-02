@@ -20,7 +20,7 @@ public sealed record StashFromContextMenuCommand(long TabId, IReadOnlyList<strin
 /// <param name="Added">新しく登録した項目の表示名。</param>
 /// <param name="Existing">すでに登録されていた項目の表示名。</param>
 /// <param name="Skipped">見つからないなど、登録できなかったパスの数。</param>
-/// <param name="Tab">登録先のタブ。右クリックメニューを出した後に消されたなど、タブが無ければ <see langword="null"/>。</param>
+/// <param name="Tab">登録先のタブ。右クリックメニューを出した後に削除されたなど、タブがなければ <see langword="null"/>。</param>
 public sealed record ContextMenuStashResult(IReadOnlyList<string> Added, IReadOnlyList<string> Existing, int Skipped, StashTab? Tab);
 
 /// <summary>

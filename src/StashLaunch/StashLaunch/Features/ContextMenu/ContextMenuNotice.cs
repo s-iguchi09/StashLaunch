@@ -31,10 +31,10 @@ public static class ContextMenuNotice
     }
 
     /// <summary>
-    /// 表示名の一覧を、短い文にする。2 件目からは件数だけにする。
+    /// 表示名の一覧を、短い文にする。2件目からは件数だけにする。
     /// </summary>
     /// <param name="names">表示名の一覧。</param>
-    /// <returns>「a」または「a」ほか n 件。</returns>
+    /// <returns>「a」または「a」ほかn件。</returns>
     private static string Names(IReadOnlyList<string> names) =>
         names.Count == 1 ? $"「{names[0]}」" : $"「{names[0]}」ほか{names.Count - 1}件";
 }

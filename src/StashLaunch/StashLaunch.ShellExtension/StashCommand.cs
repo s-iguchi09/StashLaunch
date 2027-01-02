@@ -4,8 +4,8 @@ using System.Runtime.InteropServices.Marshalling;
 namespace StashLaunch.ShellExtension;
 
 /// <summary>
-/// 右クリックメニューの「StashLaunch に追加」。タブが 2 つ以上あれば、入れるタブを子の項目に並べる。
-/// タブが 1 つだけか、タブの一覧が無ければ、子の項目を出さず、選んだらすぐ最初のタブに入れる。
+/// 右クリックメニューの「StashLaunch に登録」。タブが2つ以上あれば、入れるタブを子の項目に並べる。
+/// タブが1つだけか、タブの一覧がなければ、子の項目を出さず、選んだらすぐ最初のタブに入れる。
 /// </summary>
 [GeneratedComClass]
 internal partial class StashCommand : IExplorerCommand
@@ -91,7 +91,7 @@ internal partial class StashCommand : IExplorerCommand
     private const int ECF_HASSUBCOMMANDS = 0x1;
 
     /// <summary>
-    /// 項目の種類を返す。並べるタブが 2 つ以上あれば、子の項目を持つとする。
+    /// 項目の種類を返す。並べるタブが2つ以上あれば、子の項目を持つとする。
     /// </summary>
     public int GetFlags(out int flags)
     {

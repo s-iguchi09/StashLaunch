@@ -130,7 +130,7 @@ public class FolderExpansionViewModelTests
     }
 
     /// <summary>
-    /// フォルダを開いた ViewModel を作る。この後は、テストも ViewModel も 1 つずつ順に動く。
+    /// フォルダを開いた ViewModel を作る。この後は、テストも ViewModel も1つずつ順に動く。
     /// </summary>
     /// <param name="mediator">要求の送り先。</param>
     /// <param name="folder">開くフォルダ。</param>
@@ -163,17 +163,17 @@ public class FolderExpansionViewModelTests
     }
 
     /// <summary>
-    /// フォルダの 1 件を作る。
+    /// フォルダの1件を作る。
     /// </summary>
     /// <param name="path">パス。</param>
-    /// <returns>1 件。</returns>
+    /// <returns>1件。</returns>
     private static FolderEntry Folder(string path) => new(StashItemKind.Folder, path, System.IO.Path.GetFileName(path));
 
     /// <summary>
-    /// ファイルの 1 件を作る。
+    /// ファイルの1件を作る。
     /// </summary>
     /// <param name="path">パス。</param>
-    /// <returns>1 件。</returns>
+    /// <returns>1件。</returns>
     private static FolderEntry File(string path) => new(StashItemKind.File, path, System.IO.Path.GetFileName(path));
 
     /// <summary>
@@ -184,7 +184,7 @@ public class FolderExpansionViewModelTests
     private static void Execute(ICommand command, object? parameter) => command.Execute(parameter);
 
     /// <summary>
-    /// 条件が満たされるまで待つ。5 秒で打ち切る。
+    /// 条件が満たされるまで待つ。5秒で打ち切る。
     /// </summary>
     /// <param name="condition">条件。</param>
     /// <returns>待ち終わり。</returns>

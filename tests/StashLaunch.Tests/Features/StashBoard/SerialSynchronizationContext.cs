@@ -1,14 +1,14 @@
 namespace StashLaunch.Tests.Features.StashBoard;
 
 /// <summary>
-/// 渡された処理を 1 つずつ順に行う同期コンテキスト。UI スレッドの代わりに使う。
+/// 渡された処理を1つずつ順に行う同期コンテキスト。UI スレッドの代わりに使う。
 /// </summary>
 /// <remarks>
-/// これが無いと、ViewModel の続きの処理がスレッドプールで動き、テストが読んでいる間に一覧が変わる。
+/// これがないと、ViewModel の続きの処理がスレッドプールで動き、テストが読んでいる間に一覧が変わる。
 /// </remarks>
 public sealed class SerialSynchronizationContext : SynchronizationContext
 {
-    /// <summary>1 つずつ順に行うスケジューラー。</summary>
+    /// <summary>1つずつ順に行うスケジューラー。</summary>
     private readonly TaskScheduler _scheduler = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
 
     /// <summary>

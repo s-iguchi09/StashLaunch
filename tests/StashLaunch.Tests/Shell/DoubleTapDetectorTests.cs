@@ -10,7 +10,7 @@ public class DoubleTapDetectorTests
     /// <summary>試すもの。</summary>
     private readonly DoubleTapDetector _detector = new();
 
-    /// <summary>続けて 2 回押すと 1 度だけ知らせ、3 回目は次の 1 回目として数える。</summary>
+    /// <summary>続けて2回押すと 1 度だけ知らせ、3回目は次の1回目として数える。</summary>
     [Fact]
     public void Release_続けて2回押したら知らせる()
     {
@@ -28,7 +28,7 @@ public class DoubleTapDetectorTests
         Tap(unchecked(int.MaxValue + 100)).Should().BeTrue();
     }
 
-    /// <summary>ほかのキーなどを押している間の 1 回は数えない。</summary>
+    /// <summary>ほかのキーなどを押している間の1回は数えない。</summary>
     [Fact]
     public void Release_ほかに押しているものがあれば数えない()
     {
@@ -58,7 +58,7 @@ public class DoubleTapDetectorTests
         Tap(5200).Should().BeTrue();
     }
 
-    /// <summary>間が空いたら、後のほうを 1 回目として数え直す。</summary>
+    /// <summary>間が空いたら、後のほうを1回目として数え直す。</summary>
     [Fact]
     public void Release_間が空いたら数え直す()
     {
@@ -95,7 +95,7 @@ public class DoubleTapDetectorTests
         }
     }
 
-    /// <summary>押した通知の無い、放した通知だけでは数えない。</summary>
+    /// <summary>押した通知のない、放した通知だけでは数えない。</summary>
     [Fact]
     public void Release_押していなければ数えない()
     {

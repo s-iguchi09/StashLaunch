@@ -30,9 +30,9 @@ public class ContextMenuNoticeTests
         ContextMenuNotice.Describe(new(added, existing, 0, new StashTab(5, "仕事", 1))).Title.Should().Be(title);
     }
 
-    /// <summary>登録先のタブが無くなっていたら、選び直すよう伝える。</summary>
+    /// <summary>登録先のタブがなくなっていたら、選び直すよう伝える。</summary>
     [Fact]
-    public void Describe_タブが無ければ選び直すよう伝える()
+    public void Describe_タブがなければ選び直すよう伝える()
     {
         ContextMenuNotice.Describe(new([], [], 0, null)).Text.Should().Contain("選んだタブがありません");
     }

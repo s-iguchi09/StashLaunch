@@ -58,7 +58,7 @@ internal static unsafe class MainProcess
     }
 
     /// <summary>
-    /// 本体を、窓を出さずに常駐だけ始めるよう起動する。
+    /// 本体を、ウィンドウを開かずに常駐だけ始めるよう起動する。
     /// </summary>
     /// <remarks>
     /// パッケージで登録したとき、右クリックメニューの DLL は COM の代理プロセスで動く(従来の登録では、エクスプローラーの中で動く)。代理プロセスから起動した本体は、親を指定しても
@@ -123,7 +123,7 @@ internal static unsafe class MainProcess
     /// </summary>
     /// <param name="path">実行ファイルの絶対パス。</param>
     /// <param name="flags">作るときのフラグ。</param>
-    /// <param name="list">属性の一覧。無ければ 0。</param>
+    /// <param name="list">属性の一覧。なければ 0。</param>
     /// <returns>作れたら <see langword="true"/>。</returns>
     private static bool Create(string path, uint flags, nint list)
     {

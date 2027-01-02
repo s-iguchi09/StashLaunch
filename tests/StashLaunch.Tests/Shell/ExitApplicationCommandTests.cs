@@ -8,7 +8,7 @@ namespace StashLaunch.Tests.Shell;
 /// </summary>
 public class ExitApplicationCommandTests
 {
-    /// <summary>窓を隠し、受け付けをやめ、保存を待ってから終了する。</summary>
+    /// <summary>ウィンドウを隠し、受け付けをやめ、保存を待ってから終了する。</summary>
     [Fact]
     public async Task Handle_受け付けをやめて保存を待ってから終了する()
     {
@@ -86,7 +86,7 @@ public class ExitApplicationCommandTests
     }
 
     /// <summary>
-    /// 呼ばれた手順を記録するだけの、窓と入り口。
+    /// 呼ばれた手順を記録するだけの、ウィンドウと入り口。
     /// </summary>
     /// <param name="steps">記録する先。</param>
     /// <param name="failing">失敗させる手順。</param>

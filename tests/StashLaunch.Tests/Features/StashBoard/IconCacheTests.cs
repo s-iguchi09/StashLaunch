@@ -21,7 +21,7 @@ public sealed class IconCacheTests : IDisposable
     /// </summary>
     public IconCacheTests() => _paths = new(Path.Combine(_directory.Path, "data"));
 
-    /// <summary>取り出したアイコンを保存し、同時に頼まれても 1 回だけ取り出す。元のファイルが消えても、保存したものを返す。</summary>
+    /// <summary>取り出したアイコンを保存し、同時に頼まれても1回だけ取り出す。元のファイルが消えても、保存したものを返す。</summary>
     [Fact]
     public async Task GetAsync_一度だけ取り出して保存する()
     {

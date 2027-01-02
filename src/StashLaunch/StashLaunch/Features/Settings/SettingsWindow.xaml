@@ -16,7 +16,7 @@
     WindowStartupLocation="CenterScreen"
     mc:Ignorable="d">
     <!--  変えた値はすぐに保存して反映するので、保存のボタンは置かない。  -->
-    <!--  Window を派生させた窓にはテーマの既定のスタイルが当たらないので、背景と文字の色をここで指定する。  -->
+    <!--  Window を派生させたウィンドウにはテーマの既定のスタイルが当たらないので、背景と文字の色をここで指定する。  -->
     <Window.Resources>
         <!--  節の見出し  -->
         <Style x:Key="SectionHeader" TargetType="TextBlock">

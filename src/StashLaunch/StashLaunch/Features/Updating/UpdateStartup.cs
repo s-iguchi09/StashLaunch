@@ -13,17 +13,17 @@ namespace StashLaunch.Features.Updating;
 public static class UpdateStartup
 {
     /// <summary>
-    /// 取得しておいた新しい版に、今の起動で入れ替えてよいかを調べる。
+    /// ダウンロードしておいた新しい版に、今の起動で入れ替えてよいかを調べる。
     /// </summary>
     /// <remarks>
-    /// 入れ替えるときは、導入先で動いている本体がすべて止められる。常駐しているときの 2 つ目の起動では、入れ替えない。
+    /// 入れ替えるときは、導入先で動いている本体がすべて止められる。常駐しているときの2つ目の起動では、入れ替えない。
     /// データの置き場所を変えて起動した本体も止められるので、同じ実行ファイルのプロセスがあるときも入れ替えない。
     /// 1桁目か2桁目が上がった版は、利用者が選んだときだけ入れ替える。
     /// </remarks>
     /// <param name="paths">データの置き場所。</param>
     /// <param name="executable">今動いている実行ファイルの絶対パス。</param>
     /// <param name="current">今の版(3桁)。インストーラーで入れたものでなければ <see langword="null"/>。</param>
-    /// <param name="downloaded">取得しておいた一番新しい版(3桁)。無ければ <see langword="null"/>。</param>
+    /// <param name="downloaded">ダウンロードしておいた一番新しい版(3桁)。なければ <see langword="null"/>。</param>
     /// <returns>入れ替えてよければ <see langword="true"/>。</returns>
     public static bool CanApply(AppPaths paths, string executable, Version? current, Version? downloaded) =>
         current is not null

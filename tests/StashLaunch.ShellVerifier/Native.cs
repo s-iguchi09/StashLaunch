@@ -7,26 +7,26 @@ namespace StashLaunch.ShellVerifier;
 /// </summary>
 internal static class Native
 {
-    /// <summary>窓が見えない理由を調べる DWM の属性。</summary>
+    /// <summary>ウィンドウが見えない理由を調べる DWM の属性。</summary>
     private const int DWMWA_CLOAKED = 14;
 
-    /// <summary>前面の窓を返す。</summary>
+    /// <summary>前面のウィンドウを返す。</summary>
     [DllImport("user32.dll")]
     public static extern nint GetForegroundWindow();
 
-    /// <summary>タイトルから窓を探す。</summary>
+    /// <summary>タイトルからウィンドウを探す。</summary>
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern nint FindWindowExW(nint parent, nint after, string? className, string? title);
 
-    /// <summary>窓を作ったプロセスを調べる。</summary>
+    /// <summary>ウィンドウを作ったプロセスを調べる。</summary>
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(nint window, out int processId);
 
-    /// <summary>窓が表示中の扱いかどうかを返す。</summary>
+    /// <summary>ウィンドウが表示中の扱いかどうかを返す。</summary>
     [DllImport("user32.dll")]
     public static extern bool IsWindowVisible(nint window);
 
-    /// <summary>窓の範囲を返す。</summary>
+    /// <summary>ウィンドウの範囲を返す。</summary>
     [DllImport("user32.dll")]
     public static extern bool GetWindowRect(nint window, out Rect rect);
 
@@ -38,7 +38,7 @@ internal static class Native
     [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int x, int y);
 
-    /// <summary>窓を前面に出す。</summary>
+    /// <summary>ウィンドウを前面に出す。</summary>
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(nint window);
 
@@ -54,7 +54,7 @@ internal static class Native
     [DllImport("user32.dll")]
     public static extern nint SendMessageTimeoutW(nint window, uint message, nint wParam, nint lParam, uint flags, uint timeout, out nint result);
 
-    /// <summary>窓に結び付いた IME の窓を返す。</summary>
+    /// <summary>ウィンドウに結び付いた IME のウィンドウを返す。</summary>
     [DllImport("imm32.dll")]
     public static extern nint ImmGetDefaultIMEWnd(nint window);
 
@@ -94,7 +94,7 @@ internal static class Native
     [DllImport("gdi32.dll")]
     public static extern bool DeleteDC(nint dc);
 
-    /// <summary>窓の属性を返す。</summary>
+    /// <summary>ウィンドウの属性を返す。</summary>
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
 
@@ -103,9 +103,9 @@ internal static class Native
     private static extern uint SendInput(uint count, Input[] inputs, int size);
 
     /// <summary>
-    /// 窓が利用者から見えているかどうかを返す。
+    /// ウィンドウが利用者から見えているかどうかを返す。
     /// </summary>
-    /// <param name="window">窓。</param>
+    /// <param name="window">ウィンドウ。</param>
     /// <returns>見えていれば <see langword="true"/>。</returns>
     public static bool IsShown(nint window) =>
         IsWindowVisible(window) && DwmGetWindowAttribute(window, DWMWA_CLOAKED, out var cloaked, sizeof(int)) == 0 && cloaked == 0;

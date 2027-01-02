@@ -11,7 +11,7 @@ internal static unsafe class DllExports
     /// <summary><see cref="StashCommand"/> のクラス ID。Package/AppxManifest.xml と同じ値にする。</summary>
     public static readonly Guid CommandClassId = new("551B9DE0-7EB7-4F38-90CF-112870800F28");
 
-    /// <summary>続けてよい処理が無い。</summary>
+    /// <summary>続けてよい処理がない。</summary>
     private const int S_FALSE = 1;
 
     /// <summary>作れるクラスではない。</summary>

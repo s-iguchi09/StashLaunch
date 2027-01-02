@@ -6,17 +6,17 @@ using System.Windows.Threading;
 namespace StashLaunch.Features.Settings;
 
 /// <summary>
-/// 設定の窓を作って開く。窓は 1 つだけにし、閉じたら ViewModel を破棄する。
+/// 設定画面を作って開く。ウィンドウは1つだけにし、閉じたら ViewModel を破棄する。
 /// </summary>
 /// <param name="services">ViewModel を作るためのサービス。</param>
 /// <param name="tray">閉じた後に保存できなかったことを知らせる、トレイのアイコン。</param>
 public sealed class SettingsWindowService(IServiceProvider services, TrayIconService tray) : ISettingsWindow
 {
-    /// <summary>開いている窓。開いていなければ <see langword="null"/>。</summary>
+    /// <summary>開いているウィンドウ。開いていなければ <see langword="null"/>。</summary>
     private SettingsWindow? _window;
 
     /// <summary>
-    /// 窓を開く。開いていれば元の大きさに戻して前に出す。
+    /// ウィンドウを開く。開いていれば元の大きさに戻して前に出す。
     /// </summary>
     public void Show()
     {
@@ -36,7 +36,7 @@ public sealed class SettingsWindowService(IServiceProvider services, TrayIconSer
             _window = null;
 
             // 入力の途中で閉じても、打ち終えたホットキーを保存してから破棄する。保存で例外が出ても破棄する。
-            // 窓はもう無いので、保存できなかったことはトレイのお知らせで伝える
+            // ウィンドウはもうないので、保存できなかったことはトレイのお知らせで伝える
             try
             {
                 if (!await viewModel.FlushAsync())
@@ -51,7 +51,7 @@ public sealed class SettingsWindowService(IServiceProvider services, TrayIconSer
         window.Show();
         window.Activate();
 
-        // 出した直後の 1 枚目が描かれず、大きさを変えるまで白いままになることがあった(原因は未確認)。
+        // 出した直後の1枚目が描かれず、大きさを変えるまで白いままになることがあった(原因は未確認)。
         // 描き終えた後に大きさを一度変えて、描き直させる
         window.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
         {

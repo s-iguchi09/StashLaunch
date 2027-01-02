@@ -59,7 +59,7 @@ public class ContextMenuPipeServiceTests
         received.Should().ContainSingle().Which.Paths.Should().Equal(@"C:\a.txt");
     }
 
-    /// <summary>壊れたデータや、送らずに切れた接続の後も受け付けを続け、同時に来た 20 件を 1 件も落とさない。</summary>
+    /// <summary>壊れたデータや、送らずに切れた接続の後も受け付けを続け、同時に来た20件を1件も落とさない。</summary>
     [Fact]
     public async Task Received_壊れた接続の後も同時の接続をすべて受け取る()
     {

@@ -7,7 +7,7 @@ namespace StashLaunch.Tests.Shell;
 /// </summary>
 public class ClickDetectorTests
 {
-    /// <summary>1 回のクリックで知らせるもの。</summary>
+    /// <summary>1回のクリックで知らせるもの。</summary>
     private readonly ClickDetector _single = new(count: 1, () => new ClickLimits(0, (0, 0), (8, 8)));
 
     /// <summary>ダブルクリックで知らせるもの。</summary>
@@ -32,7 +32,7 @@ public class ClickDetectorTests
         _double.Release(1250, x, y).Should().Be(expected);
     }
 
-    /// <summary>範囲の設定が変わったら、次の 1 回目から使う。</summary>
+    /// <summary>範囲の設定が変わったら、次の1回目から使う。</summary>
     [Fact]
     public void Press_範囲の設定を1回目を押すたびに読む()
     {
@@ -78,7 +78,7 @@ public class ClickDetectorTests
         _single.IsPressed.Should().BeFalse();
     }
 
-    /// <summary>ダブルクリックで 1 度だけ知らせ、続けた 3 回目では知らせない。</summary>
+    /// <summary>ダブルクリックで 1 度だけ知らせ、続けた3回目では知らせない。</summary>
     [Fact]
     public void Release_ダブルクリックで1度だけ知らせる()
     {
@@ -87,7 +87,7 @@ public class ClickDetectorTests
         Click(_double, 1400).Should().BeFalse();
     }
 
-    /// <summary>間が空いたか離れた場所のクリックは、1 回目として数え直す。</summary>
+    /// <summary>間が空いたか離れた場所のクリックは、1回目として数え直す。</summary>
     [Fact]
     public void Release_続いていなければ数え直す()
     {
@@ -112,7 +112,7 @@ public class ClickDetectorTests
         Click(_double, 1200, secondX).Should().Be(expected);
     }
 
-    /// <summary>放す前にもう一度押しても、2 回のクリックとみなさない。</summary>
+    /// <summary>放す前にもう一度押しても、2回のクリックとみなさない。</summary>
     [Fact]
     public void Press_放す前に押しても続けたとみなさない()
     {
@@ -123,7 +123,7 @@ public class ClickDetectorTests
         Click(_double, 1200).Should().BeTrue();
     }
 
-    /// <summary>2 回目がドラッグなら知らせず、次のクリックは 1 回目になる。</summary>
+    /// <summary>2回目がドラッグなら知らせず、次のクリックは1回目になる。</summary>
     [Fact]
     public void Release_2回目がドラッグなら知らせない()
     {

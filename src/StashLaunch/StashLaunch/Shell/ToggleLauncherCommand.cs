@@ -4,7 +4,7 @@ using StashLaunch.Shared.Mediator;
 namespace StashLaunch.Shell;
 
 /// <summary>
-/// 窓が出ていれば隠し、隠れていれば出す要求。
+/// ウィンドウが開いていれば隠し、隠れていれば出す要求。
 /// </summary>
 /// <param name="Method">呼び出した方法。</param>
 public sealed record ToggleLauncherCommand(SummonMethod Method = SummonMethod.Direct) : ICommand<Unit>;
@@ -12,11 +12,11 @@ public sealed record ToggleLauncherCommand(SummonMethod Method = SummonMethod.Di
 /// <summary>
 /// <see cref="ToggleLauncherCommand"/> を処理する。
 /// </summary>
-/// <param name="window">ランチャーの窓。</param>
+/// <param name="window">ランチャーのウィンドウ。</param>
 public sealed class ToggleLauncherCommandHandler(ILauncherWindow window) : ICommandHandler<ToggleLauncherCommand, Unit>
 {
     /// <summary>
-    /// ランチャーの窓の表示と非表示を切り替える。
+    /// ランチャーのウィンドウの表示と非表示を切り替える。
     /// </summary>
     public ValueTask<Unit> HandleAsync(ToggleLauncherCommand command, CancellationToken cancellationToken)
     {

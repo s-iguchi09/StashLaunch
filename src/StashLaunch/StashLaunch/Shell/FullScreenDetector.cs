@@ -21,10 +21,10 @@ internal static class FullScreenDetector
     }
 
     /// <summary>
-    /// 前面の窓が、カーソルのある画面かどうかに関わらず、全画面のアプリの窓かどうかを返す。
+    /// 前面のウィンドウが、カーソルのある画面かどうかに関わらず、全画面のアプリのウィンドウかどうかを返す。
     /// キーでの呼び出しは、カーソルを別の画面に置いたまま、前面のアプリを操作している間にも起きる。
     /// </summary>
-    /// <returns>全画面のアプリの窓なら <see langword="true"/>。</returns>
+    /// <returns>全画面のアプリのウィンドウなら <see langword="true"/>。</returns>
     public static bool IsForegroundFullScreen()
     {
         var window = User32.GetForegroundWindow();
@@ -56,11 +56,11 @@ internal static class FullScreenDetector
     }
 
     /// <summary>
-    /// 窓が、タスクバーの部分も含めて画面を覆う全画面の窓かどうかを返す。デスクトップと、最大化しただけの窓は除く。
+    /// ウィンドウが、タスクバーの部分も含めて画面を覆う全画面のウィンドウかどうかを返す。デスクトップと、最大化しただけのウィンドウは除く。
     /// </summary>
-    /// <param name="window">窓。</param>
+    /// <param name="window">ウィンドウ。</param>
     /// <param name="monitor">画面の範囲。</param>
-    /// <returns>全画面の窓なら <see langword="true"/>。</returns>
+    /// <returns>全画面のウィンドウなら <see langword="true"/>。</returns>
     private static bool Covers(nint window, NativeRect monitor)
     {
         if (window == 0
@@ -71,7 +71,7 @@ internal static class FullScreenDetector
             || rect.Bottom < monitor.Bottom)
             return false;
 
-        // タスクバーを自動で隠していると、最大化した窓も画面全体を覆う。最大化した窓には、タイトルバーのスタイルが残っている
+        // タスクバーを自動で隠していると、最大化したウィンドウも画面全体を覆う。最大化したウィンドウには、タイトルバーのスタイルが残っている
         var style = (long)User32.GetWindowLongPtrW(window, User32.GWL_STYLE);
         if ((style & User32.WS_MAXIMIZE) != 0 && (style & User32.WS_CAPTION) == User32.WS_CAPTION)
             return false;

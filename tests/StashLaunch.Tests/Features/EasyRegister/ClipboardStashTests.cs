@@ -40,7 +40,7 @@ public class ClipboardStashTests
         (await handler.HandleAsync(new DetectClipboardQuery(), default)).Should().BeEmpty();
     }
 
-    /// <summary>窓を出したときは、ファイルに触れずに消えたものも返す。登録を選んだときに、あるかを確かめて除く。</summary>
+    /// <summary>ウィンドウを開いたときは、ファイルに触れずに消えたものも返す。登録を選んだときに、あるかを確かめて除く。</summary>
     [Fact]
     public async Task Detect_登録を選んだときだけあるかを確かめる()
     {
@@ -88,7 +88,7 @@ public class ClipboardStashTests
         (await context.TargetsAsync()).Should().BeEmpty();
     }
 
-    /// <summary>窓を出すとボタンが出て、登録するとボタンが消える。検索欄に文字がある間と、窓を隠した後は出さない。</summary>
+    /// <summary>ウィンドウを開くとボタンが出て、登録するとボタンが消える。検索欄に文字がある間と、ウィンドウを隠した後は出さない。</summary>
     [Fact]
     public async Task StashCommand_登録してボタンを消す()
     {
@@ -183,7 +183,7 @@ public class ClipboardStashTests
         viewModel.Clipboard.IsVisible.Value.Should().BeFalse();
     }
 
-    /// <summary>登録に時間がかかっている間に別のものをコピーして窓を出し直しても、そのボタンを消さず、続けて登録できる。</summary>
+    /// <summary>登録に時間がかかっている間に別のものをコピーしてウィンドウを開き直しても、そのボタンを消さず、続けて登録できる。</summary>
     [Fact]
     public async Task StashCommand_前の登録を待つ間にも登録できる()
     {
@@ -226,7 +226,7 @@ public class ClipboardStashTests
         (await context.TargetsAsync()).Should().Equal(a, c, b);
     }
 
-    /// <summary>ボタンのほかの方法で登録したらボタンを消し、外したらまた出す。窓を隠した後は調べない。</summary>
+    /// <summary>ボタンのほかの方法で登録したらボタンを消し、外したらまた出す。ウィンドウを隠した後は調べない。</summary>
     [Fact]
     public async Task Refresh_ほかの方法での登録に合わせる()
     {
@@ -254,7 +254,7 @@ public class ClipboardStashTests
         context.Clipboard.ReadCount.Should().Be(reads);
     }
 
-    /// <summary>窓を出している間に設定を変えたら、すぐにボタンを消すか、調べて出す。同じ値なら調べ直さず、窓を隠している間も調べない。</summary>
+    /// <summary>ウィンドウを開いている間に設定を変えたら、すぐにボタンを消すか、調べて出す。同じ値なら調べ直さず、ウィンドウを隠している間も調べない。</summary>
     [Fact]
     public async Task IsEnabled_変えたらすぐに合わせる()
     {
@@ -291,7 +291,7 @@ public class ClipboardStashTests
         (await reader.ReadTargetsAsync(new CancellationToken(canceled: true))).Should().BeEmpty();
     }
 
-    /// <summary>調べている間に窓を隠したら、後から届いた結果でボタンを出さない。次に窓を出したときは、また調べる。</summary>
+    /// <summary>調べている間にウィンドウを隠したら、後から届いた結果でボタンを出さない。次にウィンドウを開いたときは、また調べる。</summary>
     [Fact]
     public async Task Reset_調べている途中の結果を使わない()
     {
@@ -332,7 +332,7 @@ public class ClipboardStashTests
     }
 
     /// <summary>
-    /// 条件が満たされるまで待つ。10 秒で打ち切る。
+    /// 条件が満たされるまで待つ。10秒で打ち切る。
     /// </summary>
     /// <param name="condition">条件。</param>
     /// <returns>待ち終わり。</returns>

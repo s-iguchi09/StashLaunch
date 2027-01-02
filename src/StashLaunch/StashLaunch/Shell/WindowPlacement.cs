@@ -3,7 +3,7 @@ using System.Windows;
 namespace StashLaunch.Shell;
 
 /// <summary>
-/// 窓を置く位置を計算する。
+/// ウィンドウを置く位置を計算する。
 /// </summary>
 internal static class WindowPlacement
 {
@@ -14,9 +14,9 @@ internal static class WindowPlacement
     /// 作業領域の中央に置くときの範囲を計算する。入りきらないときは作業領域に収める。
     /// </summary>
     /// <param name="workArea">作業領域(物理ピクセル)。</param>
-    /// <param name="size">窓の大きさ(拡大率100%のとき)。</param>
+    /// <param name="size">ウィンドウの大きさ(拡大率100%のとき)。</param>
     /// <param name="dpi">作業領域のある画面の DPI。</param>
-    /// <returns>窓を置く範囲(物理ピクセル)。</returns>
+    /// <returns>ウィンドウを置く範囲(物理ピクセル)。</returns>
     public static Int32Rect CenterIn(Int32Rect workArea, Size size, uint dpi)
     {
         var width = Math.Min((int)Math.Round(size.Width * dpi / BaseDpi), workArea.Width);
@@ -29,14 +29,14 @@ internal static class WindowPlacement
     }
 
     /// <summary>
-    /// カーソルの近くに置くときの範囲を計算する。窓の中央をカーソルに合わせ、作業領域からはみ出す分は内側へずらす。
+    /// カーソルの近くに置くときの範囲を計算する。ウィンドウの中央をカーソルに合わせ、作業領域からはみ出す分は内側へずらす。
     /// </summary>
     /// <param name="workArea">作業領域(物理ピクセル)。</param>
     /// <param name="cursorX">カーソルの位置(横、物理ピクセル)。</param>
     /// <param name="cursorY">カーソルの位置(縦、物理ピクセル)。</param>
-    /// <param name="size">窓の大きさ(拡大率100%のとき)。</param>
+    /// <param name="size">ウィンドウの大きさ(拡大率100%のとき)。</param>
     /// <param name="dpi">作業領域のある画面の DPI。</param>
-    /// <returns>窓を置く範囲(物理ピクセル)。</returns>
+    /// <returns>ウィンドウを置く範囲(物理ピクセル)。</returns>
     public static Int32Rect NearCursor(Int32Rect workArea, int cursorX, int cursorY, Size size, uint dpi)
     {
         var width = Math.Min((int)Math.Round(size.Width * dpi / BaseDpi), workArea.Width);

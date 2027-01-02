@@ -13,7 +13,7 @@ internal static class ScreenPlaceFinder
 
     /// <summary>
     /// 端のうち、隅に近いので端とみなさない長さ(物理ピクセル)。
-    /// 上の端を選んでいるときに、最大化した窓の「閉じる」ボタンを押そうとして窓が出るのを防ぐ。
+    /// 上の端を選んでいるときに、最大化したウィンドウの「閉じる」ボタンを押そうとしてウィンドウが開くのを防ぐ。
     /// </summary>
     private const int CornerLength = 64;
 

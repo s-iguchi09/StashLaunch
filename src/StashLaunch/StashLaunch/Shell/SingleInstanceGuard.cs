@@ -7,20 +7,20 @@ using System.IO;
 namespace StashLaunch.Shell;
 
 /// <summary>
-/// 多重起動を防ぐ。2つ目の起動は、1つ目に窓を出すよう頼んで終わる。
+/// 多重起動を防ぐ。2つ目の起動は、1つ目にウィンドウを開くよう頼んで終わる。
 /// </summary>
 public sealed class SingleInstanceGuard : IDisposable
 {
     /// <summary>1つ目の起動が受け取れるようになるか、終わるのを待つ長さ。終わるときの保存の待ちと、サービスを止める時間より長くする。</summary>
     private static readonly TimeSpan WaitTimeout = TimeSpan.FromSeconds(15);
 
-    /// <summary>窓を出すよう頼むメッセージの番号。</summary>
+    /// <summary>ウィンドウを開くよう頼むメッセージの番号。</summary>
     private static readonly uint ShowMessage = User32.RegisterWindowMessageW("StashLaunch.Show");
 
     /// <summary>1つ目の起動であることを示す目印。プロセスが終わると自動で消える。</summary>
     private readonly Mutex _mutex;
 
-    /// <summary>窓を出すよう頼まれたことの通知元。</summary>
+    /// <summary>ウィンドウを開くよう頼まれたことの通知元。</summary>
     private readonly Subject<Unit> _showRequested = new();
 
     /// <summary>
@@ -29,7 +29,7 @@ public sealed class SingleInstanceGuard : IDisposable
     /// <param name="mutex">目印。</param>
     private SingleInstanceGuard(Mutex mutex) => _mutex = mutex;
 
-    /// <summary>2つ目の起動から、窓を出すよう頼まれた。</summary>
+    /// <summary>2つ目の起動から、ウィンドウを開くよう頼まれた。</summary>
     public Observable<Unit> ShowRequested => _showRequested;
 
     /// <summary>
@@ -124,21 +124,21 @@ public sealed class SingleInstanceGuard : IDisposable
     private static string GetMutexName(AppPaths paths) => $@"Local\{paths.InstanceName}";
 
     /// <summary>
-    /// 通知を受け取る窓のタイトルを返す。
+    /// 通知を受け取るウィンドウのタイトルを返す。
     /// </summary>
     /// <param name="paths">データの置き場所。</param>
-    /// <returns>窓のタイトル。</returns>
+    /// <returns>ウィンドウのタイトル。</returns>
     public static string GetMessageWindowTitle(AppPaths paths) => $"{paths.InstanceName}.MessageWindow";
 
     /// <summary>
-    /// 1つ目の起動なら目印を取る。すでに常駐していれば、必要なら窓を出すよう頼む。
+    /// 1つ目の起動なら目印を取る。すでに常駐していれば、必要ならウィンドウを開くよう頼む。
     /// </summary>
     /// <remarks>
     /// 1つ目が起動の途中なら、頼めるようになるまで待つ。終わりかけているなら、終わるまで待って目印を取る。
     /// 2つの本体が同じデータを読み書きしないよう、1つ目が終わる前には始めない。
     /// </remarks>
     /// <param name="paths">データの置き場所。</param>
-    /// <param name="requestsShow">すでに常駐しているときに、窓を出すよう頼むかどうか。</param>
+    /// <param name="requestsShow">すでに常駐しているときに、ウィンドウを開くよう頼むかどうか。</param>
     /// <returns>目印。すでに常駐しているか、待っても終わらなければ <see langword="null"/>。</returns>
     public static SingleInstanceGuard? AcquireOrNotify(AppPaths paths, bool requestsShow)
     {
@@ -169,13 +169,13 @@ public sealed class SingleInstanceGuard : IDisposable
     }
 
     /// <summary>
-    /// 指定のタイトルの窓のうち、同じ名前の実行ファイルから起動したプロセスのものを探す。
-    /// 別のアプリが同じタイトルの窓を作っていても、前面に出る権利をそのアプリへ渡さないため。
+    /// 指定のタイトルのウィンドウのうち、同じ名前の実行ファイルから起動したプロセスのものを探す。
+    /// 別のアプリが同じタイトルのウィンドウを作っていても、前面に出る権利をそのアプリへ渡さないため。
     /// 置き場所の違う StashLaunch.exe(更新の前後など)どうしでも頼めるよう、フォルダーまでは比べない。
     /// </summary>
-    /// <param name="title">窓のタイトル。</param>
-    /// <param name="processId">見つけた窓のプロセス ID。</param>
-    /// <returns>見つけた窓。無ければ 0。</returns>
+    /// <param name="title">ウィンドウのタイトル。</param>
+    /// <param name="processId">見つけたウィンドウのプロセス ID。</param>
+    /// <returns>見つけたウィンドウ。なければ 0。</returns>
     private static nint FindOwnWindow(string title, out uint processId)
     {
         var ownName = Path.GetFileName(Environment.ProcessPath);
@@ -201,13 +201,13 @@ public sealed class SingleInstanceGuard : IDisposable
     /// <summary>
     /// 2つ目の起動からの通知を受け取り始める。
     /// </summary>
-    /// <param name="messageWindow">通知を受け取る窓。</param>
+    /// <param name="messageWindow">通知を受け取るウィンドウ。</param>
     public void Listen(ShellMessageWindow messageWindow) => messageWindow.AddHook(OnMessage);
 
     /// <summary>
     /// メッセージを処理する。
     /// </summary>
-    /// <param name="window">窓のハンドル。</param>
+    /// <param name="window">ウィンドウのハンドル。</param>
     /// <param name="message">メッセージの番号。</param>
     /// <param name="wParam">追加の情報。</param>
     /// <param name="lParam">追加の情報。</param>

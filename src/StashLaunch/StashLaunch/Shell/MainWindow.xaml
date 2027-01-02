@@ -20,8 +20,8 @@
     WindowStyle="None"
     mc:Ignorable="d">
     <!--
-        FocusManager.FocusedElement は指定しない。隠したまま表示したときに、見えない窓が前面になって入力を奪うため。
-        検索欄へは、窓を出すときに LauncherWindowService がフォーカスを移す。
+        FocusManager.FocusedElement は指定しない。隠したまま表示したときに、見えないウィンドウが前面になって入力を奪うため。
+        検索欄へは、ウィンドウを開くときに LauncherWindowService がフォーカスを移す。
     -->
     <!--  ResizeMode を NoResize にすると Acrylic が単色になるため、CanResize のまま枠の幅を 0 にして大きさの変更を防ぐ。  -->
     <WindowChrome.WindowChrome>
@@ -37,7 +37,7 @@
         <!--  選ぶマスを動かす量。上下の矢印では、この数の行だけ動かす。  -->
         <sys:Int32 x:Key="MinusOne">-1</sys:Int32>
         <sys:Int32 x:Key="PlusOne">1</sys:Int32>
-        <!--  Ctrl + 数字で開くタブの位置(0 から)。  -->
+        <!--  Ctrl+数字で開くタブの位置(0 から)。  -->
         <sys:Int32 x:Key="Tab0">0</sys:Int32>
         <sys:Int32 x:Key="Tab1">1</sys:Int32>
         <sys:Int32 x:Key="Tab2">2</sys:Int32>
@@ -79,7 +79,7 @@
             Text="{Binding SearchText.Value, UpdateSourceTrigger=PropertyChanged}">
             <TextBox.Resources>
                 <!--
-                    テーマの入力欄の背景は、入力中ほぼ不透明になり、窓の Acrylic が透けない。
+                    テーマの入力欄の背景は、入力中ほぼ不透明になり、ウィンドウの Acrylic が透けない。
                     明るいテーマでも暗いテーマでも馴染むよう、灰色を薄く重ねるだけにする。
                 -->
                 <SolidColorBrush x:Key="ControlFillColorDefaultBrush" Color="#14808080" />
@@ -140,7 +140,7 @@
         <!--
             コピーした項目を登録するボタン。📌の左に重ねる。検索欄に文字があるときは出さない。
             IME の変換中は、文字が見えていても ViewModel の値はまだ空なので、入力欄に出ている文字も見て隠す。
-            窓の幅が狭いときは、文字を省略する。
+            ウィンドウの幅が狭いときは、文字を省略する。
         -->
         <Border
             Margin="24,6,76,0"
@@ -186,7 +186,7 @@
 
         <!--
             フォーカスが外れても隠さないようにする📌のロック。歯車の左に重ねる。自動で隠す設定のときだけ出す。
-            窓を隠すとロックは外れる。
+            ウィンドウを隠すとロックは外れる。
         -->
         <ToggleButton
             Width="32"
@@ -213,7 +213,7 @@
             </ToggleButton.Style>
         </ToggleButton>
 
-        <!--  設定の窓を開く歯車。検索欄の右端に重ねる。  -->
+        <!--  設定画面を開く歯車。検索欄の右端に重ねる。  -->
         <Button
             Width="32"
             Height="32"

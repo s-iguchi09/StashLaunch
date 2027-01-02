@@ -5,11 +5,11 @@ using System.Windows;
 namespace StashLaunch.Tests.Shell;
 
 /// <summary>
-/// 呼び出しの操作を見分ける処理と、窓の位置の計算の、境目の値のテスト。
+/// 呼び出しの操作を見分ける処理と、ウィンドウの位置の計算の、境目の値のテスト。
 /// </summary>
 public class DetectorBoundaryTests
 {
-    /// <summary>押している長さがちょうど上限なら 1 回のクリックとみなし、1 ミリ秒でも超えたらみなさない。</summary>
+    /// <summary>押している長さがちょうど上限なら1回のクリックとみなし、1 ミリ秒でも超えたらみなさない。</summary>
     [Theory]
     [InlineData(1500, true)]
     [InlineData(1501, false)]
@@ -55,7 +55,7 @@ public class DetectorBoundaryTests
         detector.Release(1000, 0, 0).Should().BeFalse();
     }
 
-    /// <summary>キーの 2 回押しは、間隔と押す長さがちょうど上限のときまで認める。</summary>
+    /// <summary>キーの2回押しは、間隔と押す長さがちょうど上限のときまで認める。</summary>
     [Theory]
     [InlineData(1350, 1400, true)]
     [InlineData(1351, 1400, false)]
@@ -95,7 +95,7 @@ public class DetectorBoundaryTests
     public void ScreenPlace_隅と辺の境目(int x, int y, ScreenPlace expected) =>
         ScreenPlaceFinder.Find(new(0, 0, 2560, 1440), x, y, (_, _) => false).Should().Be(expected);
 
-    /// <summary>作業領域より大きい窓や、作業領域の外のカーソルでも、作業領域の中に収める。</summary>
+    /// <summary>作業領域より大きいウィンドウや、作業領域の外のカーソルでも、作業領域の中に収める。</summary>
     [Fact]
     public void NearCursor_収まらないときも作業領域に収める()
     {

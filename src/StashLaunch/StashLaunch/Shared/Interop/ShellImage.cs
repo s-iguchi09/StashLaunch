@@ -147,7 +147,7 @@ internal static class ShellImage
         /// <summary>高さ。</summary>
         public int Height;
 
-        /// <summary>1 行のバイト数。</summary>
+        /// <summary>1行のバイト数。</summary>
         public int WidthBytes;
 
         /// <summary>面の数。</summary>

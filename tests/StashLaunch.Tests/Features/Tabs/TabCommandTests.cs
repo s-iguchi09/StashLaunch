@@ -6,13 +6,13 @@ using StashLaunch.Tests.Features.StashBoard;
 namespace StashLaunch.Tests.Features.Tabs;
 
 /// <summary>
-/// タブの要求(追加、名前の変更、並べ替え、削除、復元、一括片付け、移動)のテスト。
+/// タブの要求(追加、名前の変更、並べ替え、削除、元に戻す操作、すべて外す操作、移動)のテスト。
 /// </summary>
 public class TabCommandTests
 {
-    /// <summary>名前が空なら、ほかと重ならない「タブ n」で末尾に足す。</summary>
+    /// <summary>名前が空なら、ほかと重ならない「タブ n」で末尾に追加する。</summary>
     [Fact]
-    public async Task AddTab_空の名前は番号を振って末尾に足す()
+    public async Task AddTab_空の名前は番号を振って末尾に追加する()
     {
         using var context = new StashTestContext();
 
@@ -79,7 +79,7 @@ public class TabCommandTests
         (await TargetsAsync(context, restoredId)).Should().Equal(files);
     }
 
-    /// <summary>すべて外した項目は、元の位置に戻せる。戻す間に足した項目と重なるものは動かすだけにする。</summary>
+    /// <summary>すべて外した項目は、元の位置に戻せる。戻す間に登録した項目と重なるものは動かすだけにする。</summary>
     [Fact]
     public async Task ClearTab_と_RestoreItems_で元の並びに戻る()
     {
@@ -99,7 +99,7 @@ public class TabCommandTests
         (await context.TargetsAsync()).Should().Equal(files[0], files[1], files[2], added);
     }
 
-    /// <summary>名前を切るときは、絵文字などの 2 つで 1 文字の途中では切らない。</summary>
+    /// <summary>名前を切るときは、絵文字などの2つで 1 文字の途中では切らない。</summary>
     [Fact]
     public void Normalize_文字の途中では切らない()
     {
@@ -110,7 +110,7 @@ public class TabCommandTests
         TabRows.Normalize(emoji).Should().Be(new string('a', TabRows.MaxNameLength - 1));
     }
 
-    /// <summary>最後のタブを消してから足しても、消したタブの ID は使い回さない。消したタブを戻す操作が、新しいタブに及ばない。</summary>
+    /// <summary>最後のタブを削除してから追加しても、削除したタブの ID は使い回さない。削除したタブを戻す操作が、新しいタブに及ばない。</summary>
     [Fact]
     public async Task AddTab_消したタブの_ID_は使い回さない()
     {
@@ -132,7 +132,7 @@ public class TabCommandTests
 
     /// <summary>消えたタブへは戻さない。</summary>
     [Fact]
-    public async Task RestoreItems_タブが無ければ戻さない()
+    public async Task RestoreItems_タブがなければ戻さない()
     {
         using var context = new StashTestContext();
         var tab = await context.Mediator.SendAsync(new AddTabCommand("a"));
@@ -168,7 +168,7 @@ public class TabCommandTests
         (await TargetsAsync(context, tab.Id)).Should().Equal(files[2], files[0]);
     }
 
-    /// <summary>動かす先に同じ対象があり、そちらにメモが無ければ、動かす項目のメモを引き継ぐ。メモがあれば残す。</summary>
+    /// <summary>動かす先に同じ対象があり、そちらにメモがなければ、動かす項目のメモを引き継ぐ。メモがあれば残す。</summary>
     [Fact]
     public async Task MoveItemToTab_同じ対象へメモを引き継ぐ()
     {
@@ -190,9 +190,9 @@ public class TabCommandTests
         memos.Should().Equal("元のメモ", "先のメモ");
     }
 
-    /// <summary>登録していない対象をタブの末尾に足す。すでにあれば足さない。</summary>
+    /// <summary>登録していない対象をタブの末尾に登録する。すでにあれば登録しない。</summary>
     [Fact]
-    public async Task AddToTab_無ければ末尾に足す()
+    public async Task AddToTab_なければ末尾に登録する()
     {
         using var context = new StashTestContext();
         var file = context.CreateFile("a.txt");

@@ -26,7 +26,7 @@ public sealed class LenientEnumConverterFactory : JsonConverterFactory
         (JsonConverter)Activator.CreateInstance(typeof(LenientEnumConverter<>).MakeGenericType(typeToConvert))!;
 
     /// <summary>
-    /// 1 つの列挙型の変換。
+    /// 1つの列挙型の変換。
     /// </summary>
     /// <typeparam name="TEnum">列挙型。</typeparam>
     private sealed class LenientEnumConverter<TEnum> : JsonConverter<TEnum>

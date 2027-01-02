@@ -44,9 +44,9 @@ public sealed class RefreshContextMenuPackageCommandTests
         await act.Should().ThrowAsync<TimeoutException>();
     }
 
-    /// <summary>無いフォルダだけを、無くなったとみなす。</summary>
+    /// <summary>存在しないフォルダだけを、なくなったとみなす。</summary>
     [Fact]
-    public void IsDirectoryGone_無いときだけtrueになる()
+    public void IsDirectoryGone_ないときだけtrueになる()
     {
         ContextMenuPackage.IsDirectoryGone(AppContext.BaseDirectory).Should().BeFalse();
         ContextMenuPackage.IsDirectoryGone(Path.Combine(AppContext.BaseDirectory, "存在しないフォルダ", "current")).Should().BeTrue();
@@ -98,7 +98,7 @@ public sealed class RefreshContextMenuPackageCommandTests
         /// <summary>登録が古いかを返す。</summary>
         public override bool IsOutdated() => Outdated;
 
-        /// <summary>項目を出せる登録は無いとする。</summary>
+        /// <summary>項目を出せる登録はないとする。</summary>
         public override bool SettleRegistration() => false;
 
         /// <summary>登録した回数を数える。</summary>

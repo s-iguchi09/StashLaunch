@@ -88,7 +88,7 @@ public class StashTargetTests
         name.Should().Be(root);
     }
 
-    /// <summary>まだ無いファイルのパスも、ファイルとして登録できる。表示名は拡張子付きのファイル名。</summary>
+    /// <summary>まだないファイルのパスも、ファイルとして登録できる。表示名は拡張子付きのファイル名。</summary>
     [Fact]
     public void ファイルは拡張子付きの名前にする()
     {

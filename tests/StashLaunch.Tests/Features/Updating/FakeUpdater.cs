@@ -10,7 +10,7 @@ internal sealed class FakeUpdater : IAppUpdater
     /// <summary>今の版。</summary>
     public Version? CurrentVersion { get; set; } = new(1, 2, 3);
 
-    /// <summary>見つかる版。無ければ <see langword="null"/>。</summary>
+    /// <summary>見つかる版。なければ <see langword="null"/>。</summary>
     public Version? Next { get; set; }
 
     /// <summary>探している間に行うこと。</summary>
@@ -22,16 +22,16 @@ internal sealed class FakeUpdater : IAppUpdater
     /// <summary>探した回数。</summary>
     public int FindCount { get; private set; }
 
-    /// <summary>取得に失敗するときの例外。</summary>
+    /// <summary>ダウンロードに失敗するときの例外。</summary>
     public Exception? DownloadFailure { get; set; }
 
     /// <summary>終了した後に入れ替えるよう頼まれた版。</summary>
     public Version? AppliedAfterExit { get; private set; }
 
-    /// <summary>取得している間に行うこと。</summary>
+    /// <summary>ダウンロードしている間に行うこと。</summary>
     public Action? OnDownload { get; set; }
 
-    /// <summary>取得した版。</summary>
+    /// <summary>ダウンロードした版。</summary>
     public Version? Downloaded { get; private set; }
 
     /// <summary>
@@ -46,9 +46,9 @@ internal sealed class FakeUpdater : IAppUpdater
     }
 
     /// <summary>
-    /// 取得した版を覚える。
+    /// ダウンロードした版を覚える。
     /// </summary>
-    /// <param name="update">取得する版。</param>
+    /// <param name="update">ダウンロードする版。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>完了したタスク。</returns>
     public Task DownloadAsync(AvailableUpdate update, CancellationToken cancellationToken)

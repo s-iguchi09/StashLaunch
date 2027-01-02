@@ -3,7 +3,7 @@ using StashLaunch.Shell;
 namespace StashLaunch.Tests.Shell;
 
 /// <summary>
-/// 窓を出し入れするコマンドのテスト。
+/// ウィンドウの表示を切り替えるコマンドのテスト。
 /// </summary>
 public class LauncherCommandTests
 {
@@ -34,7 +34,7 @@ public class LauncherCommandTests
     }
 
     /// <summary>
-    /// 呼ばれたことを記録する窓。
+    /// 呼ばれたことを記録するウィンドウ。
     /// </summary>
     private sealed class FakeWindow : ILauncherWindow
     {

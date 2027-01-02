@@ -61,7 +61,7 @@ public sealed class StaWorker : IDisposable
     }
 
     /// <summary>
-    /// 受け付けをやめ、待っている処理を終えてからスレッドを止める。2 回目からは何もしない。
+    /// 受け付けをやめ、待っている処理を終えてからスレッドを止める。2回目からは何もしない。
     /// </summary>
     public void Dispose()
     {

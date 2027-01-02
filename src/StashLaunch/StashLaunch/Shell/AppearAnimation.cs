@@ -10,7 +10,7 @@ namespace StashLaunch.Shell;
 /// <remarks>
 /// 見えなくなる側は動かさず、すぐに消す。両方を重ねると、文字が重なって読みにくいため。
 /// Windows の「アニメーション効果」が OFF のときは動かさない。
-/// 窓ごと隠して出し直したときは動かさないよう、<see cref="UIElement.IsVisible"/> ではなく要素自身の表示を見る。
+/// ウィンドウごと隠して出し直したときは動かさないよう、<see cref="UIElement.IsVisible"/> ではなく要素自身の表示を見る。
 /// </remarks>
 public static class AppearAnimation
 {
@@ -21,7 +21,7 @@ public static class AppearAnimation
     /// <summary>動かす長さ。続けて打つ文字の結果を待たせないよう、短くする。</summary>
     private static readonly Duration Length = TimeSpan.FromMilliseconds(150);
 
-    /// <summary>動き始めの濃さ。最初の画面から内容が読めるよう、0 にはしない。</summary>
+    /// <summary>動き始めの濃さ。最初のフレームから内容が読めるよう、0 にはしない。</summary>
     private const double StartOpacity = 0.3;
 
     /// <summary>動き始めの、下へのずれ。</summary>

@@ -28,12 +28,12 @@ public sealed class OfferedUpdateCommandTests : IDisposable
     /// </summary>
     public OfferedUpdateCommandTests() => _offer.Current.Value = new AvailableUpdate(new Version(1, 3, 0), null);
 
-    /// <summary>どちらを選んでも取得し、「今すぐ」なら終了した後の入れ替えを頼み、「次に起動したとき」なら選んだ版を設定に書く。</summary>
+    /// <summary>どちらを選んでもダウンロードし、「今すぐ」なら終了した後の入れ替えを頼み、「次に起動したとき」なら選んだ版を設定に書く。</summary>
     /// <param name="now">今すぐ更新するかどうか。</param>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task 選んだ版を取得する(bool now)
+    public async Task 選んだ版をダウンロードする(bool now)
     {
         (await DownloadAsync(now)).Should().BeTrue();
 
@@ -43,9 +43,9 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         _offer.Current.Value.Should().BeNull();
     }
 
-    /// <summary>取得に失敗したら、入れ替えを頼まず、もう一度選べるようにする。</summary>
+    /// <summary>ダウンロードに失敗したら、入れ替えを頼まず、もう一度選べるようにする。</summary>
     [Fact]
-    public async Task 取得に失敗したらもう一度選べる()
+    public async Task ダウンロードに失敗したらもう一度選べる()
     {
         _updater.DownloadFailure = new HttpRequestException("失敗");
 
@@ -66,7 +66,7 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         _offer.Current.Value.Should().NotBeNull();
     }
 
-    /// <summary>取得している間に設定のファイルを手で書き換えて自動更新を切ったら、選んだことを保存したときにわかり、更新したことにしない。</summary>
+    /// <summary>ダウンロードしている間に設定のファイルを手で書き換えて自動更新を切ったら、選んだことを保存したときにわかり、更新したことにしない。</summary>
     [Fact]
     public async Task 保存したときに切られていたら更新しない()
     {
@@ -78,7 +78,7 @@ public sealed class OfferedUpdateCommandTests : IDisposable
             store.Load();
             _mediator.Store = store;
 
-            // 常駐しているときと同じく、自動更新を切った知らせで、選んでもらう版を無しにする
+            // 常駐しているときと同じく、自動更新を切った知らせで、選んでもらう版をなしにする
             using var subscription = store.Changed
                 .Where(settings => !settings.AutoUpdate)
                 .Subscribe(_ => _offer.Current.Value = null);
@@ -94,12 +94,12 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         }
     }
 
-    /// <summary>取得している間に自動の更新を切られたら、入れ替えを頼まず、次に起動したときにも入れ替えない。</summary>
+    /// <summary>ダウンロードしている間に自動の更新を切られたら、入れ替えを頼まず、次に起動したときにも入れ替えない。</summary>
     /// <param name="now">今すぐ更新するかどうか。</param>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task 取得の途中で切られたら更新しない(bool now)
+    public async Task ダウンロードの途中で切られたら更新しない(bool now)
     {
         _updater.OnDownload = () => _offer.Current.Value = null;
 
@@ -139,10 +139,10 @@ public sealed class OfferedUpdateCommandTests : IDisposable
     }
 
     /// <summary>
-    /// 選んだ版の取得を処理する。
+    /// 選んだ版のダウンロードを処理する。
     /// </summary>
     /// <param name="now">今すぐ更新するかどうか。</param>
-    /// <returns>取得したかどうか。</returns>
+    /// <returns>ダウンロードしたかどうか。</returns>
     private async Task<bool> DownloadAsync(bool now) =>
         await new DownloadOfferedUpdateCommandHandler(_updater, _offer, _mediator, NullLogger<DownloadOfferedUpdateCommandHandler>.Instance)
             .HandleAsync(new DownloadOfferedUpdateCommand(now), default);
@@ -168,7 +168,7 @@ public sealed class OfferedUpdateCommandTests : IDisposable
         /// <summary>保存できるかどうか。</summary>
         public bool CanSave { get; set; } = true;
 
-        /// <summary>本物の設定に保存するときの保存先。無ければ <see cref="Settings"/> だけを変える。</summary>
+        /// <summary>本物の設定に保存するときの保存先。なければ <see cref="Settings"/> だけを変える。</summary>
         public SettingsStore? Store { get; set; }
 
         /// <summary>変えた設定。</summary>

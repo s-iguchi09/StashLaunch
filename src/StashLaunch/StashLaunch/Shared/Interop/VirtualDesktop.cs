@@ -27,9 +27,9 @@ internal sealed class VirtualDesktop
     }
 
     /// <summary>
-    /// 窓が、いま表示中の仮想デスクトップにあるかどうかを返す。
+    /// ウィンドウが、いま表示中の仮想デスクトップにあるかどうかを返す。
     /// </summary>
-    /// <param name="window">窓のハンドル。</param>
+    /// <param name="window">ウィンドウのハンドル。</param>
     /// <returns>表示中のデスクトップにある、または調べられないときは <see langword="true"/>。</returns>
     public bool IsOnCurrentDesktop(nint window) =>
         _manager is null
@@ -37,10 +37,10 @@ internal sealed class VirtualDesktop
         || isCurrent;
 
     /// <summary>
-    /// 窓を、別の窓と同じ仮想デスクトップへ移す。このプロセスの窓だけを移せる。
+    /// ウィンドウを、別のウィンドウと同じ仮想デスクトップへ移す。このプロセスのウィンドウだけを移せる。
     /// </summary>
-    /// <param name="window">移す窓。</param>
-    /// <param name="reference">移し先のデスクトップにある窓。</param>
+    /// <param name="window">移すウィンドウ。</param>
+    /// <param name="reference">移し先のデスクトップにあるウィンドウ。</param>
     /// <returns>移せたら <see langword="true"/>。</returns>
     public bool MoveToDesktopOf(nint window, nint reference)
     {
@@ -58,15 +58,15 @@ internal sealed class VirtualDesktop
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IVirtualDesktopManager
     {
-        /// <summary>窓が表示中の仮想デスクトップにあるかどうかを調べる。</summary>
+        /// <summary>ウィンドウが表示中の仮想デスクトップにあるかどうかを調べる。</summary>
         [PreserveSig]
         int IsWindowOnCurrentVirtualDesktop(nint window, [MarshalAs(UnmanagedType.Bool)] out bool isCurrent);
 
-        /// <summary>窓のある仮想デスクトップの ID を返す。</summary>
+        /// <summary>ウィンドウのある仮想デスクトップの ID を返す。</summary>
         [PreserveSig]
         int GetWindowDesktopId(nint window, out Guid desktopId);
 
-        /// <summary>窓を指定した仮想デスクトップへ移す。</summary>
+        /// <summary>ウィンドウを指定した仮想デスクトップへ移す。</summary>
         [PreserveSig]
         int MoveWindowToDesktop(nint window, in Guid desktopId);
     }

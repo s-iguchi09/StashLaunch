@@ -21,7 +21,7 @@ public class StashDropBehaviorTests
         (await ReadAsync(data => data.SetData(StashDropBehavior.UrlFormat, new MemoryStream(Encoding.Unicode.GetBytes(text)))))
             .Should().Equal(expected is null ? [] : [expected]);
 
-    /// <summary>文字列からは、全体が 1 つの URL のときだけ読む。</summary>
+    /// <summary>文字列からは、全体が1つの URL のときだけ読む。</summary>
     [Theory]
     [InlineData(" https://example.com/a ", "https://example.com/a")]
     [InlineData("https://example.com/ を見て", null)]
@@ -40,7 +40,7 @@ public class StashDropBehaviorTests
             data.SetData(DataFormats.UnicodeText, "https://example.com/");
         })).Should().Equal(@"C:\a.txt", @"C:\b");
 
-    /// <summary>ドラッグしている項目が無いのに届いた項目の形式は、ほかのアプリがまねたものとして受け付けない。受け付けられない形式も断る。</summary>
+    /// <summary>ドラッグしている項目がないのに届いた項目の形式は、ほかのアプリがまねたものとして受け付けない。受け付けられない形式も断る。</summary>
     [Fact]
     public async Task GetEffect_まねた形式と知らない形式を断る()
     {

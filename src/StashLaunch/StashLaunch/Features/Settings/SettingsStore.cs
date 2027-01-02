@@ -32,7 +32,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// </summary>
     private bool _loadFailed;
 
-    /// <summary>ファイルの読み直しと保存を、同時に 1 つだけ行うための鍵。</summary>
+    /// <summary>ファイルの読み直しと保存を、同時に1つだけ行うための鍵。</summary>
     private readonly Lock _gate = new();
 
     /// <summary>
@@ -45,7 +45,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     public Observable<AppSettings> Changed => _changed;
 
     /// <summary>
-    /// 設定を読み込む。ファイルが無ければ、編集の元になるよう既定値で作る。
+    /// 設定を読み込む。ファイルがなければ、編集の元になるよう既定値で作る。
     /// 壊れていて読めないときは既定値を使い、利用者が直せるようファイルはそのまま残す。
     /// 自動の更新だけは、利用者が切っていたかもしれないので、選び直すまで切っておく。
     /// </summary>
@@ -63,7 +63,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            // File.Exists は読む権限が無いときも false を返すので、読んでみて、無いとはっきりわかったときだけ作る
+            // File.Exists は読む権限がないときも false を返すので、読んでみて、ないとはっきりわかったときだけ作る
             Current = new();
             CreateDefaultFile();
             return true;
@@ -81,7 +81,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// 常駐を始める前に、新しい版へ入れ替えてよいかを決めるために設定を読む。ファイルは作らない。
     /// </summary>
     /// <param name="paths">データの置き場所。</param>
-    /// <returns>設定。ファイルが無ければ既定値。読めず、利用者の選んだ値がわからないときは <see langword="null"/>。</returns>
+    /// <returns>設定。ファイルがなければ既定値。読めず、利用者の選んだ値がわからないときは <see langword="null"/>。</returns>
     public static AppSettings? ReadBeforeStart(AppPaths paths)
     {
         try
@@ -90,7 +90,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            // File.Exists は読む権限が無いときも false を返すので、読んでみて、無いとはっきりわかったときだけ既定値にする
+            // File.Exists は読む権限がないときも false を返すので、読んでみて、ないとはっきりわかったときだけ既定値にする
             return new AppSettings();
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
@@ -105,7 +105,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// </summary>
     /// <param name="settings">新しい設定。</param>
     /// <exception cref="IOException">書き込めなかったとき。</exception>
-    /// <exception cref="UnauthorizedAccessException">書き込む権限が無いとき。</exception>
+    /// <exception cref="UnauthorizedAccessException">書き込む権限がないとき。</exception>
     public void Save(AppSettings settings)
     {
         lock (_gate)
@@ -114,12 +114,12 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
 
     /// <summary>
     /// ファイルを読み直してから一部を変えて保存し、変わったことを知らせる。
-    /// 常駐している間に利用者が手で書き換えた項目を、設定の窓の保存で古い値に戻さないようにする。
+    /// 常駐している間に利用者が手で書き換えた項目を、設定画面の保存で古い値に戻さないようにする。
     /// 読み直せないときは、今の設定を元にし、上書きする前にファイルを別の名前で残す。
     /// </summary>
     /// <param name="change">設定の変え方。</param>
     /// <exception cref="IOException">書き込めなかったとき。</exception>
-    /// <exception cref="UnauthorizedAccessException">書き込む権限が無いとき。</exception>
+    /// <exception cref="UnauthorizedAccessException">書き込む権限がないとき。</exception>
     public void Update(Func<AppSettings, AppSettings> change)
     {
         lock (_gate)
@@ -170,7 +170,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
     /// <returns>読んだ設定。null と書かれた項目は既定値にする。</returns>
     /// <exception cref="JsonException">中身が壊れているとき。</exception>
     /// <exception cref="IOException">読めなかったとき。</exception>
-    /// <exception cref="UnauthorizedAccessException">読む権限が無いとき。</exception>
+    /// <exception cref="UnauthorizedAccessException">読む権限がないとき。</exception>
     private static AppSettings Read(AppPaths paths)
     {
         var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(paths.SettingsFile), JsonOptions)
@@ -210,7 +210,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
 
     /// <summary>
     /// 保存の前に、ファイルの今の中身を読む。起動時に読めなかったファイルも、利用者が直していれば読み直した中身を使う。
-    /// ファイルが無いとき、読めないときは、今の設定を使い、上書きする前に別の名前で残すよう印を付ける。
+    /// ファイルがないとき、読めないときは、今の設定を使い、上書きする前に別の名前で残すよう印を付ける。
     /// 読めないファイルには自動の更新を切ったつもりの書き間違いがあるかもしれないので、前に選んだ更新は取り消す。
     /// </summary>
     /// <returns>変更の元にする設定。</returns>

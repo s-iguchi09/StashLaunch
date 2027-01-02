@@ -6,7 +6,7 @@ using StashLaunch.Shared.Persistence;
 namespace StashLaunch.Features.AutoTabs;
 
 /// <summary>
-/// 「履歴」タブの項目を取得する要求。最後に起動したのが新しい順に、同じ対象は 1 件にして並べる。
+/// 「履歴」タブの項目を取得する要求。最後に起動したのが新しい順に、同じ対象は1件にして並べる。
 /// </summary>
 /// <param name="Count">並べる数の上限。</param>
 public sealed record GetRecentItemsQuery(int Count) : IQuery<IReadOnlyList<AutoTabItem>>;

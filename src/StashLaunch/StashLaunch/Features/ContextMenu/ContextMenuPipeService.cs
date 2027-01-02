@@ -12,7 +12,7 @@ namespace StashLaunch.Features.ContextMenu;
 /// 右クリックメニューから送られたパスを、名前付きパイプで受け取る。
 /// </summary>
 /// <remarks>
-/// 接続できるのは同じユーザーのプロセスだけにする。1 回の接続で 1 回分のパスを受け取り、長さのとおりに届いたときだけ知らせる。
+/// 接続できるのは同じユーザーのプロセスだけにする。1回の接続で1回分のパスを受け取り、長さのとおりに届いたときだけ知らせる。
 /// </remarks>
 public sealed class ContextMenuPipeService : BackgroundService
 {
@@ -78,7 +78,7 @@ public sealed class ContextMenuPipeService : BackgroundService
         paths.InstanceName == "StashLaunch" ? RegisterProtocol.PipeName : $"{RegisterProtocol.PipeName}.{paths.InstanceName}";
 
     /// <summary>
-    /// 止めるまで、接続を 1 つずつ受け付ける。
+    /// 止めるまで、接続を1つずつ受け付ける。
     /// </summary>
     /// <param name="stoppingToken">止める通知。</param>
     /// <returns>止めるまで完了しないタスク。</returns>
@@ -102,7 +102,7 @@ public sealed class ContextMenuPipeService : BackgroundService
             NamedPipeServerStream pipe;
             try
             {
-                // 同じ名前で待ち受けるほかのプロセスがあれば失敗する(同時に 1 つだけにする)
+                // 同じ名前で待ち受けるほかのプロセスがあれば失敗する(同時に1つだけにする)
                 pipe = new NamedPipeServerStream(_pipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -139,7 +139,7 @@ public sealed class ContextMenuPipeService : BackgroundService
     }
 
     /// <summary>
-    /// 1 回分の要求を読む。長さのとおりに届かなければ捨てる。
+    /// 1回分の要求を読む。長さのとおりに届かなければ捨てる。
     /// </summary>
     /// <param name="stream">読む元。</param>
     /// <returns>登録の要求。壊れていたり途中で切れたりしたら <see langword="null"/>。</returns>

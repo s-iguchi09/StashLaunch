@@ -6,7 +6,7 @@ using System.Windows.Media;
 namespace StashLaunch.Features.InstantSearch;
 
 /// <summary>
-/// 検索の結果の一覧の 1 行。
+/// 検索の結果の一覧の1行。
 /// </summary>
 public sealed class SearchResultViewModel : IDisposable
 {
@@ -14,7 +14,7 @@ public sealed class SearchResultViewModel : IDisposable
     private DisposableBag _disposables;
 
     /// <summary>
-    /// 1 行を初期化する。
+    /// 1行を初期化する。
     /// </summary>
     /// <param name="index">行の位置(0 から)。</param>
     /// <param name="result">検索の結果。</param>
@@ -30,7 +30,7 @@ public sealed class SearchResultViewModel : IDisposable
     /// <summary>行の位置(0 から)。</summary>
     public int Index { get; }
 
-    /// <summary>索引の 1 件。</summary>
+    /// <summary>索引の1件。</summary>
     public IndexEntry Entry { get; }
 
     /// <summary>表示する名前。</summary>

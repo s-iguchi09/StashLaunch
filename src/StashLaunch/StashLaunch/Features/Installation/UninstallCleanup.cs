@@ -10,14 +10,14 @@ namespace StashLaunch.Features.Installation;
 /// アンインストールの前に、Windows への登録を外す。利用者のデータ(設定、Stash、ログ)は残す。
 /// </summary>
 /// <remarks>
-/// 常駐を始めていない別のプロセスで、インストーラーから呼ばれる。サービスのホストは無いので、要求(IMediator)を通さない。
+/// 常駐を始めていない別のプロセスで、インストーラーから呼ばれる。サービスのホストはないので、要求(IMediator)を通さない。
 /// </remarks>
 /// <param name="package">右クリックメニューのパッケージ。</param>
 /// <param name="startup">Windows の起動時に始める登録。</param>
 /// <param name="logger">ログの出力先。</param>
 public sealed class UninstallCleanup(ContextMenuPackage package, IStartupEntry startup, ILogger<UninstallCleanup> logger)
 {
-    /// <summary>右クリックメニューの登録を外すのを待つ長さ。Velopack は 30 秒で打ち切るので、それより短くする。</summary>
+    /// <summary>右クリックメニューの登録を外すのを待つ長さ。Velopack は30秒で打ち切るので、それより短くする。</summary>
     private static readonly TimeSpan UnregisterTimeout = TimeSpan.FromSeconds(20);
 
     /// <summary>

@@ -57,7 +57,7 @@ public class StaWorkerTests
         late.IsCanceled.Should().BeTrue();
     }
 
-    /// <summary>2 回破棄しても例外を出さない。</summary>
+    /// <summary>2回破棄しても例外を出さない。</summary>
     [Fact]
     public void Dispose_二回呼んでもよい()
     {

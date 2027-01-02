@@ -12,7 +12,7 @@ namespace StashLaunch.Features.AppIndexing;
 /// 検索の索引を作り、変更を見張って作り直す。
 /// </summary>
 /// <remarks>
-/// 索引の元は 3 つ。アプリの一覧(スタートメニューとストアアプリ)、デスクトップ、設定で指定したフォルダ。
+/// 索引の元は3つ。アプリの一覧(スタートメニューとストアアプリ)、デスクトップ、設定で指定したフォルダ。
 /// 変更を見つけたら、少し待ってから(続けて変わるときはまとめて)その元だけを読み直す。
 /// </remarks>
 public sealed class IndexerService : IDisposable
@@ -26,7 +26,7 @@ public sealed class IndexerService : IDisposable
     /// <summary>指定のフォルダの名前。</summary>
     public const string FoldersSource = "3-folders";
 
-    /// <summary>見張れていないフォルダ(まだ無い、消された)ができたかを確かめる間隔。</summary>
+    /// <summary>見張れていないフォルダ(まだない、消された)ができたかを確かめる間隔。</summary>
     private static readonly TimeSpan MissingFolderCheckInterval = TimeSpan.FromMinutes(1);
 
     /// <summary>変更が続いても、最初の変更からこれだけ経ったら待ち直さずに読み直す長さ(ミリ秒)。</summary>
@@ -62,7 +62,7 @@ public sealed class IndexerService : IDisposable
     /// <summary>読み直しの予定を書き換えるときのロック。</summary>
     private readonly Lock _lock = new();
 
-    /// <summary>元ごとに、読み直しを 1 つずつ行うための門。</summary>
+    /// <summary>元ごとに、読み直しを1つずつ行うための門。</summary>
     private readonly Dictionary<string, SemaphoreSlim> _scanGates = new()
     {
         [AppsSource] = new(1, 1),
@@ -162,7 +162,7 @@ public sealed class IndexerService : IDisposable
     }
 
     /// <summary>
-    /// 1 つの索引の元の見張りを始めてから、その元を読む。
+    /// 1つの索引の元の見張りを始めてから、その元を読む。
     /// </summary>
     /// <param name="source">索引の元の名前。</param>
     /// <returns>読み終えたら完了するタスク。</returns>
@@ -202,7 +202,7 @@ public sealed class IndexerService : IDisposable
     }
 
     /// <summary>
-    /// 見張るフォルダを一覧に足し、まだ無いフォルダや消されたフォルダを確かめ続けるタイマーを始める。見張り自体は元ごとに始める。
+    /// 見張るフォルダを一覧に追加し、まだないフォルダや消されたフォルダを確かめ続けるタイマーを始める。見張り自体は元ごとに始める。
     /// </summary>
     private void WatchAll()
     {
@@ -212,22 +212,22 @@ public sealed class IndexerService : IDisposable
             AddWatchedFolder(desktop, false, DesktopSource);
         lock (_lock)
         {
-            // 指定のフォルダは、一覧を読むところから同じロックの中で足す。設定で入れ替えた後に、前の一覧のフォルダを足さないため。
-            // 入れ替えで足し済みのフォルダは足さない
+            // 指定のフォルダは、一覧を読むところから同じロックの中で追加する。設定で入れ替えた後に、前の一覧のフォルダを追加しないため。
+            // 入れ替えで追加済みのフォルダは追加しない
             foreach (var folder in _folders)
             {
                 if (!_watchedFolders.Any(item => item.Source == FoldersSource && item.Folder == folder))
                     _watchedFolders.Add(new(folder, true, FoldersSource));
             }
 
-            // まだ無いフォルダや、見張りの途中で消されたフォルダを、あとから見張れるように確かめ続ける
+            // まだないフォルダや、見張りの途中で消されたフォルダを、あとから見張れるように確かめ続ける
             if (!_stopping.IsCancellationRequested)
                 _missingFolderTimer = TimeProvider.System.CreateTimer(_ => EnsureWatchers(rescan: true), null, MissingFolderCheckInterval, MissingFolderCheckInterval);
         }
     }
 
     /// <summary>
-    /// 見張るフォルダを一覧に足す。見張りは <see cref="EnsureWatchers"/> で始める。
+    /// 見張るフォルダを一覧に追加する。見張りは <see cref="EnsureWatchers"/> で始める。
     /// </summary>
     /// <param name="folder">見張るフォルダ。</param>
     /// <param name="recursive">下の階層も見張るかどうか。</param>
@@ -246,11 +246,11 @@ public sealed class IndexerService : IDisposable
     /// <remarks>
     /// ネットワークのフォルダは、あるかを確かめるだけでも遅いことがある。ロックの外で確かめ、ほかの処理を待たせない。
     /// </remarks>
-    /// <param name="rescan">見張りを始めたら、その元を読み直すかどうか。初めの 1 回は、このあとその元を読むので読み直さない。</param>
+    /// <param name="rescan">見張りを始めたら、その元を読み直すかどうか。初めの1回は、このあとその元を読むので読み直さない。</param>
     /// <param name="source">確かめる索引の元の名前。<see langword="null"/> なら全部。</param>
     internal void EnsureWatchers(bool rescan, string? source = null)
     {
-        // 初めの 1 回は、まだ何も見張っていない
+        // 初めの1回は、まだ何も見張っていない
         if (rescan)
             DropStaleWatchers(source);
 
@@ -298,7 +298,7 @@ public sealed class IndexerService : IDisposable
     }
 
     /// <summary>
-    /// 見張っているフォルダが無くなったり、別のフォルダに替わったりしていれば、見張りを捨てて読み直す。
+    /// 見張っているフォルダがなくなったり、別のフォルダに替わったりしていれば、見張りを捨てて読み直す。
     /// </summary>
     /// <remarks>
     /// 見張りはフォルダそのものに付くので、フォルダの名前を変えると、知らせもエラーも出ないまま、名前の変わったフォルダを見張り続ける。
@@ -644,7 +644,7 @@ public sealed class IndexerService : IDisposable
     }
 
     /// <summary>
-    /// 見張るフォルダ 1 つ。
+    /// 見張るフォルダ1つ。
     /// </summary>
     /// <param name="folder">フォルダ。</param>
     /// <param name="recursive">下の階層も見張るかどうか。</param>

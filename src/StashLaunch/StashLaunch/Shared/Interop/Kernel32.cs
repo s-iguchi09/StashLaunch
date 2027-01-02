@@ -78,7 +78,7 @@ internal static class Kernel32
     /// ドライブの割り当て先を調べる。割り当て先には問い合わせない。
     /// </summary>
     /// <param name="drive">ドライブの名前(「C:」の形)。</param>
-    /// <returns>割り当て先のデバイスの名前。割り当てが無ければ <see langword="null"/>。</returns>
+    /// <returns>割り当て先のデバイスの名前。割り当てがなければ <see langword="null"/>。</returns>
     public static string? GetDriveTarget(string drive)
     {
         // 長いパスの割り当ても入る長さにする。戻った中身は、割り当て先が複数あれば 0 で区切られていて、先頭が今のもの
@@ -116,7 +116,7 @@ internal static class Kernel32
     /// <param name="desiredAccess">行いたい操作。0 なら情報を調べるだけ。</param>
     /// <param name="shareMode">ほかの処理に許す操作。</param>
     /// <param name="securityAttributes">使わない。</param>
-    /// <param name="creationDisposition">無いときの扱い。</param>
+    /// <param name="creationDisposition">ないときの扱い。</param>
     /// <param name="flagsAndAttributes">開き方。</param>
     /// <param name="templateFile">使わない。</param>
     /// <returns>ハンドル。開けなければ無効なハンドル。</returns>

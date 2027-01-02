@@ -19,7 +19,7 @@ internal static class Program
     private static void Main()
     {
         // アンインストールや更新の前に呼ばれたときは、その処理をして、ここで終わる。
-        // 取得しておいた新しい版があれば、入れ替えてから起動し直す
+        // ダウンロードしておいた新しい版があれば、入れ替えてから起動し直す
         try
         {
             AppPaths.FixEnvironment();

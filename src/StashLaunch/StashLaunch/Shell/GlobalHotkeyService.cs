@@ -10,7 +10,7 @@ namespace StashLaunch.Shell;
 /// </summary>
 public enum HotkeyAction
 {
-    /// <summary>窓を出し入れする。</summary>
+    /// <summary>ウィンドウの表示を切り替える。</summary>
     Toggle = 1,
 
     /// <summary>エクスプローラーで選んでいる項目を登録する。</summary>
@@ -22,7 +22,7 @@ public enum HotkeyAction
 /// </summary>
 public sealed class GlobalHotkeyService : IDisposable
 {
-    /// <summary>通知を受け取る窓。</summary>
+    /// <summary>通知を受け取るウィンドウ。</summary>
     private readonly ShellMessageWindow _messageWindow;
 
     /// <summary>ホットキーが押されたことの通知元。</summary>
@@ -35,9 +35,9 @@ public sealed class GlobalHotkeyService : IDisposable
     private readonly HashSet<HotkeyAction> _registered = [];
 
     /// <summary>
-    /// 通知を受け取る窓を指定して初期化する。
+    /// 通知を受け取るウィンドウを指定して初期化する。
     /// </summary>
-    /// <param name="messageWindow">通知を受け取る窓。</param>
+    /// <param name="messageWindow">通知を受け取るウィンドウ。</param>
     /// <param name="logger">ログの出力先。</param>
     public GlobalHotkeyService(ShellMessageWindow messageWindow, ILogger<GlobalHotkeyService> logger)
     {
@@ -84,7 +84,7 @@ public sealed class GlobalHotkeyService : IDisposable
     /// <summary>
     /// メッセージを処理する。
     /// </summary>
-    /// <param name="window">窓のハンドル。</param>
+    /// <param name="window">ウィンドウのハンドル。</param>
     /// <param name="message">メッセージの番号。</param>
     /// <param name="wParam">追加の情報。</param>
     /// <param name="lParam">追加の情報。</param>

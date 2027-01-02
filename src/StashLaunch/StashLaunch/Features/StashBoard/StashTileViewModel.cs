@@ -70,7 +70,7 @@ public sealed class StashTileViewModel : IDisposable
     /// <summary>表示する名前。</summary>
     public string Name => Item?.DisplayName ?? string.Empty;
 
-    /// <summary>縦型のリストで、名前の下に出す文字。メモがあればメモ、無ければ対象のパスか URL。</summary>
+    /// <summary>縦型のリストで、名前の下に出す文字。メモがあればメモ、なければ対象のパスか URL。</summary>
     public string Detail => Item is null ? string.Empty : Item.Memo.Length > 0 ? Item.Memo : Item.Target;
 
     /// <summary>メモを書き換えている途中かどうか。</summary>
@@ -84,7 +84,7 @@ public sealed class StashTileViewModel : IDisposable
     /// </summary>
     public BindableReactiveProperty<bool> KeepsMemoSelection { get; }
 
-    /// <summary><c>Alt</c> と一緒に押すと起動するキー。空きのマスや、割り当てるキーが無いマスでは <see langword="null"/>。</summary>
+    /// <summary><c>Alt</c> と一緒に押すと起動するキー。空きのマスや、割り当てるキーがないマスでは <see langword="null"/>。</summary>
     public BindableReactiveProperty<TileKey?> ShortcutKey { get; }
 
     /// <summary>ツールチップに出す、対象のパスか URL と、起動するキー。</summary>

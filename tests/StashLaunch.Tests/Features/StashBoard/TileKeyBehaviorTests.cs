@@ -43,7 +43,7 @@ public class TileKeyBehaviorTests
         Press(Key.Q, string.Empty, false, AltKey).Should().Be((false, ""));
     });
 
-    /// <summary>押し続けたときの 2 回目からは、起動せずに受け取るだけにする。</summary>
+    /// <summary>押し続けたときの2回目からは、起動せずに受け取るだけにする。</summary>
     [Fact]
     public void 押し続けても起動は1回だけにする() => RunInSta(() =>
     {
@@ -83,7 +83,7 @@ public class TileKeyBehaviorTests
         TileKeyBehavior.SetKeys(box, KeyboardRowsTests.Create(KeyboardRowsTests.Japanese));
         TileKeyBehavior.SetCommand(box, command);
 
-        // 窓は出さず、前面も変えない
+        // ウィンドウは開かず、前面も変えない
         using var source = new HwndSource(new HwndSourceParameters { ParentWindow = -3, WindowStyle = 0 }) { RootVisual = box };
         var e = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
         if (modifiers.Contains(AltKey))
@@ -100,7 +100,7 @@ public class TileKeyBehaviorTests
         typeof(ComponentDispatcher).GetProperty("UnsecureCurrentKeyboardMessage", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, new MSG { lParam = lParam });
 
     /// <summary>
-    /// 画面の要素を作れるスレッドで実行する。
+    /// UI の要素を作れるスレッドで実行する。
     /// </summary>
     /// <param name="action">実行する処理。</param>
     private static void RunInSta(Action action)

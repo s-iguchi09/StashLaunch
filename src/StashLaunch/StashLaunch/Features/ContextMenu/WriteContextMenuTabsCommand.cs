@@ -11,7 +11,7 @@ using System.IO;
 namespace StashLaunch.Features.ContextMenu;
 
 /// <summary>
-/// 右クリックメニューに並べるタブの一覧を読み、ファイルに書く要求。同時に 2 つ送らない。
+/// 右クリックメニューに並べるタブの一覧を読み、ファイルに書く要求。同時に2つ送らない。
 /// </summary>
 public sealed record WriteContextMenuTabsCommand : ICommand<Unit>;
 

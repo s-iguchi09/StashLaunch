@@ -42,7 +42,7 @@ public class StashBoardMemoTests
         board.Tiles[0].IsEditingMemo.Value.Should().BeFalse();
     }
 
-    /// <summary>保存と読み込みの両方に失敗しても、どの項目の入力も残し、読み込めるようになったら 1 つずつ編集を続ける。</summary>
+    /// <summary>保存と読み込みの両方に失敗しても、どの項目の入力も残し、読み込めるようになったら1つずつ編集を続ける。</summary>
     [Fact]
     public async Task CommitMemo_読み込みにも失敗したら項目ごとに入力を残す()
     {
@@ -165,9 +165,9 @@ public class StashBoardMemoTests
         board.Tiles[0].EditingMemo.Value.Should().Be("途中");
     }
 
-    /// <summary>確定する前に項目が無くなっていたら、保存できなかったことを知らせる。</summary>
+    /// <summary>確定する前に項目がなくなっていたら、保存できなかったことを知らせる。</summary>
     [Fact]
-    public async Task CommitMemo_項目が無くなっていれば知らせる()
+    public async Task CommitMemo_項目がなくなっていれば知らせる()
     {
         using var context = new StashTestContext();
         using var board = await CreateBoardAsync(context, context.Mediator, "a.txt", "b.txt");
@@ -202,7 +202,7 @@ public class StashBoardMemoTests
     }
 
     /// <summary>
-    /// ファイルを登録したグリッドを作る。この後は、テストもグリッドも 1 つずつ順に動く。
+    /// ファイルを登録したグリッドを作る。この後は、テストもグリッドも1つずつ順に動く。
     /// </summary>
     /// <param name="context">テストの環境。</param>
     /// <param name="mediator">グリッドが使う送り先。</param>
@@ -261,7 +261,7 @@ public class StashBoardMemoTests
     private static void Execute(ICommand command, object? parameter) => command.Execute(parameter);
 
     /// <summary>
-    /// 条件が満たされるまで待つ。10 秒で打ち切る。
+    /// 条件が満たされるまで待つ。10秒で打ち切る。
     /// </summary>
     /// <param name="condition">条件。</param>
     /// <returns>待ち終わり。</returns>

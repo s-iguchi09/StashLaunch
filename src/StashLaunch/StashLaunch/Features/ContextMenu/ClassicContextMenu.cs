@@ -47,9 +47,9 @@ public sealed class ClassicContextMenu(string directory, RegistryKey currentUser
     public bool IsRegisteredElsewhere() => ReadDllPath() is { } path && !IsRegistered() && !IsGone(path);
 
     /// <summary>
-    /// 登録してある DLL のフォルダが、もう無いかを返す。
+    /// 登録してある DLL のフォルダが、もうないかを返す。
     /// </summary>
-    /// <returns>登録があり、そのフォルダが無くなっていれば <see langword="true"/>。</returns>
+    /// <returns>登録があり、そのフォルダがなくなっていれば <see langword="true"/>。</returns>
     public bool IsOrphaned() => ReadDllPath() is { } path && IsGone(path);
 
     /// <summary>
@@ -71,10 +71,10 @@ public sealed class ClassicContextMenu(string directory, RegistryKey currentUser
         }
 
         using var verb = currentUser.CreateSubKey(VerbKey);
-        // 選んだ数が多くても項目を出し、まとめて 1 回で受け取る
+        // 選んだ数が多くても項目を出し、まとめて1回で受け取る
         verb.SetValue("MultiSelectModel", "Player");
 
-        // この値が無いと項目は出ない。登録できているかをこの値で見分けるので、最後に書く
+        // この値がないと項目は出ない。登録できているかをこの値で見分けるので、最後に書く
         verb.SetValue(HandlerValue, ClassId);
     }
 
@@ -100,7 +100,7 @@ public sealed class ClassicContextMenu(string directory, RegistryKey currentUser
     }
 
     /// <summary>
-    /// 登録を外す。まだあるほかのフォルダの登録は残す。登録が無ければ何もしない。
+    /// 登録を外す。まだあるほかのフォルダの登録は残す。登録がなければ何もしない。
     /// </summary>
     public void Unregister()
     {
@@ -109,7 +109,7 @@ public sealed class ClassicContextMenu(string directory, RegistryKey currentUser
     }
 
     /// <summary>
-    /// どのフォルダの登録でも外す。登録が無ければ何もしない。
+    /// どのフォルダの登録でも外す。登録がなければ何もしない。
     /// </summary>
     public void Remove()
     {
@@ -121,7 +121,7 @@ public sealed class ClassicContextMenu(string directory, RegistryKey currentUser
     /// <summary>
     /// 登録してある DLL のパスを読む。
     /// </summary>
-    /// <returns>パス。登録が無いか、途中で止まって項目が出ない状態なら <see langword="null"/>。</returns>
+    /// <returns>パス。登録がないか、途中で止まって項目が出ない状態なら <see langword="null"/>。</returns>
     private string? ReadDllPath()
     {
         using var verb = currentUser.OpenSubKey(VerbKey);
@@ -132,10 +132,10 @@ public sealed class ClassicContextMenu(string directory, RegistryKey currentUser
     }
 
     /// <summary>
-    /// DLL のフォルダが、無くなったとはっきりわかるかを調べる。
+    /// DLL のフォルダが、なくなったとはっきりわかるかを調べる。
     /// </summary>
     /// <param name="path">DLL のパス。</param>
-    /// <returns>無くなっていれば <see langword="true"/>。</returns>
+    /// <returns>なくなっていれば <see langword="true"/>。</returns>
     private static bool IsGone(string path) =>
         Path.GetDirectoryName(path) is not { Length: > 0 } parent || ContextMenuPackage.IsDirectoryGone(parent);
 }

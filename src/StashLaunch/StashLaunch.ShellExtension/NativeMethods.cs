@@ -82,7 +82,7 @@ internal static unsafe partial class NativeMethods
     public static partial bool InitializeProcThreadAttributeList(nint list, int count, uint flags, ref nint size);
 
     /// <summary>
-    /// プロセスの属性の一覧に、属性を 1 つ設定する。
+    /// プロセスの属性の一覧に、属性を1つ設定する。
     /// </summary>
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -126,19 +126,19 @@ internal static unsafe partial class NativeMethods
         /// <summary>デスクトップの名前。</summary>
         public nint Desktop;
 
-        /// <summary>窓の見出し。</summary>
+        /// <summary>ウィンドウの見出し。</summary>
         public nint Title;
 
-        /// <summary>窓の横の位置。</summary>
+        /// <summary>ウィンドウの横の位置。</summary>
         public int X;
 
-        /// <summary>窓の縦の位置。</summary>
+        /// <summary>ウィンドウの縦の位置。</summary>
         public int Y;
 
-        /// <summary>窓の幅。</summary>
+        /// <summary>ウィンドウの幅。</summary>
         public int XSize;
 
-        /// <summary>窓の高さ。</summary>
+        /// <summary>ウィンドウの高さ。</summary>
         public int YSize;
 
         /// <summary>コンソールの幅(文字数)。</summary>
@@ -153,7 +153,7 @@ internal static unsafe partial class NativeMethods
         /// <summary>有効にする項目。</summary>
         public int Flags;
 
-        /// <summary>窓の出し方。</summary>
+        /// <summary>ウィンドウの出し方。</summary>
         public short ShowWindow;
 
         /// <summary>予約。</summary>

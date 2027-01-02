@@ -29,7 +29,7 @@ public class StashDatabaseFaultTests
         using var exclusive = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
     }
 
-    /// <summary>版を上げる途中で失敗したら上げる前の状態に戻り、原因が無くなれば上げ直せる。</summary>
+    /// <summary>版を上げる途中で失敗したら上げる前の状態に戻り、原因がなくなれば上げ直せる。</summary>
     [Fact]
     public void Initialize_途中で失敗したら元に戻しやり直せる()
     {
@@ -61,7 +61,7 @@ public class StashDatabaseFaultTests
         Scalar(reopened, "SELECT name FROM tabs;").Should().Be("Stash");
     }
 
-    /// <summary>初めて開くのが同時になっても、スキーマは 1 回だけ作る。</summary>
+    /// <summary>初めて開くのが同時になっても、スキーマは1回だけ作る。</summary>
     [Fact]
     public async Task Open_初めて開くのが同時でも一度だけ作る()
     {
@@ -123,7 +123,7 @@ public class StashDatabaseFaultTests
     }
 
     /// <summary>
-    /// 値を 1 つ返す SQL を実行する。
+    /// 値を1つ返す SQL を実行する。
     /// </summary>
     /// <param name="connection">接続。</param>
     /// <param name="sql">SQL。</param>

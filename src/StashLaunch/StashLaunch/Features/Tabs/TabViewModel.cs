@@ -23,7 +23,7 @@ public enum TabKind
 }
 
 /// <summary>
-/// タブの見出し 1 つの ViewModel。
+/// タブの見出し1つの ViewModel。
 /// </summary>
 public sealed class TabViewModel : IDisposable
 {
@@ -62,7 +62,7 @@ public sealed class TabViewModel : IDisposable
     /// <summary>消せるかどうか。最初からある「Stash」タブと、自動のタブは消せない。</summary>
     public bool CanDelete => IsManual && Id != StashDatabase.DefaultTabId;
 
-    /// <summary>名前の前に出す文字(Segoe Fluent Icons)。無ければ空。</summary>
+    /// <summary>名前の前に出す文字(Segoe Fluent Icons)。なければ空。</summary>
     public string Glyph => Kind switch
     {
         TabKind.Frequent => "\uE945",

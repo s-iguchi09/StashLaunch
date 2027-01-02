@@ -3,7 +3,7 @@ using StashLaunch.Features.StashBoard;
 namespace StashLaunch.Features.AppIndexing;
 
 /// <summary>
-/// 検索の索引に入れた 1 件。アプリ、ファイル、フォルダのどれか。
+/// 検索の索引に入れた1件。アプリ、ファイル、フォルダのどれか。
 /// </summary>
 /// <param name="Kind">種類。</param>
 /// <param name="Target">起動する対象(パスか、アプリの「shell:AppsFolder\」で始まる名前)。</param>

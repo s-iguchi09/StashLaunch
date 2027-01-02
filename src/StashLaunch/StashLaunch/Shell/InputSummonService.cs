@@ -9,7 +9,7 @@ using System.Windows.Threading;
 namespace StashLaunch.Shell;
 
 /// <summary>
-/// Ctrl の 2 回押し、ホイールクリック、デスクトップのダブルクリックを知らせる。設定で使うようにしたものだけを受け取る。
+/// Ctrl の2回押し、ホイールクリック、デスクトップのダブルクリックを知らせる。設定で使うようにしたものだけを受け取る。
 /// </summary>
 /// <remarks>
 /// キーやマウスのフックは使わない。フックは、入力のたびにこのアプリの処理を待たせるため、カーソルやキーが遅れるおそれがある。
@@ -25,7 +25,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     /// <summary>
     /// 入力してから処理するまでに、これより長くかかった入力は数えない(ミリ秒)。
     /// 押しているキーやカーソルの位置は今のものしか読めず、遅れると入力したときのものと違ってしまうため。
-    /// 応えないエクスプローラーを待った後で、溜まっていた操作の窓が急に出るのも防ぐ。
+    /// 応えないエクスプローラーを待った後で、溜まっていた操作のウィンドウが急に出るのも防ぐ。
     /// </summary>
     private const int MaxDelay = 100;
 
@@ -36,7 +36,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     /// <summary>呼び出しの操作をしたことの通知元。</summary>
     private readonly Subject<InputSummon> _summoned = new();
 
-    /// <summary>Ctrl の 2 回押しの判断。</summary>
+    /// <summary>Ctrl の2回押しの判断。</summary>
     private readonly DoubleTapDetector _doubleTap = new();
 
     /// <summary>Ctrl のほかに押しているキー。</summary>
@@ -53,7 +53,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     /// <summary>入力を受け取るスレッド。使う設定に初めてなったときに作る。</summary>
     private Dispatcher? _dispatcher;
 
-    /// <summary>入力を受け取る窓。受け取るスレッドだけで使う。</summary>
+    /// <summary>入力を受け取るウィンドウ。受け取るスレッドだけで使う。</summary>
     private HwndSource? _source;
 
     /// <summary>受け取る操作。受け取るスレッドだけで使う。</summary>
@@ -132,7 +132,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
             _wheelClick.Cancel();
             _desktopClick.Cancel();
 
-            // Ctrl を押しながらのクリックを見分けるため、Ctrl の 2 回押しだけを使うときもマウスを受け取る
+            // Ctrl を押しながらのクリックを見分けるため、Ctrl の2回押しだけを使うときもマウスを受け取る
             var isRegistered = RegisterDevice(User32.HID_USAGE_GENERIC_MOUSE, gestures != default)
                 & RegisterDevice(User32.HID_USAGE_GENERIC_KEYBOARD, gestures.DoubleTap);
             if (isRegistered)
@@ -167,7 +167,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     /// <summary>
     /// メッセージを処理する。
     /// </summary>
-    /// <param name="window">窓のハンドル。</param>
+    /// <param name="window">ウィンドウのハンドル。</param>
     /// <param name="message">メッセージの番号。</param>
     /// <param name="wParam">追加の情報。</param>
     /// <param name="lParam">入力のハンドル。</param>
@@ -202,14 +202,14 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     }
 
     /// <summary>
-    /// キーの入力から、Ctrl の 2 回押しを見つける。
+    /// キーの入力から、Ctrl の2回押しを見つける。
     /// </summary>
     /// <param name="key">キーの入力。</param>
     /// <param name="time">入力の時刻(ミリ秒)。</param>
     /// <param name="isLate">入力してから時間が経っているかどうか。</param>
     private void OnKey(RawKeyboard key, int time, bool isLate)
     {
-        // 0xFF は、特別なキーの前に Windows が足す、対応するキーの無い入力
+        // 0xFF は、特別なキーの前に Windows が足す、対応するキーのない入力
         if (key.VirtualKey == 0xFF)
             return;
 
@@ -273,7 +273,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
         var primaryDown = isSwapped ? User32.RI_MOUSE_RIGHT_BUTTON_DOWN : User32.RI_MOUSE_LEFT_BUTTON_DOWN;
         var primaryUp = isSwapped ? User32.RI_MOUSE_RIGHT_BUTTON_UP : User32.RI_MOUSE_LEFT_BUTTON_UP;
 
-        // 1 つの入力に、ほかのボタンやホイールの操作も入っていることがある。そのときは数えないよう、全体が一致するかを見る
+        // 1つの入力に、ほかのボタンやホイールの操作も入っていることがある。そのときは数えないよう、全体が一致するかを見る
         if (_gestures.WheelClick)
         {
             if (flags == User32.RI_MOUSE_MIDDLE_BUTTON_DOWN && !IsMouseButtonPressed(except: User32.VK_MBUTTON))
@@ -286,7 +286,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
 
         if (_gestures.DesktopDoubleClick)
         {
-            // アイコンのダブルクリックで開いた窓に隠れる前に調べられるよう、放したときではなく押したときに調べる
+            // アイコンのダブルクリックで開いたウィンドウに隠れる前に調べられるよう、放したときではなく押したときに調べる
             var primaryKey = isSwapped ? User32.VK_RBUTTON : User32.VK_LBUTTON;
             if (flags == primaryDown && !IsMouseButtonPressed(primaryKey) && DesktopHitTest.IsEmpty(cursor))
                 _desktopClick.Press(time, cursor.X, cursor.Y);
@@ -336,7 +336,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     /// <summary>
     /// マウスのボタンのどれかを押しているかどうかを返す。
     /// </summary>
-    /// <param name="except">除くボタンの仮想キー。無ければ 0。</param>
+    /// <param name="except">除くボタンの仮想キー。なければ 0。</param>
     /// <returns>押していれば <see langword="true"/>。</returns>
     private static bool IsMouseButtonPressed(int except) =>
         MouseButtons.Any(button => button != except && IsPressed(button));
@@ -351,7 +351,7 @@ public sealed class InputSummonService(ILogger<InputSummonService> logger) : IDi
     /// <summary>
     /// 受け取る操作。
     /// </summary>
-    /// <param name="DoubleTap">Ctrl の 2 回押し。</param>
+    /// <param name="DoubleTap">Ctrl の2回押し。</param>
     /// <param name="WheelClick">ホイールクリック。</param>
     /// <param name="DesktopDoubleClick">デスクトップのダブルクリック。</param>
     private readonly record struct Gestures(bool DoubleTap, bool WheelClick, bool DesktopDoubleClick);

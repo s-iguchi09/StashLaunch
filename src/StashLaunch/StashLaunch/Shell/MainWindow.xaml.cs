@@ -3,14 +3,14 @@ using System.Windows;
 namespace StashLaunch.Shell;
 
 /// <summary>
-/// ランチャーの窓。
+/// ランチャーのウィンドウ。
 /// </summary>
 public partial class MainWindow : Window
 {
     /// <summary>
-    /// 窓を初期化し、ViewModel を DataContext に設定する。
+    /// ウィンドウを初期化し、ViewModel を DataContext に設定する。
     /// </summary>
-    /// <param name="viewModel">窓の ViewModel。</param>
+    /// <param name="viewModel">ウィンドウの ViewModel。</param>
     public MainWindow(MainWindowViewModel viewModel)
     {
         InitializeComponent();

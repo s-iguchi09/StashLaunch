@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace StashLaunch.Shared.Interop;
 
 /// <summary>
-/// user32.dll などの、窓と入力に関わる関数。
+/// user32.dll などの、ウィンドウと入力に関わる関数。
 /// </summary>
 internal static class User32
 {
@@ -49,13 +49,13 @@ internal static class User32
     /// <summary>SetWindowPos: アクティブにしない。</summary>
     public const uint SWP_NOACTIVATE = 0x0010;
 
-    /// <summary>MonitorFromPoint: 該当する画面が無ければ最も近い画面を返す。</summary>
+    /// <summary>MonitorFromPoint: 該当する画面がなければ最も近い画面を返す。</summary>
     public const uint MONITOR_DEFAULTTONEAREST = 2;
 
-    /// <summary>MonitorFromPoint: 該当する画面が無ければプライマリ画面を返す。</summary>
+    /// <summary>MonitorFromPoint: 該当する画面がなければプライマリ画面を返す。</summary>
     public const uint MONITOR_DEFAULTTOPRIMARY = 1;
 
-    /// <summary>MonitorFromPoint: 該当する画面が無ければ 0 を返す。</summary>
+    /// <summary>MonitorFromPoint: 該当する画面がなければ 0 を返す。</summary>
     public const uint MONITOR_DEFAULTTONULL = 0;
 
     /// <summary>マウスの左ボタン。</summary>
@@ -91,20 +91,20 @@ internal static class User32
     /// <summary>Raw Input が届いた通知。</summary>
     public const int WM_INPUT = 0x00FF;
 
-    /// <summary>メッセージを受け取るだけの窓の親。</summary>
+    /// <summary>メッセージを受け取るだけのウィンドウの親。</summary>
     public const nint HWND_MESSAGE = -3;
 
-    /// <summary>前面の窓の切り替えを止める。</summary>
+    /// <summary>前面のウィンドウの切り替えを止める。</summary>
     public const uint LSFW_LOCK = 1;
 
-    /// <summary>前面の窓の切り替えを、またできるようにする。</summary>
+    /// <summary>前面のウィンドウの切り替えを、またできるようにする。</summary>
     public const uint LSFW_UNLOCK = 2;
 
     /// <summary>
-    /// アプリが前面の窓を切り替えられないようにする。止めている間も、利用者が Alt を押すか窓をクリックすれば解ける。
+    /// アプリが前面のウィンドウを切り替えられないようにする。止めている間も、利用者が Alt を押すかウィンドウをクリックすれば解ける。
     /// </summary>
     /// <param name="lockCode">止めるか、解くか。</param>
-    /// <returns>変えられたら <see langword="true"/>。前面に出る権利が無いと失敗する。</returns>
+    /// <returns>変えられたら <see langword="true"/>。前面に出る権利がないと失敗する。</returns>
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool LockSetForegroundWindow(uint lockCode);
@@ -169,32 +169,32 @@ internal static class User32
     /// <summary>GetSystemMetrics: ダブルクリックとみなす高さ。</summary>
     public const int SM_CYDOUBLECLK = 37;
 
-    /// <summary>GetAncestor: 親をたどった、いちばん外の窓。</summary>
+    /// <summary>GetAncestor: 親をたどった、いちばん外のウィンドウ。</summary>
     public const uint GA_ROOT = 2;
 
     /// <summary>GetWindowLongPtr: スタイル。</summary>
     public const int GWL_STYLE = -16;
 
-    /// <summary>スタイル: 最大化している窓。</summary>
+    /// <summary>スタイル: 最大化しているウィンドウ。</summary>
     public const long WS_MAXIMIZE = 0x01000000;
 
-    /// <summary>スタイル: タイトルバーのある窓。</summary>
+    /// <summary>スタイル: タイトルバーのあるウィンドウ。</summary>
     public const long WS_CAPTION = 0x00C00000;
 
     /// <summary>GetWindowLongPtr: 拡張スタイル。</summary>
     public const int GWL_EXSTYLE = -20;
 
-    /// <summary>拡張スタイル: タスクバーと Alt+Tab に出さない窓。</summary>
+    /// <summary>拡張スタイル: タスクバーと Alt+Tab に出さないウィンドウ。</summary>
     public const long WS_EX_TOOLWINDOW = 0x80;
 
-    /// <summary>拡張スタイル: タスクバーに出す窓。</summary>
+    /// <summary>拡張スタイル: タスクバーに出すウィンドウ。</summary>
     public const long WS_EX_APPWINDOW = 0x40000;
 
-    /// <summary>窓の属性を返す。</summary>
+    /// <summary>ウィンドウの属性を返す。</summary>
     [DllImport("user32.dll", SetLastError = true)]
     public static extern nint GetWindowLongPtrW(nint window, int index);
 
-    /// <summary>窓の属性を変える。</summary>
+    /// <summary>ウィンドウの属性を変える。</summary>
     [DllImport("user32.dll", SetLastError = true)]
     public static extern nint SetWindowLongPtrW(nint window, int index, nint value);
 
@@ -212,41 +212,41 @@ internal static class User32
     [DllImport("user32.dll")]
     public static extern nint GetKeyboardLayout(uint thread);
 
-    /// <summary>指定した配列で、スキャンコードと仮想キーコードを変換する。対応するものが無ければ 0 を返す。</summary>
+    /// <summary>指定した配列で、スキャンコードと仮想キーコードを変換する。対応するものがなければ 0 を返す。</summary>
     [DllImport("user32.dll")]
     public static extern uint MapVirtualKeyExW(uint code, uint mapType, nint layout);
 
-    /// <summary>指定した配列で、キーを押したときの文字を返す。戻り値は文字の数。デッドキーなら負の値、文字が無ければ 0。</summary>
+    /// <summary>指定した配列で、キーを押したときの文字を返す。戻り値は文字の数。デッドキーなら負の値、文字がなければ 0。</summary>
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int ToUnicodeEx(uint virtualKey, uint scanCode, byte[] keyState, [Out] char[] buffer, int bufferLength, uint flags, nint layout);
 
-    /// <summary>前面の窓を返す。</summary>
+    /// <summary>前面のウィンドウを返す。</summary>
     [DllImport("user32.dll")]
     public static extern nint GetForegroundWindow();
 
-    /// <summary>窓を前面に出す。</summary>
+    /// <summary>ウィンドウを前面に出す。</summary>
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetForegroundWindow(nint window);
 
-    /// <summary>指定したプロセスが窓を前面に出すことを許可する。</summary>
+    /// <summary>指定したプロセスがウィンドウを前面に出すことを許可する。</summary>
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool AllowSetForegroundWindow(uint processId);
 
-    /// <summary>窓を作ったプロセスを調べる。</summary>
+    /// <summary>ウィンドウを作ったプロセスを調べる。</summary>
     [DllImport("user32.dll")]
     public static extern uint GetWindowThreadProcessId(nint window, out uint processId);
 
-    /// <summary>窓のクラス名を調べる。終端の文字を除いた長さを返す。</summary>
+    /// <summary>ウィンドウのクラス名を調べる。終端の文字を除いた長さを返す。</summary>
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern int GetClassNameW(nint window, [Out] char[] name, int length);
 
-    /// <summary>タイトルから窓を探す。指定した窓の次から探す。</summary>
+    /// <summary>タイトルからウィンドウを探す。指定したウィンドウの次から探す。</summary>
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern nint FindWindowExW(nint parent, nint childAfter, string? className, string? windowName);
 
-    /// <summary>窓のタイトルを変える。</summary>
+    /// <summary>ウィンドウのタイトルを変える。</summary>
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetWindowTextW(nint window, string text);
@@ -260,12 +260,12 @@ internal static class User32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool PostMessageW(nint window, uint message, nint wParam, nint lParam);
 
-    /// <summary>窓の位置と大きさを変える。</summary>
+    /// <summary>ウィンドウの位置と大きさを変える。</summary>
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetWindowPos(nint window, nint insertAfter, int x, int y, int width, int height, uint flags);
 
-    /// <summary>窓の DPI を返す。</summary>
+    /// <summary>ウィンドウの DPI を返す。</summary>
     [DllImport("user32.dll")]
     public static extern uint GetDpiForWindow(nint window);
 
@@ -278,15 +278,15 @@ internal static class User32
     [DllImport("user32.dll")]
     public static extern short GetAsyncKeyState(int virtualKey);
 
-    /// <summary>座標にある窓を返す。</summary>
+    /// <summary>座標にあるウィンドウを返す。</summary>
     [DllImport("user32.dll")]
     public static extern nint WindowFromPoint(NativePoint point);
 
-    /// <summary>窓の親をたどる。</summary>
+    /// <summary>ウィンドウの親をたどる。</summary>
     [DllImport("user32.dll")]
     public static extern nint GetAncestor(nint window, uint flags);
 
-    /// <summary>窓のある画面を返す。</summary>
+    /// <summary>ウィンドウのある画面を返す。</summary>
     [DllImport("user32.dll")]
     public static extern nint MonitorFromWindow(nint window, uint flags);
 
@@ -318,7 +318,7 @@ internal static class User32
     [DllImport("user32.dll", SetLastError = true)]
     public static extern uint SendInput(uint count, [In] MouseInput[] inputs, int size);
 
-    /// <summary>窓の範囲を画面の座標で読む。</summary>
+    /// <summary>ウィンドウの範囲を画面の座標で読む。</summary>
     [DllImport("user32.dll")]
     public static extern bool GetWindowRect(nint window, out NativeRect rect);
 
@@ -398,7 +398,7 @@ internal struct MouseInput
 }
 
 /// <summary>
-/// Raw Input を受け取る機器の種類と、受け取る窓。
+/// Raw Input を受け取る機器の種類と、受け取るウィンドウ。
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct RawInputDevice
@@ -412,7 +412,7 @@ internal struct RawInputDevice
     /// <summary>受け取り方。</summary>
     public uint Flags;
 
-    /// <summary>受け取る窓。</summary>
+    /// <summary>受け取るウィンドウ。</summary>
     public nint Target;
 }
 
@@ -507,7 +507,7 @@ internal struct RawInputBody
 }
 
 /// <summary>
-/// Raw Input の 1 回の入力。
+/// Raw Input の1回の入力。
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct RawInput

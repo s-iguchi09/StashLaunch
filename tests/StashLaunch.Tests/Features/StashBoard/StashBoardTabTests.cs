@@ -14,9 +14,9 @@ namespace StashLaunch.Tests.Features.StashBoard;
 /// </summary>
 public class StashBoardTabTests
 {
-    /// <summary>タブを足すと開いて名前を変え始め、確定した名前を保存する。</summary>
+    /// <summary>タブを追加すると開いて名前を変え始め、確定した名前を保存する。</summary>
     [Fact]
-    public async Task AddTab_足したタブを開いて名前を変え始める()
+    public async Task AddTab_追加したタブを開いて名前を変え始める()
     {
         using var context = new StashTestContext();
         using var board = await CreateLoadedBoardAsync(context);
@@ -37,9 +37,9 @@ public class StashBoardTabTests
         board.Tabs.Select(t => t.Kind).Should().Equal(TabKind.Manual, TabKind.Manual, TabKind.Frequent, TabKind.Recent, TabKind.Category);
     }
 
-    /// <summary>タブを足したときも、名前を変えたときも、保存した後に知らせる。</summary>
+    /// <summary>タブを追加したときも、名前を変えたときも、保存した後に知らせる。</summary>
     [Fact]
-    public async Task TabsChanged_足したときと名前を変えたときに知らせる()
+    public async Task TabsChanged_追加したときと名前を変えたときに知らせる()
     {
         using var context = new StashTestContext();
         using var board = await CreateLoadedBoardAsync(context);
@@ -79,7 +79,7 @@ public class StashBoardTabTests
         (await context.TargetsAsync()).Should().Equal(file);
     }
 
-    /// <summary>終わらない操作があっても、上限まで待ったらあきらめる。操作が無ければすぐ完了する。</summary>
+    /// <summary>終わらない操作があっても、上限まで待ったらあきらめる。操作がなければすぐ完了する。</summary>
     [Fact]
     public async Task WaitUntilSettled_終わらなければあきらめる()
     {
@@ -154,7 +154,7 @@ public class StashBoardTabTests
         TargetsOf(board).Should().BeEmpty();
         Execute(third.SendHereCommand, oldTile);
         await WaitUntilAsync(() => TargetsOf(board).Count == 1);
-        // 操作は 1 つずつ順に行うので、後ろに入れた登録が見えれば、送る操作も終わっている
+        // 操作は1つずつ順に行うので、後ろに入れた登録が見えれば、送る操作も終わっている
         Execute(board.DropCommand, new StashDrop(1, [context.CreateFile("b.txt")], null));
         await WaitUntilAsync(() => TargetsOf(board).Count == 2);
 
@@ -219,7 +219,7 @@ public class StashBoardTabTests
         TargetsOf(board).Should().Equal(paths);
     }
 
-    /// <summary>すべて外してからタブを消し、続けて 2 回元に戻すと、戻したタブに項目も戻る。</summary>
+    /// <summary>すべて外してからタブを消し、続けて2回元に戻すと、戻したタブに項目も戻る。</summary>
     [Fact]
     public async Task ClearTab_と_DeleteTab_を続けて元に戻す()
     {
@@ -254,7 +254,7 @@ public class StashBoardTabTests
 
         Execute(board.MoveTabRightCommand, first);
         Execute(board.MoveTabRightCommand, first);
-        // 操作は 1 つずつ順に行うので、後ろに入れた登録が終われば、動かした後の読み込みも終わっている
+        // 操作は1つずつ順に行うので、後ろに入れた登録が終われば、動かした後の読み込みも終わっている
         await StashAsync(context, board, "x.txt");
         var tabs = await context.Mediator.QueryAsync(new GetTabsQuery());
 
@@ -301,7 +301,7 @@ public class StashBoardTabTests
 
     /// <summary>「よく使う」の項目を起動でき、別のタブへ登録できる。</summary>
     [Fact]
-    public async Task Frequent_の項目を起動しタブに追加する()
+    public async Task Frequent_の項目を起動しタブに登録する()
     {
         using var context = new StashTestContext();
         context.Index.Replace(IndexerService.AppsSource, [new(StashItemKind.App, @"shell:AppsFolder\One", "One", string.Empty)]);
@@ -398,7 +398,7 @@ public class StashBoardTabTests
         board.Tiles[board.SelectedIndex.Value].Item!.Target.Should().Be(@"shell:AppsFolder\B");
     }
 
-    /// <summary>Ctrl + Tab は端で反対側へ回り、Ctrl + 数字はその位置のタブを開く。</summary>
+    /// <summary>Ctrl+Tab は端で反対側へ回り、Ctrl+数字はその位置のタブを開く。</summary>
     [Fact]
     public async Task CycleTab_端で回る()
     {
@@ -416,7 +416,7 @@ public class StashBoardTabTests
         last.Should().Be(TabKind.Category);
         second.Should().Be(TabKind.Frequent);
         board.CurrentTab.Value.Id.Should().Be(StashDatabase.DefaultTabId);
-        // 切り替えるたびの読み込みが終わってから片付ける。後ろに登録を 1 つ入れ、それが終われば、先の読み込みも済んでいる
+        // 切り替えるたびの読み込みが終わってから片付ける。後ろに登録を1つ入れ、それが終われば、先の読み込みも済んでいる
         Execute(board.DropCommand, new StashDrop(0, [context.CreateFile("a.txt")], null));
         await WaitUntilAsync(() => TargetsOf(board).Count == 1);
     }
@@ -536,7 +536,7 @@ public class StashBoardTabTests
     }
 
     /// <summary>
-    /// キーを使える状態のグリッドを作り、読み込む。この後は、テストもグリッドも 1 つずつ順に動く。
+    /// キーを使える状態のグリッドを作り、読み込む。この後は、テストもグリッドも1つずつ順に動く。
     /// </summary>
     /// <param name="context">テストの環境。</param>
     /// <returns>グリッド。</returns>
@@ -550,10 +550,10 @@ public class StashBoardTabTests
     }
 
     /// <summary>
-    /// タブを足し、開くまで待つ。
+    /// タブを追加し、開くまで待つ。
     /// </summary>
     /// <param name="board">グリッド。</param>
-    /// <returns>足したタブ。</returns>
+    /// <returns>追加したタブ。</returns>
     private static async Task<TabViewModel> AddTabAsync(StashBoardViewModel board)
     {
         var count = board.Tabs.Count;
@@ -615,7 +615,7 @@ public class StashBoardTabTests
         board.Tiles.Where(t => !t.IsEmpty).Select(t => t.Item!.Target).ToList();
 
     /// <summary>
-    /// 条件が満たされるまで待つ。10 秒で打ち切る。
+    /// 条件が満たされるまで待つ。10秒で打ち切る。
     /// </summary>
     /// <param name="condition">条件。</param>
     /// <returns>待ち終わり。</returns>

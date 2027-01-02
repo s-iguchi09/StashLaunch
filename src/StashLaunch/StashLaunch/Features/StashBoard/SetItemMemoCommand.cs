@@ -24,7 +24,7 @@ public sealed class SetItemMemoCommandHandler(StashDatabase database) : ICommand
     /// </summary>
     /// <param name="command">要求。</param>
     /// <param name="cancellationToken">中断の通知。</param>
-    /// <returns>書き換えたら <see langword="true"/>。項目が無ければ <see langword="false"/>。</returns>
+    /// <returns>書き換えたら <see langword="true"/>。項目がなければ <see langword="false"/>。</returns>
     public ValueTask<bool> HandleAsync(SetItemMemoCommand command, CancellationToken cancellationToken) =>
         new(Task.Run(() => Write(command.ItemId, Normalize(command.Memo)), cancellationToken));
 

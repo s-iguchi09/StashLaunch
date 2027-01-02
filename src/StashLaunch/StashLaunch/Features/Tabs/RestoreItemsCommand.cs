@@ -5,7 +5,7 @@ using StashLaunch.Shared.Persistence;
 namespace StashLaunch.Features.Tabs;
 
 /// <summary>
-/// 一括片付けで外した項目を、元のタブの元の位置へ戻す要求。
+/// すべて外す操作で外した項目を、元のタブの元の位置へ戻す要求。
 /// </summary>
 /// <param name="TabId">戻す先のタブの ID。</param>
 /// <param name="Items">外した項目(元の位置を含む)。</param>
@@ -21,7 +21,7 @@ public sealed class RestoreItemsCommandHandler(StashDatabase database, TimeProvi
     /// <summary>
     /// 項目を新しい ID で登録し直し、元の位置に差し込む。同じ対象をもう登録し直していたら、それを元の位置へ動かす。
     /// </summary>
-    /// <returns>戻したら <see langword="true"/>。タブが消されていたら <see langword="false"/>。</returns>
+    /// <returns>戻したら <see langword="true"/>。タブが削除されていたら <see langword="false"/>。</returns>
     public ValueTask<bool> HandleAsync(RestoreItemsCommand command, CancellationToken cancellationToken) =>
         new(Task.Run(() => Restore(command), cancellationToken));
 

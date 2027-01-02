@@ -32,7 +32,7 @@ public sealed class ShellHost : IDisposable
     private ShellHost(IHost host) => _host = host;
 
     /// <summary>
-    /// 1つ目の起動なら常駐を始める。2つ目なら1つ目の窓を出すよう頼み、何も始めない。
+    /// 1つ目の起動なら常駐を始める。2つ目なら1つ目のウィンドウを開くよう頼み、何も始めない。
     /// </summary>
     /// <param name="application">アプリケーション。</param>
     /// <param name="arguments">コマンドラインの引数。</param>
@@ -44,7 +44,7 @@ public sealed class ShellHost : IDisposable
 
         var paths = AppPaths.FromEnvironment();
 
-        // 右クリックメニューから常駐だけを頼まれたときは、すでに常駐していれば窓を出さずに終わる
+        // 右クリックメニューから常駐だけを頼まれたときは、すでに常駐していればウィンドウを開かずに終わる
         var background = arguments.Contains(ShellExtension.RegisterProtocol.BackgroundArgument, StringComparer.OrdinalIgnoreCase);
         var singleInstance = SingleInstanceGuard.AcquireOrNotify(paths, requestsShow: !background);
         if (singleInstance is null)
@@ -54,7 +54,7 @@ public sealed class ShellHost : IDisposable
         var recorder = host.Services.GetRequiredService<UnhandledExceptionRecorder>();
         recorder.Attach(application);
 
-        // WpfProviderInitializer は使わない。画面の更新のたびに知らせを受ける仕組みも入り、窓を隠していても描画が続いて CPU を使うため
+        // WpfProviderInitializer は使わない。画面の更新のたびに知らせを受ける仕組みも入り、ウィンドウを隠していても描画が続いて CPU を使うため
         ObservableSystem.RegisterUnhandledExceptionHandler(recorder.Record);
         ObservableSystem.DefaultTimeProvider = new WpfDispatcherTimeProvider();
 

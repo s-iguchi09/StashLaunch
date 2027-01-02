@@ -33,7 +33,7 @@ public class ScreenPlaceFinderTests
     public void Find_隅と端を見分ける(int x, int y, ScreenPlace expected) =>
         ScreenPlaceFinder.Find(Main, x, y, (_, _) => false).Should().Be(expected);
 
-    /// <summary>隣の画面へ通り抜けられる端は数えない。隣の画面が無い高さの端は数える。</summary>
+    /// <summary>隣の画面へ通り抜けられる端は数えない。隣の画面がない高さの端は数える。</summary>
     [Theory]
     [InlineData(0, 700, ScreenPlace.None)]
     [InlineData(0, 100, ScreenPlace.Left)]

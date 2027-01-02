@@ -55,9 +55,9 @@ public sealed class ClassicContextMenuTests : IDisposable
         other.IsRegistered().Should().BeFalse();
     }
 
-    /// <summary>フォルダが無くなった登録は、無くなったとみなして外す。</summary>
+    /// <summary>フォルダがなくなった登録は、なくなったとみなして外す。</summary>
     [Fact]
-    public void Unregister_フォルダが無くなった登録は外す()
+    public void Unregister_フォルダがなくなった登録は外す()
     {
         var gone = new ClassicContextMenu(Path.Combine(_registry.Directory.FullName, "存在しない"), _registry.Root);
         gone.Register();

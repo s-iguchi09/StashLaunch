@@ -21,7 +21,7 @@ public sealed class ExitApplicationCommandHandler : ICommandHandler<ExitApplicat
     /// <summary>操作の入り口。</summary>
     private readonly IShellIntake _intake;
 
-    /// <summary>ランチャーの窓。</summary>
+    /// <summary>ランチャーのウィンドウ。</summary>
     private readonly ILauncherWindow _window;
 
     /// <summary>受け付けた変更が終わるまで、指定の長さまで待つ処理。残っていれば <see langword="false"/> を返す。</summary>
@@ -38,8 +38,8 @@ public sealed class ExitApplicationCommandHandler : ICommandHandler<ExitApplicat
     /// </summary>
     /// <param name="application">終了するアプリケーション。</param>
     /// <param name="intake">操作の入り口。</param>
-    /// <param name="window">ランチャーの窓。</param>
-    /// <param name="viewModel">ランチャーの窓の ViewModel。</param>
+    /// <param name="window">ランチャーのウィンドウ。</param>
+    /// <param name="viewModel">ランチャーのウィンドウの ViewModel。</param>
     /// <param name="logger">ログの出力先。</param>
     public ExitApplicationCommandHandler(
         Application application,
@@ -55,7 +55,7 @@ public sealed class ExitApplicationCommandHandler : ICommandHandler<ExitApplicat
     /// 待つ処理と終了する処理を指定して初期化する。
     /// </summary>
     /// <param name="intake">操作の入り口。</param>
-    /// <param name="window">ランチャーの窓。</param>
+    /// <param name="window">ランチャーのウィンドウ。</param>
     /// <param name="waitForEdits">受け付けた変更が終わるまで待つ処理。</param>
     /// <param name="shutdown">アプリを終了する処理。</param>
     /// <param name="logger">ログの出力先。</param>

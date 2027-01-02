@@ -9,7 +9,7 @@ using System.Reflection;
 namespace StashLaunch.Features.Settings;
 
 /// <summary>
-/// 設定の窓の ViewModel。変えた値はすぐに保存し、設定を使う画面へ反映する。
+/// 設定画面の ViewModel。変えた値はすぐに保存し、設定を使う所へ反映する。
 /// </summary>
 public sealed class SettingsViewModel : IDisposable
 {
@@ -22,13 +22,13 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>フォルダを選ばせるダイアログ。</summary>
     private readonly IFolderPicker _folderPicker;
 
-    /// <summary>設定の変え方の通知元。変えた順に 1 つずつ保存する。</summary>
+    /// <summary>設定の変え方の通知元。変えた順に1つずつ保存する。</summary>
     private readonly Subject<Func<AppSettings, AppSettings>> _changes = new();
 
     /// <summary>保存を待っている変更の数。</summary>
     private int _pendingSaves;
 
-    /// <summary>保存を待っている変更が無くなったときに完了する。<see cref="FlushAsync"/> で待つのに使う。</summary>
+    /// <summary>保存を待っている変更がなくなったときに完了する。<see cref="FlushAsync"/> で待つのに使う。</summary>
     private TaskCompletionSource? _idle;
 
     /// <summary>まとめて破棄するものの一覧。</summary>
@@ -189,7 +189,7 @@ public sealed class SettingsViewModel : IDisposable
         new(Settings.InitialTab.LastOpened, "前に開いていたタブ"),
     ];
 
-    /// <summary>窓を出す位置の選択肢。</summary>
+    /// <summary>ウィンドウを開く位置の選択肢。</summary>
     public IReadOnlyList<SettingsChoice<WindowPosition>> WindowPositionChoices { get; } =
     [
         new(Settings.WindowPosition.CursorMonitorCenter, "カーソルのある画面の中央"),
@@ -197,7 +197,7 @@ public sealed class SettingsViewModel : IDisposable
         new(Settings.WindowPosition.NearCursor, "カーソルの近く"),
     ];
 
-    /// <summary>窓を出すホットキー。「Ctrl+Alt+S」のように書く。</summary>
+    /// <summary>ウィンドウを開くホットキー。「Ctrl+Alt+S」のように書く。</summary>
     public BindableReactiveProperty<string> ShowHotkey { get; }
 
     /// <summary>ホットキーの書き方が正しくないときのお知らせ。正しければ空。</summary>
@@ -209,7 +209,7 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>登録するホットキーを使えないときのお知らせ。使えれば空。</summary>
     public BindableReactiveProperty<string> StashHotkeyError { get; }
 
-    /// <summary>保存できなかったときなどのお知らせ。無ければ空。</summary>
+    /// <summary>保存できなかったときなどのお知らせ。なければ空。</summary>
     public BindableReactiveProperty<string> Message { get; }
 
     /// <summary>表示形式。</summary>
@@ -227,28 +227,28 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>マスの下に名前を出すかどうか。</summary>
     public BindableReactiveProperty<bool> ShowLabels { get; }
 
-    /// <summary>窓を出したときに開くタブ。</summary>
+    /// <summary>ウィンドウを開いたときに開くタブ。</summary>
     public BindableReactiveProperty<InitialTab> InitialTab { get; }
 
-    /// <summary>窓を出す位置。</summary>
+    /// <summary>ウィンドウを開く位置。</summary>
     public BindableReactiveProperty<WindowPosition> WindowPosition { get; }
 
-    /// <summary>Ctrl を続けて 2 回押したら窓を出し入れするかどうか。</summary>
+    /// <summary>Ctrl を続けて2回押したらウィンドウの表示を切り替えるかどうか。</summary>
     public BindableReactiveProperty<bool> SummonByDoubleTap { get; }
 
-    /// <summary>ホイールをクリックしたら窓を出すかどうか。</summary>
+    /// <summary>ホイールをクリックしたらウィンドウを開くかどうか。</summary>
     public BindableReactiveProperty<bool> SummonByWheelClick { get; }
 
-    /// <summary>デスクトップの何も無い所をダブルクリックしたら窓を出すかどうか。</summary>
+    /// <summary>デスクトップの何もない所をダブルクリックしたらウィンドウを開くかどうか。</summary>
     public BindableReactiveProperty<bool> SummonByDesktopDoubleClick { get; }
 
-    /// <summary>カーソルを画面の隅や端で止めたら窓を出すかどうか。</summary>
+    /// <summary>カーソルを画面の隅や端で止めたらウィンドウを開くかどうか。</summary>
     public BindableReactiveProperty<bool> SummonByMouse { get; }
 
-    /// <summary>窓を出す隅と端の選択肢。</summary>
+    /// <summary>ウィンドウを開く隅と端の選択肢。</summary>
     public IReadOnlyList<SummonPlaceChoice> SummonPlaces { get; }
 
-    /// <summary>ほかの窓を選んだら自動で隠すかどうか。</summary>
+    /// <summary>ほかのウィンドウを選んだら自動で隠すかどうか。</summary>
     public BindableReactiveProperty<bool> AutoHide { get; }
 
     /// <summary>コピーした項目を登録するボタンを出すかどうか。</summary>
@@ -266,7 +266,7 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>Windows の起動時に始めるかどうか。</summary>
     public BindableReactiveProperty<bool> StartsWithWindows { get; }
 
-    /// <summary>Windows の起動時に始める設定を変えられなかったときのお知らせ。無ければ空。</summary>
+    /// <summary>Windows の起動時に始める設定を変えられなかったときのお知らせ。なければ空。</summary>
     public BindableReactiveProperty<string> StartupMessage { get; }
 
     /// <summary>新しい版を自動で確かめ、更新するかどうか。</summary>
@@ -287,7 +287,7 @@ public sealed class SettingsViewModel : IDisposable
     /// <summary>検索の対象にするフォルダ。</summary>
     public ObservableCollection<string> IndexFolders { get; }
 
-    /// <summary>検索の対象にするフォルダを選んで足すコマンド。</summary>
+    /// <summary>検索の対象にするフォルダを選んで追加するコマンド。</summary>
     public ReactiveCommand<Unit> AddFolderCommand { get; }
 
     /// <summary>検索の対象からフォルダを外すコマンド。</summary>
@@ -344,7 +344,7 @@ public sealed class SettingsViewModel : IDisposable
     }
 
     /// <summary>
-    /// 窓を出す隅か端の選択肢を作る。選ぶか外したら、すぐ保存する。
+    /// ウィンドウを開く隅か端の選択肢を作る。選ぶか外したら、すぐ保存する。
     /// </summary>
     /// <param name="current">今の設定。</param>
     /// <param name="place">隅か端。</param>
@@ -368,7 +368,7 @@ public sealed class SettingsViewModel : IDisposable
     private int _inputVersion;
 
     /// <summary>
-    /// 最後に保存を試みたときの <see cref="_inputVersion"/>。登録できずに前のキーへ戻されたキーを、窓を閉じるときに保存し直さないために使う。
+    /// 最後に保存を試みたときの <see cref="_inputVersion"/>。登録できずに前のキーへ戻されたキーを、ウィンドウを閉じるときに保存し直さないために使う。
     /// </summary>
     private int _handledVersion;
 
@@ -388,19 +388,19 @@ public sealed class SettingsViewModel : IDisposable
     /// </summary>
     private bool _showingFallback;
 
-    /// <summary>最後に受け付けた、窓を出すホットキー。登録するホットキーと同じキーを受け付けないために使う。</summary>
+    /// <summary>最後に受け付けた、ウィンドウを開くホットキー。登録するホットキーと同じキーを受け付けないために使う。</summary>
     private string _acceptedShowHotkey;
 
-    /// <summary>最後に受け付けた、登録するホットキー。窓を出すホットキーと同じキーを受け付けないために使う。</summary>
+    /// <summary>最後に受け付けた、登録するホットキー。ウィンドウを開くホットキーと同じキーを受け付けないために使う。</summary>
     private string _acceptedStashHotkey;
 
     /// <summary>最後に確かめた、登録するホットキー。まだ確かめていない入力があるかを見分けるのに使う。</summary>
     private string? _handledStashText;
 
-    /// <summary>窓を出すホットキーの入力を、登録するホットキーと同じなので受け付けなかったかどうか。</summary>
+    /// <summary>ウィンドウを開くホットキーの入力を、登録するホットキーと同じなので受け付けなかったかどうか。</summary>
     private bool _isShowHotkeyDuplicate;
 
-    /// <summary>登録するホットキーの入力を、窓を出すホットキーと同じなので受け付けなかったかどうか。</summary>
+    /// <summary>登録するホットキーの入力を、ウィンドウを開くホットキーと同じなので受け付けなかったかどうか。</summary>
     private bool _isStashHotkeyDuplicate;
 
     /// <summary>
@@ -433,9 +433,9 @@ public sealed class SettingsViewModel : IDisposable
     }
 
     /// <summary>
-    /// 入力の後の待ち時間を待たずに、まだ保存を試みていないホットキーを確かめて保存し、保存を待っている変更が無くなるまで待つ。窓を閉じるときに呼ぶ。
+    /// 入力の後の待ち時間を待たずに、まだ保存を試みていないホットキーを確かめて保存し、保存を待っている変更がなくなるまで待つ。ウィンドウを閉じるときに呼ぶ。
     /// </summary>
-    /// <returns>変更をすべて保存できたか、保存するものが無ければ <see langword="true"/>。保存できていない変更が残っていれば <see langword="false"/>。</returns>
+    /// <returns>変更をすべて保存できたか、保存するものがなければ <see langword="true"/>。保存できていない変更が残っていれば <see langword="false"/>。</returns>
     public async Task<bool> FlushAsync()
     {
         if (_handledVersion != _inputVersion)
@@ -530,9 +530,9 @@ public sealed class SettingsViewModel : IDisposable
     }
 
     /// <summary>
-    /// 登録するホットキーが窓を出すホットキーと同じになり、本体が前のキーへ戻したことを知らせる。
-    /// 窓を出すホットキーを変えて空いたキーを登録するほうに入れた後で、窓を出すホットキーが前のキーへ戻ったときなどに起きる。
-    /// 入力欄には断った入力を残し、窓を出すホットキーを変えたら確かめ直す。
+    /// 登録するホットキーがウィンドウを開くホットキーと同じになり、本体が前のキーへ戻したことを知らせる。
+    /// ウィンドウを開くホットキーを変えて空いたキーを登録するほうに入れた後で、ウィンドウを開くホットキーが前のキーへ戻ったときなどに起きる。
+    /// 入力欄には断った入力を残し、ウィンドウを開くホットキーを変えたら確かめ直す。
     /// </summary>
     /// <param name="fallback">使えなかったキーと、戻したキー。</param>
     private void ShowStashFallback(HotkeyFallback fallback)
@@ -541,7 +541,7 @@ public sealed class SettingsViewModel : IDisposable
             return;
 
         _acceptedStashHotkey = fallback.Restored;
-        // 知らせが届くまでに窓を出すホットキーが変わっていれば、もう同じキーではない
+        // 知らせが届くまでにウィンドウを開くホットキーが変わっていれば、もう同じキーではない
         if (fallback.Failed != _handledStashText || !IsSameHotkey(fallback.Failed, _acceptedShowHotkey))
             return;
 
@@ -549,24 +549,24 @@ public sealed class SettingsViewModel : IDisposable
         StashHotkeyError.Value = DuplicateStashHotkeyMessage;
     }
 
-    /// <summary>登録するホットキーが、窓を出すホットキーと同じときのお知らせ。</summary>
+    /// <summary>登録するホットキーが、ウィンドウを開くホットキーと同じときのお知らせ。</summary>
     private const string DuplicateStashHotkeyMessage = "ウィンドウを開くホットキーと同じです。別のキーにしてください。";
 
     /// <summary>
-    /// 2 つのホットキーが、書き方の違いを除いて同じキーかどうかを返す。
+    /// 2つのホットキーが、書き方の違いを除いて同じキーかどうかを返す。
     /// </summary>
-    /// <param name="first">1 つ目。</param>
-    /// <param name="second">2 つ目。</param>
+    /// <param name="first">1つ目。</param>
+    /// <param name="second">2つ目。</param>
     /// <returns>同じキーなら <see langword="true"/>。どちらかを読み取れなければ <see langword="false"/>。</returns>
     private static bool IsSameHotkey(string first, string second) =>
         HotkeyGesture.TryParse(first, out var a) && HotkeyGesture.TryParse(second, out var b) && a == b;
 
     /// <summary>
-    /// フォルダを選ばせて、検索の対象に足す。足してあるフォルダは足さない。
+    /// フォルダを選ばせて、検索の対象に追加する。追加してあるフォルダは追加しない。
     /// </summary>
     /// <remarks>
-    /// 保存では、窓が持っている一覧ではなく、保存の直前に読み直した一覧に足す。
-    /// 窓を開いている間に利用者がファイルで外したフォルダを、書き戻さないため。
+    /// 保存では、ウィンドウが持っている一覧ではなく、保存の直前に読み直した一覧に追加する。
+    /// ウィンドウを開いている間に利用者がファイルで外したフォルダを、書き戻さないため。
     /// </remarks>
     private void AddFolder()
     {

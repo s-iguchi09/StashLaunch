@@ -219,7 +219,7 @@ public class StashBoardLayoutTests
         await board.LoadAsync();
         board.InitialTab = InitialTab.Frequent;
 
-        // 見出しを読み直す前に、窓を出して「履歴」を選ぶ
+        // 見出しを読み直す前に、ウィンドウを開いて「履歴」を選ぶ
         board.ApplyAutoTabs(frequent: true, recent: true, category: true);
         board.ApplyInitialTab();
         Execute(board.SelectTabCommand, board.Tabs.Single(t => t.Kind == TabKind.Recent));
@@ -241,7 +241,7 @@ public class StashBoardLayoutTests
         await board.LoadAsync();
         board.InitialTab = InitialTab.Frequent;
 
-        // 「よく使う」がまだ見出しに無いので、いったん先頭のタブが開く。それを選び直す
+        // 「よく使う」がまだ見出しにないので、いったん先頭のタブが開く。それを選び直す
         board.ApplyAutoTabs(frequent: true, recent: true, category: true);
         board.ApplyInitialTab();
         Execute(board.SelectTabCommand, board.CurrentTab.Value);
@@ -316,7 +316,7 @@ public class StashBoardLayoutTests
     }
 
     /// <summary>
-    /// 読み込む前のグリッドを作る。この後は、テストもグリッドも 1 つずつ順に動く。
+    /// 読み込む前のグリッドを作る。この後は、テストもグリッドも1つずつ順に動く。
     /// </summary>
     /// <param name="context">テストの環境。</param>
     /// <returns>グリッド。</returns>
@@ -334,7 +334,7 @@ public class StashBoardLayoutTests
     private static void Execute(ICommand command, object? parameter) => command.Execute(parameter);
 
     /// <summary>
-    /// 条件が満たされるまで待つ。10 秒で打ち切る。
+    /// 条件が満たされるまで待つ。10秒で打ち切る。
     /// </summary>
     /// <param name="condition">条件。</param>
     /// <returns>待ち終わり。</returns>

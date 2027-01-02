@@ -8,7 +8,7 @@ using StashLaunch.Tests.Features.StashBoard;
 namespace StashLaunch.Tests.Features.InstantSearch;
 
 /// <summary>
-/// 検索の候補の作り方、検索、Ctrl + P の登録と解除のテスト。
+/// 検索の候補の作り方、検索、Ctrl+P で登録する操作と外す操作のテスト。
 /// </summary>
 public class SearchQueryTests
 {
@@ -39,7 +39,7 @@ public class SearchQueryTests
         results[1].IsStashed.Should().BeTrue();
     }
 
-    /// <summary>索引と Stash に同じ対象があれば、1 件にして「登録している」印を付ける。</summary>
+    /// <summary>索引と Stash に同じ対象があれば、1件にして「登録している」印を付ける。</summary>
     [Fact]
     public async Task Context_同じ対象は一件にする()
     {
@@ -82,7 +82,7 @@ public class SearchQueryTests
         scores["app e"].Should().Be(scores["app b"]);
     }
 
-    /// <summary>候補が無いとき、合うものが無いとき、上限が 0 のとき、長い文字列や空白だけのときも、空を返す。</summary>
+    /// <summary>候補がないとき、合うものがないとき、上限が 0 のとき、長い文字列や空白だけのときも、空を返す。</summary>
     [Fact]
     public async Task Search_合わなければ空を返す()
     {
@@ -138,9 +138,9 @@ public class SearchQueryTests
         results.Should().HaveCount(20);
     }
 
-    /// <summary>Ctrl + P は、登録していなければ末尾に登録し、登録していれば外す。</summary>
+    /// <summary>Ctrl+P は、登録していなければ末尾に登録し、登録していれば外す。</summary>
     [Fact]
-    public async Task ToggleStash_登録と解除を切り替える()
+    public async Task ToggleStash_登録と外す操作を切り替える()
     {
         using var context = new StashTestContext();
         var a = context.CreateFile("a.txt");

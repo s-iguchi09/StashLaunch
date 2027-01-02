@@ -26,7 +26,7 @@ public sealed class DeleteTabCommandHandler(StashDatabase database) : ICommandHa
     /// <summary>
     /// タブと項目を消し、残りのタブの並び順を詰める。
     /// </summary>
-    /// <returns>消したタブと項目。「Stash」タブか、タブが無ければ <see langword="null"/>。</returns>
+    /// <returns>消したタブと項目。「Stash」タブか、タブがなければ <see langword="null"/>。</returns>
     public ValueTask<DeletedTab?> HandleAsync(DeleteTabCommand command, CancellationToken cancellationToken) =>
         new(Task.Run(() => Delete(command.TabId), cancellationToken));
 

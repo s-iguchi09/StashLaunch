@@ -5,17 +5,17 @@ using StashLaunch.Shared.Mediator;
 namespace StashLaunch.Features.EasyRegister;
 
 /// <summary>
-/// コピーした項目を Stash するボタンの ViewModel。窓を出している間に、前面に出たとき、登録するとき、グリッドが変わったときだけクリップボードを調べ、常には見張らない。
+/// コピーした項目を登録するボタンの ViewModel。ウィンドウを開いている間に、前面に出たとき、登録するとき、グリッドが変わったときだけクリップボードを調べ、常には見張らない。
 /// </summary>
 public sealed class ClipboardStashViewModel : IDisposable
 {
     /// <summary>調べる要求。<see langword="false"/> なら、調べるのをやめてボタンを消す。</summary>
     private readonly Subject<bool> _requests = new();
 
-    /// <summary>登録できるもの。無ければ空。</summary>
+    /// <summary>登録できるもの。なければ空。</summary>
     private readonly ReactiveProperty<IReadOnlyList<string>> _targets = new([]);
 
-    /// <summary>窓を出しているかどうか。</summary>
+    /// <summary>ウィンドウを開いているかどうか。</summary>
     private bool _isOpen;
 
     /// <summary>クリップボードを調べるかどうか。</summary>
@@ -40,7 +40,7 @@ public sealed class ClipboardStashViewModel : IDisposable
         _requests.AddTo(ref _disposables);
         _targets.AddTo(ref _disposables);
 
-        // 調べている間に窓を隠したり出し直したりしたら、前の結果は使わない
+        // 調べている間にウィンドウを隠したり出し直したりしたら、前の結果は使わない
         _requests.SubscribeAwait(
             async (detects, cancellationToken) =>
             {
@@ -68,7 +68,7 @@ public sealed class ClipboardStashViewModel : IDisposable
                 var stashed = await QueryAsync(new DetectClipboardQuery(ForStash: true), cancellationToken);
                 stash(stashed);
 
-                // 読んでいる間に窓を出し直していたら、登録したものだけを除き、後からコピーしたもののボタンは残す
+                // 読んでいる間にウィンドウを開き直していたら、登録したものだけを除き、後からコピーしたもののボタンは残す
                 _targets.Value = _targets.Value.Except(stashed).ToList();
             },
             AwaitOperation.Parallel).AddTo(ref _disposables);
@@ -90,7 +90,7 @@ public sealed class ClipboardStashViewModel : IDisposable
 
     /// <summary>
     /// クリップボードを調べるかどうか。設定で変わる。UI スレッドで変える。
-    /// 窓を出している間に変わったら、すぐに合わせる。止めたら、出しているボタンも消し、調べている途中の結果も使わない。
+    /// ウィンドウを開いている間に変わったら、すぐに合わせる。止めたら、出しているボタンも消し、調べている途中の結果も使わない。
     /// </summary>
     public bool IsEnabled
     {
@@ -110,11 +110,11 @@ public sealed class ClipboardStashViewModel : IDisposable
     /// <summary>ボタンの説明。登録するものを書く。</summary>
     public IReadOnlyBindableReactiveProperty<string> Description { get; }
 
-    /// <summary>コピーした項目を登録するコマンド(<c>Ctrl + Shift + V</c>)。</summary>
+    /// <summary>コピーした項目を登録するコマンド(<c>Ctrl+Shift+V</c>)。</summary>
     public ReactiveCommand<Unit> StashCommand { get; }
 
     /// <summary>
-    /// 窓が前面に出たときに、クリップボードを調べ始める。結果を待たない。UI スレッドで呼ぶ。
+    /// ウィンドウが前面に出たときに、クリップボードを調べ始める。結果を待たない。UI スレッドで呼ぶ。
     /// </summary>
     public void Detect()
     {
@@ -123,7 +123,7 @@ public sealed class ClipboardStashViewModel : IDisposable
     }
 
     /// <summary>
-    /// グリッドの項目や設定が変わったときに、調べ直す。窓を隠しているときは調べない。UI スレッドで呼ぶ。
+    /// グリッドの項目や設定が変わったときに、調べ直す。ウィンドウを隠しているときは調べない。UI スレッドで呼ぶ。
     /// </summary>
     public void Refresh()
     {
@@ -132,7 +132,7 @@ public sealed class ClipboardStashViewModel : IDisposable
     }
 
     /// <summary>
-    /// 窓を隠すときに、ボタンを消す。
+    /// ウィンドウを隠すときに、ボタンを消す。
     /// </summary>
     public void Reset()
     {

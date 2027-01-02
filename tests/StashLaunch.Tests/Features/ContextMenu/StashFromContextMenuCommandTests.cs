@@ -33,7 +33,7 @@ public class StashFromContextMenuCommandTests
         (await context.TargetsAsync()).Should().Equal(a, b, folder);
     }
 
-    /// <summary>見つからないパスと URL は登録せず、数だけ返す。同じパスが重なっても 1 つとして扱う。</summary>
+    /// <summary>見つからないパスと URL は登録せず、数だけ返す。同じパスが重なっても1つとして扱う。</summary>
     [Fact]
     public async Task Stash_登録できないものは数だけ返す()
     {
@@ -48,7 +48,7 @@ public class StashFromContextMenuCommandTests
         (await context.TargetsAsync()).Should().Equal(a);
     }
 
-    /// <summary>1,000 個を一度に選んでも、選んだ順にすべて登録する。</summary>
+    /// <summary>1,000個を一度に選んでも、選んだ順にすべて登録する。</summary>
     [Fact]
     public async Task Stash_大量に選んでもすべて登録する()
     {
@@ -79,9 +79,9 @@ public class StashFromContextMenuCommandTests
         (await context.TargetsAsync()).Should().Equal(a);
     }
 
-    /// <summary>選んだタブが消されていたら、どこにも登録しない。</summary>
+    /// <summary>選んだタブが削除されていたら、どこにも登録しない。</summary>
     [Fact]
-    public async Task Stash_タブが無ければ登録しない()
+    public async Task Stash_タブがなければ登録しない()
     {
         using var context = new StashTestContext();
         var a = context.CreateFile("a.txt");

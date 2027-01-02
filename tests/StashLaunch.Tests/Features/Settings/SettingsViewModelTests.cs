@@ -13,7 +13,7 @@ using System.IO;
 namespace StashLaunch.Tests.Features.Settings;
 
 /// <summary>
-/// <see cref="SettingsViewModel"/> と、設定の窓を開く要求のテスト。
+/// <see cref="SettingsViewModel"/> と、設定画面を開く要求のテスト。
 /// </summary>
 public sealed class SettingsViewModelTests : IDisposable
 {
@@ -23,7 +23,7 @@ public sealed class SettingsViewModelTests : IDisposable
     /// <summary>設定の保存先。</summary>
     private readonly SettingsStore _store;
 
-    /// <summary>窓を開いた回数を数える偽物。</summary>
+    /// <summary>ウィンドウを開いた回数を数える偽物。</summary>
     private readonly FakeSettingsWindow _window = new();
 
     /// <summary>ランチャーを隠した回数を数える偽物。</summary>
@@ -142,9 +142,9 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.StashHotkey.Should().Be("Ctrl+Alt+P");
     }
 
-    /// <summary>2 つのホットキーに同じキーは入れられない。もう一方を変えて空いたら、残っている入力を保存する。</summary>
+    /// <summary>2つのホットキーに同じキーは入れられない。もう一方を変えて空いたら、残っている入力を保存する。</summary>
     [Fact]
-    public async Task StashHotkey_窓を出すホットキーと同じなら空くまで保存しない()
+    public async Task StashHotkey_ウィンドウを開くホットキーと同じなら空くまで保存しない()
     {
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
@@ -165,7 +165,7 @@ public sealed class SettingsViewModelTests : IDisposable
 
     /// <summary>画面の隅と端を選ぶか外すと、ほかの場所を残して保存する。</summary>
     [Fact]
-    public async Task SummonPlaces_選んだ場所を足し外した場所を除いて保存する()
+    public async Task SummonPlaces_選んだ場所を追加し外した場所を除いて保存する()
     {
         using var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
         viewModel.SummonPlaces.Where(choice => choice.IsSelected.Value).Select(choice => choice.Label).Should().Equal("左上の隅");
@@ -181,9 +181,9 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.SummonPlaces.Should().Equal(ScreenPlace.Right);
     }
 
-    /// <summary>窓を出すホットキーの設定を読み取れないときは、代わりに使っている既定のキーと同じキーを断る。直して空いたら保存する。</summary>
+    /// <summary>ウィンドウを開くホットキーの設定を読み取れないときは、代わりに使っている既定のキーと同じキーを断る。直して空いたら保存する。</summary>
     [Fact]
-    public async Task StashHotkey_窓を出すホットキーを読み取れなければ既定のキーと比べる()
+    public async Task StashHotkey_ウィンドウを開くホットキーを読み取れなければ既定のキーと比べる()
     {
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
@@ -202,7 +202,7 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.StashHotkey.Should().Be(AppSettings.DefaultShowHotkey);
     }
 
-    /// <summary>窓を出すホットキーが前のキーへ戻り、登録するホットキーと同じになったら、本体が登録するほうも前のキーに戻す。それを欄で知らせ、保存し直さない。</summary>
+    /// <summary>ウィンドウを開くホットキーが前のキーへ戻り、登録するホットキーと同じになったら、本体が登録するほうも前のキーに戻す。それを欄で知らせ、保存し直さない。</summary>
     [Fact]
     public async Task FellBack_登録するホットキーと同じになったら戻す()
     {
@@ -217,7 +217,7 @@ public sealed class SettingsViewModelTests : IDisposable
             _fallback.Report("Ctrl+Alt+F5", AppSettings.DefaultShowHotkey);
         });
 
-        // 常駐の処理が、2 つが同じキーになったので、登録するほうを前のキーに戻したとする
+        // 常駐の処理が、2つが同じキーになったので、登録するほうを前のキーに戻したとする
         using var duplicated = _store.Changed.Where(s => s.ShowHotkey == s.StashHotkey).Subscribe(_ =>
         {
             _store.Update(s => s with { StashHotkey = "Ctrl+Alt+P" });
@@ -234,7 +234,7 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.StashHotkey.Should().Be("Ctrl+Alt+P");
     }
 
-    /// <summary>窓を出すホットキーに、登録するホットキーと同じキーは入れられない。登録するほうを使わなくしたら保存する。</summary>
+    /// <summary>ウィンドウを開くホットキーに、登録するホットキーと同じキーは入れられない。登録するほうを使わなくしたら保存する。</summary>
     [Fact]
     public async Task ShowHotkey_登録するホットキーと同じなら空くまで保存しない()
     {
@@ -272,7 +272,7 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.ShowRecentTab.Should().BeFalse();
     }
 
-    /// <summary>登録できずに前のキーへ戻されたホットキーは、窓を閉じるときに保存し直さない。</summary>
+    /// <summary>登録できずに前のキーへ戻されたホットキーは、ウィンドウを閉じるときに保存し直さない。</summary>
     [Fact]
     public async Task FlushAsync_戻されたホットキーは保存し直さない()
     {
@@ -412,9 +412,9 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.ShowFrequentTab.Should().BeTrue();
     }
 
-    /// <summary>検索の対象のフォルダは、選んだものを足し、足してあるものは足さず、外せる。</summary>
+    /// <summary>検索の対象のフォルダは、選んだものを追加し、追加してあるものは追加せず、外せる。</summary>
     [Fact]
-    public async Task フォルダを足して外す()
+    public async Task フォルダを追加して外す()
     {
         SynchronizationContext.SetSynchronizationContext(new StashLaunch.Tests.Features.StashBoard.SerialSynchronizationContext());
         await Task.Yield();
@@ -504,7 +504,7 @@ public sealed class SettingsViewModelTests : IDisposable
         viewModel.Message.Value.Should().Be(SettingsViewModel.SaveFailedMessage);
     }
 
-    /// <summary>窓を開いている間にファイルで外したフォルダは、窓でほかのフォルダを足しても書き戻さない。</summary>
+    /// <summary>ウィンドウを開いている間にファイルで外したフォルダは、ウィンドウでほかのフォルダを追加しても書き戻さない。</summary>
     [Fact]
     public async Task ファイルで外したフォルダを書き戻さない()
     {
@@ -515,7 +515,7 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Save(_store.Current with { IndexFolders = [first] });
         var viewModel = new SettingsViewModel(Mediator, _picker, _fallback);
 
-        // 窓を開いた後に、利用者がファイルからフォルダを外したとする
+        // ウィンドウを開いた後に、利用者がファイルからフォルダを外したとする
         _store.Save(_store.Current with { IndexFolders = [] });
         _picker.Next = second;
         viewModel.AddFolderCommand.Execute(Unit.Default);
@@ -543,9 +543,9 @@ public sealed class SettingsViewModelTests : IDisposable
         _store.Current.IndexFolders.Should().BeEmpty();
     }
 
-    /// <summary>設定の窓を開く要求で、窓を開く。</summary>
+    /// <summary>設定画面を開く要求で、ウィンドウを開く。</summary>
     [Fact]
-    public async Task OpenSettings_窓を開く()
+    public async Task OpenSettings_ウィンドウを開く()
     {
         await Mediator.SendAsync(new OpenSettingsCommand());
 
@@ -565,7 +565,7 @@ public sealed class SettingsViewModelTests : IDisposable
     }
 
     /// <summary>
-    /// 条件が満たされるまで待つ。5 秒で打ち切る。
+    /// 条件が満たされるまで待つ。5秒で打ち切る。
     /// </summary>
     /// <param name="condition">条件。</param>
     /// <returns>待ち終わり。</returns>
@@ -623,11 +623,11 @@ public sealed class SettingsViewModelTests : IDisposable
     }
 
     /// <summary>
-    /// 窓を開いた回数を数える偽物。
+    /// ウィンドウを開いた回数を数える偽物。
     /// </summary>
     private sealed class FakeSettingsWindow : ISettingsWindow
     {
-        /// <summary>窓を開いた回数。</summary>
+        /// <summary>ウィンドウを開いた回数。</summary>
         public int ShowCount { get; private set; }
 
         /// <summary>

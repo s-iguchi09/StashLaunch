@@ -21,7 +21,7 @@ public sealed class RestoreItemCommandHandler(StashDatabase database, TimeProvid
     /// 項目を新しい ID で登録し直し、元の位置に差し込む。同じ対象をもう登録し直していたら、それを元の位置へ動かす。
     /// </summary>
     /// <remarks>
-    /// 元の ID は使わない。外す前の表示で受け付けた操作(解除、並べ替え、起動)が、戻した後の項目に効くのを防ぐため。
+    /// 元の ID は使わない。外す前の表示で受け付けた操作(外す、並べ替え、起動)が、戻した後の項目に効くのを防ぐため。
     /// </remarks>
     public ValueTask<Unit> HandleAsync(RestoreItemCommand command, CancellationToken cancellationToken) =>
         new(Task.Run(() => Restore(command.Item), cancellationToken));
@@ -39,7 +39,7 @@ public sealed class RestoreItemCommandHandler(StashDatabase database, TimeProvid
         var existing = items.FirstOrDefault(i => StashTarget.IsSame(i.Kind, i.Target, item.Kind, item.Target));
         var id = existing?.Id ?? StashItemRows.Insert(connection, transaction, item with { Id = 0 }, time.GetUtcNow());
 
-        // 登録し直していた項目にメモが無ければ、戻す項目のメモを引き継ぐ
+        // 登録し直していた項目にメモがなければ、戻す項目のメモを引き継ぐ
         if (existing is not null)
             StashItemRows.KeepMemo(connection, transaction, existing, item.Memo);
 

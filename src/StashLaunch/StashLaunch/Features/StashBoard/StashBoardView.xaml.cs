@@ -8,7 +8,7 @@ namespace StashLaunch.Features.StashBoard;
 public partial class StashBoardView : UserControl
 {
     /// <summary>
-    /// 画面を初期化する。
+    /// ビューを初期化する。
     /// </summary>
     public StashBoardView() => InitializeComponent();
 }

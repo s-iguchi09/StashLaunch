@@ -282,7 +282,7 @@ public static class TabHeaderBehavior
     /// 要素のタブを取り出す。
     /// </summary>
     /// <param name="element">要素。</param>
-    /// <returns>タブ。無ければ <see langword="null"/>。</returns>
+    /// <returns>タブ。なければ <see langword="null"/>。</returns>
     private static TabViewModel? GetTab(UIElement element) =>
         element is FrameworkElement { DataContext: TabViewModel tab } ? tab : null;
 

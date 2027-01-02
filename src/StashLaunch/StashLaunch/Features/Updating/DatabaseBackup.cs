@@ -27,7 +27,7 @@ public sealed class DatabaseBackup(AppPaths paths, TimeProvider time)
     /// <summary>
     /// 控えを取る。
     /// </summary>
-    /// <returns>控えのファイル。データベースがまだ無ければ <see langword="null"/>。</returns>
+    /// <returns>控えのファイル。データベースがまだなければ <see langword="null"/>。</returns>
     public string? Create()
     {
         if (!File.Exists(paths.DatabaseFile))

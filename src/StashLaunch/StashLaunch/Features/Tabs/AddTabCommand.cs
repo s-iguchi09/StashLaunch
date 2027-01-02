@@ -4,7 +4,7 @@ using StashLaunch.Shared.Persistence;
 namespace StashLaunch.Features.Tabs;
 
 /// <summary>
-/// タブを末尾に足す要求。
+/// タブを末尾に追加する要求。
 /// </summary>
 /// <param name="Name">名前。空白だけなら「タブ n」にする。</param>
 public sealed record AddTabCommand(string Name) : ICommand<StashTab>;
@@ -16,17 +16,17 @@ public sealed record AddTabCommand(string Name) : ICommand<StashTab>;
 public sealed class AddTabCommandHandler(StashDatabase database) : ICommandHandler<AddTabCommand, StashTab>
 {
     /// <summary>
-    /// タブを末尾に足す。
+    /// タブを末尾に追加する。
     /// </summary>
-    /// <returns>足したタブ。</returns>
+    /// <returns>追加したタブ。</returns>
     public ValueTask<StashTab> HandleAsync(AddTabCommand command, CancellationToken cancellationToken) =>
         new(Task.Run(() => Add(command.Name), cancellationToken));
 
     /// <summary>
-    /// タブを末尾に足す。別のスレッドで動く。
+    /// タブを末尾に追加する。別のスレッドで動く。
     /// </summary>
     /// <param name="name">名前。</param>
-    /// <returns>足したタブ。</returns>
+    /// <returns>追加したタブ。</returns>
     private StashTab Add(string name)
     {
         using var connection = database.Open();

@@ -4,7 +4,7 @@ using System.Windows;
 namespace StashLaunch.Features.Settings;
 
 /// <summary>
-/// フォルダを選ぶダイアログを、設定の窓を親にして出す。
+/// フォルダを選ぶダイアログを、設定画面を親にして出す。
 /// </summary>
 public sealed class FolderPickerService : IFolderPicker
 {

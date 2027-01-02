@@ -13,7 +13,7 @@ namespace StashLaunch.Features.ContextMenu;
 /// 右クリックメニューの項目の、Windows への登録。本体と同じフォルダを、パッケージの置き場所として登録する。
 /// </summary>
 /// <remarks>
-/// 署名の無いパッケージは、開発者モードでなければ登録できない。そのときは、「その他のオプションを確認」で開く従来のメニューに登録する。
+/// 署名のないパッケージは、開発者モードでなければ登録できない。そのときは、「その他のオプションを確認」で開く従来のメニューに登録する。
 /// パッケージの項目は従来のメニューにも出るので、両方に登録したままにはしない。
 /// 切り替えは途中で止まることがあるので、従来の登録を先に用意してから進め、途中の状態は <see cref="IsOutdated"/> で見つけて、次の起動で直す。
 /// </remarks>
@@ -48,7 +48,7 @@ public class ContextMenuPackage
     /// <summary>
     /// 本体のフォルダを置き場所として初期化する。
     /// </summary>
-    /// <param name="logger">ログの出力先。無ければ残さない。</param>
+    /// <param name="logger">ログの出力先。なければ残さない。</param>
     public ContextMenuPackage(ILogger<ContextMenuPackage>? logger = null)
         : this(AppContext.BaseDirectory, new WindowsPackageDeployment(), Registry.CurrentUser, logger)
     {
@@ -60,7 +60,7 @@ public class ContextMenuPackage
     /// <param name="directory">パッケージの置き場所(本体のフォルダ)。</param>
     /// <param name="deployment">パッケージを登録したり外したりするもの。</param>
     /// <param name="currentUser">利用者ごとの設定を置くキー。</param>
-    /// <param name="logger">ログの出力先。無ければ残さない。</param>
+    /// <param name="logger">ログの出力先。なければ残さない。</param>
     /// <param name="hiddenMarker">項目を隠す印のファイル。省くと、右クリックメニューの DLL が見る場所。</param>
     internal ContextMenuPackage(string directory, IPackageDeployment deployment, RegistryKey currentUser, ILogger? logger = null, string? hiddenMarker = null)
     {
@@ -77,7 +77,7 @@ public class ContextMenuPackage
     /// <summary>
     /// 欠けているファイルを返す。
     /// </summary>
-    /// <returns>欠けているファイル(置き場所からの相対パス)。無ければ空。</returns>
+    /// <returns>欠けているファイル(置き場所からの相対パス)。なければ空。</returns>
     public virtual IReadOnlyList<string> FindMissingFiles() =>
         RequiredFiles.Where(file => !File.Exists(Path.Combine(Directory, file))).ToList();
 
@@ -102,7 +102,7 @@ public class ContextMenuPackage
             }
             catch (DirectoryNotFoundException)
             {
-                // データの置き場所を変えていると、既定のフォルダがまだ無いことがある。印も無いので、何もしなくてよい
+                // データの置き場所を変えていると、既定のフォルダがまだないことがある。印もないので、何もしなくてよい
             }
 
             return;
@@ -233,7 +233,7 @@ public class ContextMenuPackage
     }
 
     /// <summary>
-    /// このフォルダの登録と、置き場所のフォルダが無くなった登録を外す。ほかのフォルダの本体の登録は残す。
+    /// このフォルダの登録と、置き場所のフォルダがなくなった登録を外す。ほかのフォルダの本体の登録は残す。
     /// </summary>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>ほかのフォルダの登録が残っていれば <see langword="true"/>。</returns>
@@ -267,7 +267,7 @@ public class ContextMenuPackage
     /// 登録し直す必要があるかを返す。
     /// </summary>
     /// <returns>
-    /// 次のどれかなら <see langword="true"/>。このフォルダを前の版のまま登録している。登録してあるフォルダがもう無い。
+    /// 次のどれかなら <see langword="true"/>。このフォルダを前の版のまま登録している。登録してあるフォルダがもうない。
     /// 切り替えが途中で止まり、パッケージと従来の登録が両方ある。
     /// パッケージで登録した後で、開発者モードがオフになった。従来の登録の後で開発者モードになり、最初のメニューに出せるようになった。
     /// 登録していないときと、まだあるほかのフォルダを登録しているときは <see langword="false"/>。
@@ -305,11 +305,11 @@ public class ContextMenuPackage
         string.Equals(package.Directory, Directory, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// フォルダが、無くなったとはっきりわかるかを調べる。
+    /// フォルダが、なくなったとはっきりわかるかを調べる。
     /// </summary>
-    /// <remarks><see cref="System.IO.Directory.Exists"/> は、読む権限が無いときも <see langword="false"/> を返すので使わない。</remarks>
+    /// <remarks><see cref="System.IO.Directory.Exists"/> は、読む権限がないときも <see langword="false"/> を返すので使わない。</remarks>
     /// <param name="directory">フォルダ。</param>
-    /// <returns>無くなっていれば <see langword="true"/>。</returns>
+    /// <returns>なくなっていれば <see langword="true"/>。</returns>
     internal static bool IsDirectoryGone(string directory)
     {
         try

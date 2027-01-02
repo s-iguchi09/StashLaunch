@@ -65,7 +65,7 @@ internal static class PathSender
             if (executable is null)
                 return;
 
-            // 本体は 1 回の接続で 1 つだけ受け取るので、分けたときは繋ぎ直す
+            // 本体は1回の接続で1つだけ受け取るので、分けたときは繋ぎ直す
             foreach (var message in RegisterProtocol.EncodeAll(new RegisterRequest(tabId, paths)))
             {
                 await using var pipe = await ConnectAsync(executable).ConfigureAwait(false);
@@ -119,7 +119,7 @@ internal static class PathSender
     }
 
     /// <summary>
-    /// 選択中の項目のパスを読み取る。ごみ箱など、パスの無い項目は飛ばす。
+    /// 選択中の項目のパスを読み取る。ごみ箱など、パスのない項目は飛ばす。
     /// </summary>
     /// <param name="items">選択中の項目(IShellItemArray)。</param>
     /// <returns>パスの一覧。</returns>

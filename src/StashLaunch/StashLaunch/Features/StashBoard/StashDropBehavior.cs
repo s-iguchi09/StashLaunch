@@ -136,7 +136,7 @@ public static class StashDropBehavior
 
         var targets = ReadTargets(e.Data);
         e.Effects = targets.Count > 0 ? DragDropEffects.Link : DragDropEffects.None;
-        // 登録できるものが無くても渡す。ドラッグ中は中身を確かめていないので、ここで初めて分かり、案内を出すため
+        // 登録できるものがなくても渡す。ドラッグ中は中身を確かめていないので、ここで初めて分かり、案内を出すため
         Execute(GetDropCommand(element), new StashDrop(index, targets, null));
     }
 

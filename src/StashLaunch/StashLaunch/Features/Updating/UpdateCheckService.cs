@@ -5,7 +5,7 @@ using StashLaunch.Shared.Mediator;
 namespace StashLaunch.Features.Updating;
 
 /// <summary>
-/// 起動してしばらくしたら、新しい版を 1 回だけ確かめる。
+/// 起動してしばらくしたら、新しい版を1回だけ確かめる。
 /// </summary>
 /// <param name="mediator">要求の送り先。</param>
 /// <param name="time">時刻と待ち時間の元。</param>

@@ -5,7 +5,7 @@ namespace StashLaunch.Features.ContextMenu;
 /// </summary>
 /// <param name="FullName">パッケージの完全な名前。</param>
 /// <param name="Directory">置き場所のフォルダ。わからなければ <see langword="null"/>。</param>
-/// <param name="IsDirectoryGone">置き場所のフォルダが、無くなったとはっきりわかるかどうか。</param>
+/// <param name="IsDirectoryGone">置き場所のフォルダが、なくなったとはっきりわかるかどうか。</param>
 /// <param name="Version">登録されている版(4桁)。</param>
 public sealed record RegisteredPackage(string FullName, string? Directory, bool IsDirectoryGone, Version Version);
 
@@ -15,7 +15,7 @@ public sealed record RegisteredPackage(string FullName, string? Directory, bool 
 public interface IPackageDeployment
 {
     /// <summary>
-    /// 署名の無いパッケージを登録できる、開発者モードかどうかを調べる。
+    /// 署名のないパッケージを登録できる、開発者モードかどうかを調べる。
     /// </summary>
     /// <returns>開発者モードなら <see langword="true"/>。</returns>
     bool IsDeveloperMode();

@@ -5,7 +5,7 @@ using StashLaunch.Shared.Persistence;
 namespace StashLaunch.Features.Tabs;
 
 /// <summary>
-/// タブの項目をすべて外す要求(案件が終わったときの一括片付け)。確認はしない(元に戻せるため)。
+/// タブの項目をすべて外す要求(案件が終わったときに使う)。確認はしない(元に戻せるため)。
 /// </summary>
 /// <param name="TabId">タブの ID。</param>
 public sealed record ClearTabCommand(long TabId) : ICommand<IReadOnlyList<StashItem>>;
@@ -19,7 +19,7 @@ public sealed class ClearTabCommandHandler(StashDatabase database) : ICommandHan
     /// <summary>
     /// タブの項目をすべて消す。
     /// </summary>
-    /// <returns>外した項目(元の位置を含む)。無ければ空。</returns>
+    /// <returns>外した項目(元の位置を含む)。なければ空。</returns>
     public ValueTask<IReadOnlyList<StashItem>> HandleAsync(ClearTabCommand command, CancellationToken cancellationToken) =>
         new(Task.Run(() => Clear(command.TabId), cancellationToken));
 

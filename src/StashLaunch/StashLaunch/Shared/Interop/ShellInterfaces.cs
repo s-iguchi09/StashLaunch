@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace StashLaunch.Shared.Interop;
 
 /// <summary>
-/// エクスプローラーの窓を調べるときに使う ID と値。
+/// エクスプローラーのウィンドウを調べるときに使う ID と値。
 /// </summary>
 internal static class ShellIds
 {
@@ -49,7 +49,7 @@ internal interface IShellServiceProvider
 }
 
 /// <summary>
-/// エクスプローラーの窓(タブごとに 1 つ)か、デスクトップ。使わないメソッドも、並びを合わせるために宣言する。
+/// エクスプローラーのウィンドウ(タブごとに1つ)か、デスクトップ。使わないメソッドも、並びを合わせるために宣言する。
 /// </summary>
 [ComImport]
 [Guid("000214E2-0000-0000-C000-000000000046")]
@@ -57,9 +57,9 @@ internal interface IShellServiceProvider
 internal interface IShellBrowser
 {
     /// <summary>
-    /// 自分の窓のハンドルを返す(IOleWindow.GetWindow)。エクスプローラーでは、タブの窓になる。
+    /// 自分のウィンドウのハンドルを返す(IOleWindow.GetWindow)。エクスプローラーでは、タブのウィンドウになる。
     /// </summary>
-    /// <param name="window">窓のハンドル。</param>
+    /// <param name="window">ウィンドウのハンドル。</param>
     /// <returns>HRESULT。</returns>
     [PreserveSig] int GetWindow(out nint window);
 

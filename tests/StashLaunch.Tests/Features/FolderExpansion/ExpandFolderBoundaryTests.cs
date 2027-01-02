@@ -12,7 +12,7 @@ public sealed class ExpandFolderBoundaryTests : IDisposable
     /// <summary>一時フォルダ。</summary>
     private readonly TemporaryDirectory _directory = new();
 
-    /// <summary>ちょうど上限なら打ち切ったことにせず、1 件でも超えたら打ち切ったことにする。</summary>
+    /// <summary>ちょうど上限なら打ち切ったことにせず、1件でも超えたら打ち切ったことにする。</summary>
     /// <param name="folders">フォルダの数。</param>
     /// <param name="files">ファイルの数。</param>
     /// <param name="count">返る件数。</param>

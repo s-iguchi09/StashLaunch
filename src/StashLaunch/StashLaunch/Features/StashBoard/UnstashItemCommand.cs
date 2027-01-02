@@ -18,7 +18,7 @@ public sealed class UnstashItemCommandHandler(StashDatabase database) : ICommand
     /// <summary>
     /// 項目を消し、残りの並び順を詰める。
     /// </summary>
-    /// <returns>外した項目(元の位置を含む)。無かったときは <see langword="null"/>。</returns>
+    /// <returns>外した項目(元の位置を含む)。なかったときは <see langword="null"/>。</returns>
     public ValueTask<StashItem?> HandleAsync(UnstashItemCommand command, CancellationToken cancellationToken) =>
         new(Task.Run(() => Unstash(command.ItemId), cancellationToken));
 
@@ -26,7 +26,7 @@ public sealed class UnstashItemCommandHandler(StashDatabase database) : ICommand
     /// 項目を外し、残りの並びを詰める。別のスレッドで動く。
     /// </summary>
     /// <param name="itemId">外す項目の ID。</param>
-    /// <returns>外した項目。無ければ <see langword="null"/>。</returns>
+    /// <returns>外した項目。なければ <see langword="null"/>。</returns>
     private StashItem? Unstash(long itemId)
     {
         using var connection = database.Open();

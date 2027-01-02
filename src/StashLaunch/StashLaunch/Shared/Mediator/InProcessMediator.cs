@@ -31,7 +31,7 @@ public sealed class InProcessMediator(IServiceProvider services) : IMediator
     }
 
     /// <summary>
-    /// 要求の型に合う呼び出し役を取り出す。無ければ作る。
+    /// 要求の型に合う呼び出し役を取り出す。なければ作る。
     /// </summary>
     /// <typeparam name="TResult">処理結果の型。</typeparam>
     /// <param name="openInvokerType">呼び出し役の型(型引数を埋める前)。</param>

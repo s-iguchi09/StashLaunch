@@ -22,9 +22,9 @@ public class InProcessMediatorTests
         (await mediator.QueryAsync(new LengthQuery("あいう"))).Should().Be(3);
     }
 
-    /// <summary>ハンドラーが無ければ例外になる。</summary>
+    /// <summary>ハンドラーがなければ例外になる。</summary>
     [Fact]
-    public async Task ハンドラーが無ければ例外になる()
+    public async Task ハンドラーがなければ例外になる()
     {
         using var services = new ServiceCollection().BuildServiceProvider();
         var mediator = new InProcessMediator(services);
