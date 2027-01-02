@@ -32,8 +32,11 @@ public sealed class TrayIconService : IDisposable
     /// <summary>アイコン。読み込む前は 0。</summary>
     private nint _icon;
 
+    /// <summary>お知らせに付ける大きいアイコン。読み込む前は 0。</summary>
+    private nint _noticeIcon;
+
     /// <summary>アイコンがないために出せなかったお知らせ。アイコンを置けたときに出し直す。</summary>
-    private readonly List<(string Title, string Text, uint Kind)> _pendingNotices = [];
+    private readonly List<(string Title, string Text)> _pendingNotices = [];
 
     /// <summary>
     /// 通知を受け取るウィンドウとメニューの ViewModel を指定して初期化する。
@@ -55,7 +58,9 @@ public sealed class TrayIconService : IDisposable
     public void Add()
     {
         if (_icon == 0)
-            _icon = LoadApplicationIcon();
+            _icon = LoadApplicationIcon(large: false);
+        if (_noticeIcon == 0)
+            _noticeIcon = LoadApplicationIcon(large: true);
 
         var data = CreateData(Shell32.NIF_MESSAGE | Shell32.NIF_ICON | Shell32.NIF_TIP | Shell32.NIF_SHOWTIP);
         data.CallbackMessage = CallbackMessage;
@@ -74,8 +79,8 @@ public sealed class TrayIconService : IDisposable
         // タスクバーの用意ができる前に出せなかったお知らせを、ここで出し直す
         var pending = _pendingNotices.ToArray();
         _pendingNotices.Clear();
-        foreach (var (title, text, kind) in pending)
-            Show(title, text, kind);
+        foreach (var (title, text) in pending)
+            Show(title, text);
     }
 
     /// <summary>
@@ -83,32 +88,32 @@ public sealed class TrayIconService : IDisposable
     /// </summary>
     /// <param name="title">見出し(63文字まで)。</param>
     /// <param name="text">本文(255文字まで)。</param>
-    public void ShowWarning(string title, string text) => Show(title, text, Shell32.NIIF_WARNING);
+    public void ShowWarning(string title, string text) => Show(title, text);
 
     /// <summary>
     /// 操作の結果を知らせるお知らせを出す。
     /// </summary>
     /// <param name="title">見出し(63文字まで)。</param>
     /// <param name="text">本文(255文字まで)。</param>
-    public void ShowInfo(string title, string text) => Show(title, text, Shell32.NIIF_INFO);
+    public void ShowInfo(string title, string text) => Show(title, text);
 
     /// <summary>
-    /// お知らせを出す。
+    /// お知らせを、本体のアイコンを付けて出す。
     /// </summary>
     /// <param name="title">見出し(63文字まで)。</param>
     /// <param name="text">本文(255文字まで)。</param>
-    /// <param name="kind">お知らせのアイコンの種類。</param>
-    private void Show(string title, string text, uint kind)
+    private void Show(string title, string text)
     {
         var data = CreateData(Shell32.NIF_INFO);
         data.InfoTitle = Truncate(title, 63);
         data.Info = Truncate(text, 255);
-        data.InfoFlags = kind;
+        data.InfoFlags = Shell32.NIIF_USER | Shell32.NIIF_LARGE_ICON;
+        data.BalloonIcon = _noticeIcon;
         if (!Shell32.Shell_NotifyIconW(Shell32.NIM_MODIFY, ref data))
         {
             // アイコンがまだないときは、置けたときに出し直す
             _logger.LogWarning("お知らせを出せませんでした。アイコンを置けたら出し直します。見出し: {Title}", title);
-            _pendingNotices.Add((title, text, kind));
+            _pendingNotices.Add((title, text));
         }
     }
 
@@ -147,21 +152,24 @@ public sealed class TrayIconService : IDisposable
     };
 
     /// <summary>
-    /// 実行ファイルに埋め込まれたアイコンを、トレイの大きさで読み込む。
+    /// 実行ファイルに埋め込まれたアイコンを読み込む。
     /// </summary>
+    /// <param name="large">お知らせに付ける大きいサイズなら <see langword="true"/>、トレイの大きさなら <see langword="false"/>。</param>
     /// <returns>アイコンのハンドル。</returns>
-    private static nint LoadApplicationIcon()
+    private static nint LoadApplicationIcon(bool large)
     {
         const int applicationIconId = 32512; // コンパイラーが ApplicationIcon に付ける番号
         const uint imageIcon = 1;
+        const int largeIconWidth = 11;
+        const int largeIconHeight = 12;
         const int smallIconWidth = 49;
         const int smallIconHeight = 50;
         return User32.LoadImageW(
             User32.GetModuleHandleW(null),
             applicationIconId,
             imageIcon,
-            User32.GetSystemMetrics(smallIconWidth),
-            User32.GetSystemMetrics(smallIconHeight),
+            User32.GetSystemMetrics(large ? largeIconWidth : smallIconWidth),
+            User32.GetSystemMetrics(large ? largeIconHeight : smallIconHeight),
             0);
     }
 
@@ -246,6 +254,9 @@ public sealed class TrayIconService : IDisposable
         Shell32.Shell_NotifyIconW(Shell32.NIM_DELETE, ref data);
         if (_icon != 0)
             User32.DestroyIcon(_icon);
+        if (_noticeIcon != 0)
+            User32.DestroyIcon(_noticeIcon);
         _icon = 0;
+        _noticeIcon = 0;
     }
 }

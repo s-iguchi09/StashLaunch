@@ -26,11 +26,16 @@ internal partial class StashCommand : IExplorerCommand
     }
 
     /// <summary>
-    /// 項目のアイコンを返す。アイコンは出さない。
+    /// 項目のアイコンの場所を返す。本体に埋め込まれたアイコンを使う。本体の場所が分からなければ出さない。
     /// </summary>
     public int GetIcon(nint items, out nint icon)
     {
-        icon = Marshal.StringToCoTaskMemUni(@"%SystemRoot%\System32\imageres.dll,-5");
+        icon = 0;
+        if (MainProcess.GetExecutablePath() is not { } path)
+            return E_NOTIMPL;
+
+        // 0 は先頭のアイコン。リソースの番号(-32512)で指すと、アイコンを替えた後も、Windows が覚えている前の絵が出ることがある(実機で確認)
+        icon = Marshal.StringToCoTaskMemUni(path + ",0");
         return S_OK;
     }
 
