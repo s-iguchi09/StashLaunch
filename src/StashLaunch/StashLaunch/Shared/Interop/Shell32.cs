@@ -50,11 +50,11 @@ internal static class Shell32
     /// <summary>標準のツールチップを出す。</summary>
     public const uint NIF_SHOWTIP = 0x80;
 
-    /// <summary>警告のお知らせ。</summary>
-    public const uint NIIF_WARNING = 0x02;
+    /// <summary>NOTIFYICONDATA: BalloonIcon のアイコンを付けたお知らせ。</summary>
+    public const uint NIIF_USER = 0x04;
 
-    /// <summary>NOTIFYICONDATA: 情報のアイコンを付けたお知らせ。</summary>
-    public const uint NIIF_INFO = 0x01;
+    /// <summary>NOTIFYICONDATA: お知らせのアイコンを大きいサイズで出す。</summary>
+    public const uint NIIF_LARGE_ICON = 0x20;
 
     /// <summary>通知の形式の版。</summary>
     public const uint NOTIFYICON_VERSION_4 = 4;
