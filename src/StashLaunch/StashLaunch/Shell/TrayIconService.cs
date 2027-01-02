@@ -109,12 +109,18 @@ public sealed class TrayIconService : IDisposable
         data.Info = Truncate(text, 255);
         data.InfoFlags = Shell32.NIIF_USER | Shell32.NIIF_LARGE_ICON;
         data.BalloonIcon = _noticeIcon;
-        if (!Shell32.Shell_NotifyIconW(Shell32.NIM_MODIFY, ref data))
-        {
-            // アイコンがまだないときは、置けたときに出し直す
-            _logger.LogWarning("お知らせを出せませんでした。アイコンを置けたら出し直します。見出し: {Title}", title);
-            _pendingNotices.Add((title, text));
-        }
+        if (Shell32.Shell_NotifyIconW(Shell32.NIM_MODIFY, ref data))
+            return;
+
+        // 渡したアイコンが、Windows が求める大きさより小さいと、お知らせごと断られる。大きいアイコンを渡さずに、もう一度出す
+        data.InfoFlags = Shell32.NIIF_USER;
+        data.BalloonIcon = 0;
+        if (Shell32.Shell_NotifyIconW(Shell32.NIM_MODIFY, ref data))
+            return;
+
+        // アイコンがまだないときは、置けたときに出し直す
+        _logger.LogWarning("お知らせを出せませんでした。アイコンを置けたら出し直します。見出し: {Title}", title);
+        _pendingNotices.Add((title, text));
     }
 
     /// <summary>
