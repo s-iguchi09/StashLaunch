@@ -70,7 +70,7 @@ public sealed class SettingsStore(AppPaths paths, ILogger<SettingsStore> logger)
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            logger.LogWarning(ex, "設定を読み込めないため、既定値で起動します。ファイル: {Path}", paths.SettingsFile);
+            logger.LogWarning(ex, "設定を読み込めないため、初期設定で起動します。ファイル: {Path}", paths.SettingsFile);
             Current = new() { AutoUpdate = false };
             _loadFailed = true;
             return false;

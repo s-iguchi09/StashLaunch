@@ -153,7 +153,7 @@ public sealed class ClipboardStashViewModel : IDisposable
     private static string Describe(IReadOnlyList<string> targets) => targets.Count switch
     {
         0 => string.Empty,
-        1 => $"{targets[0]} を Stash に追加 (Ctrl+Shift+V)",
-        _ => $"{targets[0]} ほか {targets.Count - 1} 件を Stash に追加 (Ctrl+Shift+V)",
+        1 => $"{targets[0]} を Stash に登録 (Ctrl+Shift+V)",
+        _ => $"{targets[0]} ほか{targets.Count - 1}件を Stash に登録 (Ctrl+Shift+V)",
     };
 }

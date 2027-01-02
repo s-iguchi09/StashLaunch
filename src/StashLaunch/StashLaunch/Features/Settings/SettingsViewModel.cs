@@ -550,7 +550,7 @@ public sealed class SettingsViewModel : IDisposable
     }
 
     /// <summary>登録するホットキーが、窓を出すホットキーと同じときのお知らせ。</summary>
-    private const string DuplicateStashHotkeyMessage = "窓を出すホットキーと同じです。別のキーにしてください。";
+    private const string DuplicateStashHotkeyMessage = "ウィンドウを開くホットキーと同じです。別のキーにしてください。";
 
     /// <summary>
     /// 2 つのホットキーが、書き方の違いを除いて同じキーかどうかを返す。

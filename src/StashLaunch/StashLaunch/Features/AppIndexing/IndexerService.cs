@@ -409,9 +409,9 @@ public sealed class IndexerService : IDisposable
                 _ => await Task.Run(() => ScanFolders(source, _folders, true), _stopping.Token),
             };
             _index.Replace(source, entries);
-            _logger.LogInformation("索引を作りました。{Source} {Count} 件 {Elapsed}ms", source, entries.Count, watch.ElapsedMilliseconds);
+            _logger.LogInformation("索引を作りました。{Source} {Count}件 {Elapsed}ms", source, entries.Count, watch.ElapsedMilliseconds);
             if (truncated)
-                _logger.LogWarning("フォルダの項目が多すぎるため、{Max} 件で打ち切りました。{Source}", FolderScanner.MaxEntries, source);
+                _logger.LogWarning("フォルダの項目が多すぎるため、{Max}件で打ち切りました。{Source}", FolderScanner.MaxEntries, source);
         }
         catch (OperationCanceledException)
         {

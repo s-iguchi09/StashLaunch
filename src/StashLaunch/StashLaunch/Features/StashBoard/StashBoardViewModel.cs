@@ -1284,7 +1284,7 @@ public sealed class StashBoardViewModel : IDisposable
         if (Tiles.Contains(tile))
             tile.IsMissing.Value = result.IsMissing;
         Message.Value = result.IsMissing && item.Id > 0
-            ? $"「{item.DisplayName}」を開けません。{result.Reason} Delete キーか、窓の外へのドラッグで外せます。"
+            ? $"「{item.DisplayName}」を開けません。{result.Reason} Delete キーか、ウィンドウの外へのドラッグで外せます。"
             : $"「{item.DisplayName}」を開けません。{result.Reason}";
     }
 
@@ -1349,7 +1349,7 @@ public sealed class StashBoardViewModel : IDisposable
             return;
 
         Message.Value = string.Empty;
-        var removed = await RunAsync(() => _mediator.SendAsync(new UnstashItemCommand(item.Id), cancellationToken), "解除");
+        var removed = await RunAsync(() => _mediator.SendAsync(new UnstashItemCommand(item.Id), cancellationToken), "項目を外す操作");
         if (removed is not null)
             PushUndo(new ItemUndo(removed));
 
@@ -1373,11 +1373,11 @@ public sealed class StashBoardViewModel : IDisposable
                 {
                     if (!Tabs.Any(tab => tab.IsManual && tab.Id == item.TabId))
                     {
-                        DropUndo("タブが消されているため、元に戻せません。");
+                        DropUndo("タブが削除されているため、元に戻せません。");
                         return;
                     }
 
-                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemCommand(item), cancellationToken), "復元");
+                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemCommand(item), cancellationToken), "元に戻す操作");
                     if (!restored.Succeeded)
                         return; // 戻せなかったときは、もう一度試せるよう残しておく
 
@@ -1390,12 +1390,12 @@ public sealed class StashBoardViewModel : IDisposable
 
             case ClearUndo clear:
                 {
-                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemsCommand(clear.TabId, clear.Items), cancellationToken), "復元");
+                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemsCommand(clear.TabId, clear.Items), cancellationToken), "元に戻す操作");
                     if (!restored.Succeeded)
                         return;
                     if (!restored.Value)
                     {
-                        DropUndo("タブが消されているため、元に戻せません。");
+                        DropUndo("タブが削除されているため、元に戻せません。");
                         return;
                     }
 
@@ -1407,7 +1407,7 @@ public sealed class StashBoardViewModel : IDisposable
 
             case TabUndo tabUndo:
                 {
-                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreTabCommand(tabUndo.Deleted), cancellationToken), "復元");
+                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreTabCommand(tabUndo.Deleted), cancellationToken), "元に戻す操作");
                     if (!restored.Succeeded)
                         return;
 
@@ -1435,7 +1435,7 @@ public sealed class StashBoardViewModel : IDisposable
         Message.Value = string.Empty;
         if (!Tabs.Contains(tab))
         {
-            Message.Value = "タブが消されているため、登録できません。";
+            Message.Value = "タブが削除されているため、登録できません。";
             return;
         }
 
@@ -1598,7 +1598,7 @@ public sealed class StashBoardViewModel : IDisposable
                 {
                     // 保存を待つ間に、外したり、同じ対象のある別のタブへ移したりして、項目が無くなっていた
                     _pendingMemos.Remove(item.Id);
-                    Message.Value = $"「{item.DisplayName}」が無くなっていたため、メモを保存できませんでした。";
+                    Message.Value = $"「{item.DisplayName}」がなくなっていたため、メモを保存できませんでした。";
                 }
                 else
                 {
@@ -1688,7 +1688,7 @@ public sealed class StashBoardViewModel : IDisposable
     private async ValueTask ClearTabAsync(TabViewModel tab, CancellationToken cancellationToken)
     {
         Message.Value = string.Empty;
-        var removed = await RunAsync(() => _mediator.SendAsync(new ClearTabCommand(tab.Id), cancellationToken), "一括片付け");
+        var removed = await RunAsync(() => _mediator.SendAsync(new ClearTabCommand(tab.Id), cancellationToken), "すべて外す操作");
         if (removed is { Count: > 0 })
             PushUndo(new ClearUndo(tab.Id, tab.Name.Value, removed));
 
@@ -1748,7 +1748,7 @@ public sealed class StashBoardViewModel : IDisposable
         }
 
         if (stashed.Succeeded)
-            Message.Value = $"「{drop.Tab.Name.Value}」に {stashed.Value} 件を登録しました。";
+            Message.Value = $"「{drop.Tab.Name.Value}」に{stashed.Value}件を登録しました。";
         await LoadAsync(cancellationToken);
     }
 
@@ -1777,7 +1777,7 @@ public sealed class StashBoardViewModel : IDisposable
                 return;
             var moved = await TryRunAsync(() => _mediator.SendAsync(new MoveItemToTabCommand(item.Id, tab.Id), cancellationToken), "タブへの移動");
             if (moved is { Succeeded: true, Value: true })
-                Message.Value = $"「{item.DisplayName}」を「{tab.Name.Value}」へ移しました。";
+                Message.Value = $"「{item.DisplayName}」を「{tab.Name.Value}」へ移動しました。";
         }
         else
         {
@@ -2006,7 +2006,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// <param name="TabName">片付けたタブの名前。</param>
     /// <param name="Items">外した項目(元の位置を含む)。</param>
     private sealed record ClearUndo(long TabId, string TabName, IReadOnlyList<StashItem> Items)
-        : UndoEntry($"「{TabName}」の {Items.Count} 件を元に戻す");
+        : UndoEntry($"「{TabName}」の{Items.Count}件を元に戻す");
 
     /// <summary>
     /// タブの削除。

@@ -300,7 +300,7 @@ for (const crate of standard) if (!crates.some(other => other.name === crate.nam
 const embedded = [...new Set(binaries.flatMap(binary => [...binary.matchAll(/(?:index\.crates\.io-[0-9a-f]+|\/rust\/deps)[/\\]([\w.+-]+)/g)].map(match => match[1])))];
 const listed = new Set(crates.map(crate => `${crate.name}-${crate.version}`));
 const unlisted = embedded.filter(name => !listed.has(name));
-if (unlisted.length > 0) throw new Error(`exe に入っているのに、一覧に無い部品があります。 ${unlisted.join(", ")}`);
+if (unlisted.length > 0) throw new Error(`exe に入っているのに、一覧にない部品があります。 ${unlisted.join(", ")}`);
 
 /** 表示を添えれば配れるライセンス。ここに無いもの(GPL、LGPL、MPL など)が入ったら、配り方から見直す。 */
 const allowedLicenses = new Set(["0BSD", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "CDLA-Permissive-2.0", "ISC", "MIT", "Unicode-3.0", "Unlicense", "Zlib"]);
@@ -397,7 +397,7 @@ for (const crate of crates) {
     // Apache-2.0 の全文には著作者の名前が入らないので、元のリポジトリにもファイルが無いときは、公式の全文を載せる
     if (texts.length === 0 && crate.license === "Apache-2.0") {
         texts = [apacheTerms];
-        crate.remark = "。元のリポジトリにライセンスのファイルが無いので、公式の全文を載せています";
+        crate.remark = "。元のリポジトリにライセンスのファイルがないので、公式の全文を載せています";
     }
     if (texts.length === 0) throw new Error(`ライセンスの文が見つかりません。元のリポジトリで確かめて、足してください。 ${crate.name} ${crate.version} ${crate.license} ${crate.repository}`);
     for (const body of new Set(texts)) {
@@ -419,6 +419,6 @@ const section = [
 const notices = readFileSync(noticesPath, "utf8").replace(/\r\n/g, "\n");
 const start = notices.indexOf(`${line}\n${heading}\n`);
 writeFileSync(noticesPath, `${(start < 0 ? notices : notices.slice(0, start)).trimEnd()}\n\n${section.trimEnd()}\n`.replace(/\n/g, "\r\n"));
-console.log(`部品 ${crates.length} 件、文 ${groups.size} 件、exe に名前が残る部品 ${embedded.length} 件(すべて一覧にあります)。`);
+console.log(`部品 ${crates.length}件、文 ${groups.size}件、exe に名前が残る部品 ${embedded.length}件(すべて一覧にあります)。`);
 const fromSource = crates.filter(crate => crate.source);
-if (fromSource.length > 0) console.log(`crate に文が無く、元のコミットから読んだ部品:\n${fromSource.map(crate => `${crate.name} ${crate.version}  ${crate.source}`).join("\n")}`);
+if (fromSource.length > 0) console.log(`crate に文がなく、元のコミットから読んだ部品:\n${fromSource.map(crate => `${crate.name} ${crate.version}  ${crate.source}`).join("\n")}`);

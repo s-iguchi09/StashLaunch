@@ -80,7 +80,7 @@ public sealed class ExitApplicationCommandHandler : ICommandHandler<ExitApplicat
     public async ValueTask<Unit> HandleAsync(ExitApplicationCommand command, CancellationToken cancellationToken)
     {
         // どの手順に失敗しても、残りの手順を行い、必ず終了する
-        await TryAsync("窓を隠す", () =>
+        await TryAsync("ウィンドウを隠す", () =>
         {
             _window.Close();
             return Task.CompletedTask;

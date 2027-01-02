@@ -64,7 +64,7 @@ public sealed class TrayIconService : IDisposable
         if (!Shell32.Shell_NotifyIconW(Shell32.NIM_ADD, ref data))
         {
             // サインイン直後などでタスクバーがまだ無いときは、TaskbarCreated が届いたときに置き直す
-            _logger.LogWarning("トレイにアイコンを置けませんでした。");
+            _logger.LogWarning("タスクバーの右端にアイコンを置けませんでした。");
             return;
         }
 

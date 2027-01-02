@@ -227,7 +227,7 @@ public sealed class FolderExpansionViewModel : IDisposable
         Replace(contents.Entries);
         Message.Value = contents.Error.Length > 0 ? contents.Error
             : contents.Entries.Count == 0 ? "空のフォルダです。"
-            : contents.IsTruncated ? $"多いため、先頭の {contents.Entries.Count} 件だけを出しています。"
+            : contents.IsTruncated ? $"多いため、先頭の{contents.Entries.Count}件だけを出しています。"
             : string.Empty;
     }
 

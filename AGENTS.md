@@ -33,7 +33,7 @@ Windows 11 用ランチャー。AI エージェント（Claude / その他モデ
    `*.xaml.cs`（コードビハインド）に **ビジネスロジック・UI ロジックを書かない**。
    ロジックは ViewModel（R3）へ置く。イベントハンドラ内に処理を書かず、
    `ReactiveCommand` / データバインディング / Behavior で表現する。
-   窓の表示や DWM の操作のように View の実体が要る処理は、専用のサービス（`LauncherWindowService` など）に置く。
+   ウィンドウの表示や DWM の操作のように View の実体が要る処理は、専用のサービス（`LauncherWindowService` など）に置く。
 
 3. **読み取りは `IQuery<T>`、変更は `ICommand<T>`**
    ViewModel は状態の保持と入力の制御だけを行い、副作用は `IMediator` へ送る。
@@ -63,14 +63,14 @@ Windows 11 用ランチャー。AI エージェント（Claude / その他モデ
 ## 壊しやすいところ
 
 - **`SC_KEYMENU` を握りつぶす処理を消さない。** 消すと、`Alt` を含むキーで呼び出した直後の1文字目が消える。
-- **窓の `ResizeMode` は `CanResize` のままにする。** `NoResize` にすると Acrylic が単色になる。
-- **隠している間も、窓は DWM の cloak で見えなくしたまま表示しておく。** 呼び出しを速くするため。
-- **窓に `WS_EX_APPWINDOW` を残さない。** 残すと、別の仮想デスクトップで呼び出したときに、窓のあるデスクトップへ切り替わる。
-- **閉じる操作を隠す処理に変えるのは `Closing` イベントで行う。** 窓のフックで `WM_CLOSE` を握りつぶすと、アプリの終了時に WPF が `WM_CLOSE` を送り続けて終われなくなる。
+- **ウィンドウの `ResizeMode` は `CanResize` のままにする。** `NoResize` にすると Acrylic が単色になる。
+- **隠している間も、ウィンドウは DWM の cloak で見えなくしたまま表示しておく。** 呼び出しを速くするため。
+- **ウィンドウに `WS_EX_APPWINDOW` を残さない。** 残すと、別の仮想デスクトップで呼び出したときに、ウィンドウのあるデスクトップへ切り替わる。
+- **閉じる操作を隠す処理に変えるのは `Closing` イベントで行う。** ウィンドウのフックで `WM_CLOSE` を握りつぶすと、アプリの終了時に WPF が `WM_CLOSE` を送り続けて終われなくなる。
 - **`ThemeMode` は実験的 API。** `FluentTheme` クラスの外で使わない。
 - **データは `%AppData%\StashLaunch` に置く。** `%LocalAppData%\StashLaunch` はインストーラーが使い、削除時に消える。
-- **既定のホットキーを PowerToys の既定キーと重ねない。**
-- **窓を隠すときや出すときに、UI スレッドで重い処理をしない。** Stash のマスを作り直すだけでも、直後に押したホットキーの受信が数十 ms 遅れる。マスを作り直すのは、内容が変わったときだけにする。
+- **ホットキーの初期設定を PowerToys の既定キーと重ねない。**
+- **ウィンドウを隠すときや開くときに、UI スレッドで重い処理をしない。** Stash のマスを作り直すだけでも、直後に押したホットキーの受信が数十 ms 遅れる。マスを作り直すのは、内容が変わったときだけにする。
 - **SQLite のファイルは UI スレッドで初めて開かない。** 初回はネイティブの DLL の読み込みで数秒かかることがある。
 
 ## バージョン
@@ -79,7 +79,7 @@ Windows 11 用ランチャー。AI エージェント（Claude / その他モデ
 - `Microsoft.Extensions.*` は .NET 10 に合わせて 10 系に固定する。
 - 配布するときは、`Version` を上げて `main` に入れてから、同じ版のタグ（`v0.1.0` など）を付けて push する。GitHub Actions（`.github/workflows/build.yml`）がインストーラーを作り、下書きのリリースに載せる。**公開は、GitHub Actions が最後まで成功したことと、中身を確かめてから人が行う。** 途中で失敗したら、下書きを消してからやり直す。タグは付け替えない。
 - インストーラーにはまだ署名をしていない。
-- ライブラリを足すか版を上げたら、`ThirdPartyNotices.txt` も直す。`vpk` の版を上げたら、`dotnet tool restore` の後に `node installer/update-rust-notices.mjs` で末尾の節を作り直す（Node.js が要る）。
+- ライブラリを追加するか版を上げたら、`ThirdPartyNotices.txt` も直す。`vpk` の版を上げたら、`dotnet tool restore` の後に `node installer/update-rust-notices.mjs` で末尾の節を作り直す（Node.js が要る）。
 - 通信、保存するもの、読み取るものを変えたら、README の「プライバシー」も直す。
 
 ## 動作確認

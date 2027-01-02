@@ -60,7 +60,7 @@ public sealed class PrepareUpdateCommandHandler(
         }
 
         await updater.DownloadAsync(update, cancellationToken);
-        logger.LogInformation("新しい版 {Version} を取得しました。次に起動したときに入れ替えます。今の版: {Current}", update.Version, current);
+        logger.LogInformation("新しい版 {Version} をダウンロードしました。次に起動したときに更新します。今の版: {Current}", update.Version, current);
         return Unit.Default;
     }
 }

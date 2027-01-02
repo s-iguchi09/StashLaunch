@@ -42,7 +42,7 @@ public sealed class VelopackAppUpdater : IAppUpdater
     /// <returns>取得し終えたら完了するタスク。</returns>
     public Task DownloadAsync(AvailableUpdate update, CancellationToken cancellationToken) =>
         _manager.Value.DownloadUpdatesAsync(
-            update.Package ?? throw new ArgumentException("取得に使う情報がありません。", nameof(update)),
+            update.Package ?? throw new ArgumentException("ダウンロードに使う情報がありません。", nameof(update)),
             cancelToken: cancellationToken);
 
     /// <summary>

@@ -51,7 +51,7 @@ public class StashBoardViewTests
         thread.Start();
         var finished = await Task.Run(() => thread.Join(TimeSpan.FromSeconds(30)));
 
-        finished.Should().BeTrue("画面の組み立てが 30 秒以内に終わる");
+        finished.Should().BeTrue("ビューの組み立てが30秒以内に終わる");
         failure.Should().BeNull();
     }
 

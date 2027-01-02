@@ -39,7 +39,7 @@ public class StashFromContextMenuCommandTests
     {
         using var context = new StashTestContext();
         var a = context.CreateFile("a.txt");
-        var missing = Path.Combine(Path.GetDirectoryName(a)!, "無い.txt");
+        var missing = Path.Combine(Path.GetDirectoryName(a)!, "存在しない.txt");
 
         var result = await context.Mediator.SendAsync(new StashFromContextMenuCommand(Tab, [a, a.ToUpperInvariant(), missing, "https://example.com/"]));
 

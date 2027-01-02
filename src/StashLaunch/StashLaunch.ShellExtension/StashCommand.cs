@@ -21,7 +21,7 @@ internal partial class StashCommand : IExplorerCommand
     /// </summary>
     public int GetTitle(nint items, out nint title)
     {
-        title = Marshal.StringToCoTaskMemUni("StashLaunch に追加");
+        title = Marshal.StringToCoTaskMemUni("StashLaunch に登録");
         return S_OK;
     }
 

@@ -45,11 +45,11 @@ public static class UpdateStartup
         try
         {
             if (new DatabaseBackup(paths, TimeProvider.System).Create() is { } file)
-                logger.LogInformation("新しい版に入れ替える前に、データベースの控えを取りました。ファイル: {Path}", file);
+                logger.LogInformation("新しい版に更新する前に、データベースの控えを取りました。ファイル: {Path}", file);
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "新しい版に入れ替える前に、データベースの控えを取れませんでした。");
+            logger.LogWarning(ex, "新しい版に更新する前に、データベースの控えを取れませんでした。");
         }
     }
 
@@ -60,7 +60,7 @@ public static class UpdateStartup
     public static void LogFailure(Exception exception)
     {
         using var loggers = CreateLoggers(AppPaths.FromEnvironment());
-        loggers.CreateLogger(typeof(UpdateStartup)).LogError(exception, "新しい版に入れ替えられなかったので、今の版のまま起動します。");
+        loggers.CreateLogger(typeof(UpdateStartup)).LogError(exception, "新しい版に更新できなかったので、今の版のまま起動します。");
     }
 
     /// <summary>

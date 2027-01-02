@@ -9,7 +9,7 @@
 公開の Issue には、内容を書かないでください。
 
 1. このリポジトリの [Security](https://github.com/s-iguchi09/StashLaunch/security) を開き、「Report a vulnerability」から、非公開で知らせてください。
-2. ボタンが無いときは、「脆弱性について連絡したい」とだけ [Issue](https://github.com/s-iguchi09/StashLaunch/issues) に書いてください。非公開でやり取りする方法を返します。
+2. ボタンがないときは、「脆弱性について連絡したい」とだけ [Issue](https://github.com/s-iguchi09/StashLaunch/issues) に書いてください。非公開でやり取りする方法を返します。
 
 版、Windows の版、起こし方、考えられる影響を書いてもらえると助かります。個人で開発しているので、返事に時間がかかることがあります。
 

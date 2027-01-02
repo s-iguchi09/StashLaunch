@@ -38,7 +38,7 @@ public sealed class StashTileViewModel : IDisposable
         ToolTip = IsMissing
             .CombineLatest(ShortcutKey, (isMissing, key) => item is null
                 ? null
-                : (isMissing ? $"見つかりません: {item.Target}" : item.Target) + (key is null ? string.Empty : $"\nAlt + {key.Label} で開く"))
+                : (isMissing ? $"見つかりません: {item.Target}" : item.Target) + (key is null ? string.Empty : $"\nAlt+{key.Label} で開く"))
             .ToReadOnlyBindableReactiveProperty()
             .AddTo(ref _disposables);
     }

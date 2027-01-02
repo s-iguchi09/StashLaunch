@@ -127,7 +127,7 @@ public class StashBoardTabTests
         await WaitUntilAsync(() => TargetsOf(board).Count == 1);
 
         TargetsOf(board).Should().Equal(paths[1]);
-        board.Message.Value.Should().Be($"「a.txt」を「{tab.Name.Value}」へ移しました。");
+        board.Message.Value.Should().Be($"「a.txt」を「{tab.Name.Value}」へ移動しました。");
         (await context.Mediator.QueryAsync(new GetTabItemsQuery(tab.Id))).Select(i => i.Target).Should().Equal(paths[0]);
     }
 
@@ -176,7 +176,7 @@ public class StashBoardTabTests
 
         board.CurrentTab.Value.Should().BeSameAs(tab);
         (await context.TargetsAsync()).Should().Equal(file);
-        board.Message.Value.Should().Be("「Stash」に 1 件を登録しました。");
+        board.Message.Value.Should().Be("「Stash」に1件を登録しました。");
     }
 
     /// <summary>すべて外した項目は、元に戻すと元の並びで戻る。</summary>
@@ -193,7 +193,7 @@ public class StashBoardTabTests
         Execute(board.UndoCommand, Unit.Default);
         await WaitUntilAsync(() => TargetsOf(board).Count == 3);
 
-        undoText.Should().Be("「Stash」の 3 件を元に戻す");
+        undoText.Should().Be("「Stash」の3件を元に戻す");
         TargetsOf(board).Should().Equal(paths);
     }
 

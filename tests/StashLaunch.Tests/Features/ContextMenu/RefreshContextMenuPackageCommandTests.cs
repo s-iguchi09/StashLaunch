@@ -49,7 +49,7 @@ public sealed class RefreshContextMenuPackageCommandTests
     public void IsDirectoryGone_無いときだけtrueになる()
     {
         ContextMenuPackage.IsDirectoryGone(AppContext.BaseDirectory).Should().BeFalse();
-        ContextMenuPackage.IsDirectoryGone(Path.Combine(AppContext.BaseDirectory, "無いフォルダ", "current")).Should().BeTrue();
+        ContextMenuPackage.IsDirectoryGone(Path.Combine(AppContext.BaseDirectory, "存在しないフォルダ", "current")).Should().BeTrue();
     }
 
     /// <summary>マニフェストに書かれた版を読む。</summary>

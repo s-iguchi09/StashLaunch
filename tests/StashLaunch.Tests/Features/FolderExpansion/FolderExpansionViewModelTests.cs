@@ -86,7 +86,7 @@ public class FolderExpansionViewModelTests
     [Theory]
     [InlineData(0, false, "", "空のフォルダです。")]
     [InlineData(1, false, "", "")]
-    [InlineData(300, true, "", "多いため、先頭の 300 件だけを出しています。")]
+    [InlineData(300, true, "", "多いため、先頭の300件だけを出しています。")]
     [InlineData(0, false, "フォルダを開けませんでした。", "フォルダを開けませんでした。")]
     public async Task Open_中身に合わせて案内する(int count, bool isTruncated, string error, string message)
     {

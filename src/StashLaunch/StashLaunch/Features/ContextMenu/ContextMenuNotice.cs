@@ -15,19 +15,19 @@ public static class ContextMenuNotice
     public static (string Title, string Text) Describe(ContextMenuStashResult result)
     {
         if (result.Tab is not { } tab)
-            return ("Stash に追加できませんでした", "選んだタブがありません。もう一度右クリックして、タブを選び直してください。");
+            return ("Stash に登録できませんでした", "選んだタブがありません。もう一度右クリックして、タブを選び直してください。");
 
         // 最初のタブは「Stash」、ほかのタブは名前で示す
         var place = tab.Id == StashDatabase.DefaultTabId ? "Stash " : $"「{tab.Name}」";
         var existing = result.Existing.Count > 0 ? $"{Names(result.Existing)}はすでにあります。" : string.Empty;
-        var skipped = result.Skipped > 0 ? $"{result.Skipped} 件は見つからず、追加できませんでした。" : string.Empty;
+        var skipped = result.Skipped > 0 ? $"{result.Skipped}件は見つからず、登録できませんでした。" : string.Empty;
         if (result.Added.Count > 0)
-            return ($"{place}に追加しました", $"{Names(result.Added)}を追加しました。{existing}{skipped}");
+            return ($"{place}に登録しました", $"{Names(result.Added)}を登録しました。{existing}{skipped}");
 
         if (result.Existing.Count > 0)
             return ($"すでに{(tab.Id == StashDatabase.DefaultTabId ? " Stash " : place)}にあります", existing + skipped);
 
-        return ($"{place}に追加できませんでした", "選んだ項目が見つかりませんでした。");
+        return ($"{place}に登録できませんでした", "選んだ項目が見つかりませんでした。");
     }
 
     /// <summary>
@@ -36,5 +36,5 @@ public static class ContextMenuNotice
     /// <param name="names">表示名の一覧。</param>
     /// <returns>「a」または「a」ほか n 件。</returns>
     private static string Names(IReadOnlyList<string> names) =>
-        names.Count == 1 ? $"「{names[0]}」" : $"「{names[0]}」ほか {names.Count - 1} 件";
+        names.Count == 1 ? $"「{names[0]}」" : $"「{names[0]}」ほか{names.Count - 1}件";
 }

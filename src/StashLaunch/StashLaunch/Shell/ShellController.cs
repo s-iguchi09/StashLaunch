@@ -177,7 +177,7 @@ public sealed class ShellController(
         window.Prepare();
         tray.Add();
         if (!settings.Load())
-            tray.ShowWarning("設定を読み込めませんでした", "settings.json が壊れているため、既定の設定で動いています。自動の更新は、設定の窓で選び直すまで行いません。");
+            tray.ShowWarning("設定を読み込めませんでした", "settings.json が壊れているため、初期設定で動いています。自動の更新は、設定画面で選び直すまで行いません。");
         ApplyDisplaySettings(settings.Current);
         RegisterHotkey();
 
@@ -201,7 +201,7 @@ public sealed class ShellController(
         var method = summon.Method;
         if (unchecked(Environment.TickCount - summon.Time) > MaxDelay)
         {
-            logger.LogDebug("操作してから時間が経っているので、窓を出し入れしませんでした。{Method}", method);
+            logger.LogDebug("操作してから時間が経っているので、ウィンドウの表示を切り替えませんでした。{Method}", method);
             return;
         }
 
@@ -212,7 +212,7 @@ public sealed class ShellController(
                 || (method == SummonMethod.DoubleTap && FullScreenDetector.IsForegroundFullScreen()));
         if (isFullScreen)
         {
-            logger.LogDebug("全画面のアプリを使っているので、窓を出しませんでした。{Method}", method);
+            logger.LogDebug("全画面のアプリを使っているので、ウィンドウを開きませんでした。{Method}", method);
             return;
         }
 
@@ -266,7 +266,7 @@ public sealed class ShellController(
         catch (Exception ex)
         {
             logger.LogError("エクスプローラーの選択を読めませんでした。{Type} 0x{HResult:X8}", ex.GetType().Name, ex.HResult);
-            tray.ShowWarning("Stash に追加できませんでした", "エクスプローラーで選んでいる項目を調べられませんでした。もう一度試してください。");
+            tray.ShowWarning("Stash に登録できませんでした", "エクスプローラーで選んでいる項目を調べられませんでした。もう一度試してください。");
             return;
         }
         finally
@@ -276,7 +276,7 @@ public sealed class ShellController(
 
         if (paths.Count == 0)
         {
-            tray.ShowInfo("追加する項目がありません", "エクスプローラーかデスクトップで、ファイルやフォルダを選んでから押してください。");
+            tray.ShowInfo("登録する項目がありません", "エクスプローラーかデスクトップで、ファイルやフォルダを選んでから押してください。");
             return;
         }
 
@@ -298,7 +298,7 @@ public sealed class ShellController(
                 ct => mediator.SendAsync(new StashFromContextMenuCommand(tabId, paths), ct),
                 result => result.Added.Count > 0);
             logger.LogInformation(
-                "{Source}から登録しました。追加 {Added} 件、登録済み {Existing} 件、登録できない {Skipped} 件",
+                "{Source}から登録しました。新しく登録 {Added}件、登録済み {Existing}件、登録できない {Skipped}件",
                 source,
                 result.Added.Count,
                 result.Existing.Count,
@@ -309,7 +309,7 @@ public sealed class ShellController(
         catch (Exception ex)
         {
             logger.LogError("{Source}から登録できませんでした。{Type} 0x{HResult:X8}", source, ex.GetType().Name, ex.HResult);
-            tray.ShowWarning("Stash に追加できませんでした", "データベースに書き込めませんでした。詳しくはログを確かめてください。");
+            tray.ShowWarning("Stash に登録できませんでした", "データベースに書き込めませんでした。詳しくはログを確かめてください。");
         }
     }
 
@@ -368,9 +368,9 @@ public sealed class ShellController(
                     enable ? "右クリックメニューに表示しました" : "右クリックメニューから外しました",
                     (enable, result.IsClassicOnly) switch
                     {
-                        (false, _) => "「StashLaunch に追加」は出なくなりました。",
-                        (true, false) => "エクスプローラーで右クリックすると「StashLaunch に追加」が出ます。",
-                        (true, true) => "エクスプローラーで右クリックし、「その他のオプションを確認」を選ぶと「StashLaunch に追加」が出ます。",
+                        (false, _) => "「StashLaunch に登録」は出なくなりました。",
+                        (true, false) => "エクスプローラーで右クリックすると「StashLaunch に登録」が出ます。",
+                        (true, true) => "エクスプローラーで右クリックし、「その他のオプションを確認」を選ぶと「StashLaunch に登録」が出ます。",
                     });
             }
             else
@@ -397,7 +397,7 @@ public sealed class ShellController(
         var update = updateOffer.Current.Value;
         trayMenu.NewVersion.Value = update?.Version;
         if (update is not null && settings.Current.AutoUpdate)
-            tray.ShowInfo($"新しい版 {update.Version} があります", "トレイのアイコンを右クリックすると、更新のしかたを選べます。");
+            tray.ShowInfo($"新しい版 {update.Version} があります", "タスクバーの右端のアイコンを右クリックすると、更新のしかたを選べます。");
     }
 
     /// <summary>
@@ -413,18 +413,18 @@ public sealed class ShellController(
         trayMenu.CanUpdate.Value = false;
         try
         {
-            tray.ShowInfo($"新しい版 {version} を取得しています", now ? "終わったら、StashLaunch を起動し直します。" : "終わったらお知らせします。");
+            tray.ShowInfo($"新しい版 {version} をダウンロードしています", now ? "終わったら、StashLaunch を起動し直します。" : "終わったらお知らせします。");
             if (!await mediator.SendAsync(new DownloadOfferedUpdateCommand(AppliesAfterExit: now)))
-                tray.ShowInfo("更新を取り消しました", "取得している間に、自動の更新がオフになりました。");
+                tray.ShowInfo("更新を取り消しました", "ダウンロードしている間に、自動の更新がオフになりました。");
             else if (now)
                 Send(new ExitApplicationCommand());
             else
-                tray.ShowInfo($"新しい版 {version} を取得しました", "次に起動したときに更新します。");
+                tray.ShowInfo($"新しい版 {version} をダウンロードしました", "次に起動したときに更新します。");
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "新しい版に更新できませんでした。{Version}", version);
-            tray.ShowWarning("更新できませんでした", "しばらくしてから、トレイのメニューでもう一度選んでください。詳しくはログを確かめてください。");
+            tray.ShowWarning("更新できませんでした", "しばらくしてから、タスクバーの右端のアイコンを右クリックして、もう一度選んでください。詳しくはログを確かめてください。");
         }
         finally
         {
@@ -441,12 +441,12 @@ public sealed class ShellController(
         try
         {
             if (!await mediator.SendAsync(new SkipOfferedUpdateCommand()))
-                tray.ShowWarning("この版を飛ばせませんでした", "設定を保存できませんでした。トレイのメニューでもう一度選んでください。");
+                tray.ShowWarning("この版を飛ばせませんでした", "設定を保存できませんでした。タスクバーの右端のアイコンを右クリックして、もう一度選んでください。");
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "新しい版を飛ばせませんでした。");
-            tray.ShowWarning("この版を飛ばせませんでした", "トレイのメニューでもう一度選んでください。詳しくはログを確かめてください。");
+            tray.ShowWarning("この版を飛ばせませんでした", "タスクバーの右端のアイコンを右クリックして、もう一度選んでください。詳しくはログを確かめてください。");
         }
     }
 
@@ -487,7 +487,7 @@ public sealed class ShellController(
         {
             var removed = await mediator.SendAsync(new PruneLaunchLogCommand());
             if (removed > 0)
-                logger.LogInformation("古い起動の記録を {Count} 件消しました。", removed);
+                logger.LogInformation("古い起動の記録を{Count}件消しました。", removed);
         }
         catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
         {
@@ -536,7 +536,7 @@ public sealed class ShellController(
 
         // 前のキーを窓を出すホットキーに使ったときは、使わない設定にする
         var restored = HotkeyGesture.TryParse(previous, out var fallback) && fallback != gesture ? previous : string.Empty;
-        logger.LogWarning("選んだ項目を登録するホットキーが、窓を出すホットキーと同じなので戻しました。{Hotkey}", text);
+        logger.LogWarning("選んだ項目を登録するホットキーが、ウィンドウを開くホットキーと同じなので戻しました。{Hotkey}", text);
         var saved = true;
         try
         {
@@ -562,9 +562,9 @@ public sealed class ShellController(
         tray.ShowWarning(
             $"{text} を使えません",
             (restored.Length > 0
-                ? $"窓を出すホットキーと同じです。選んだ項目を登録するホットキーは {restored} のままにしました。"
-                : "窓を出すホットキーと同じです。選んだ項目を登録するホットキーは、使わない設定にしました。")
-            + (saved ? string.Empty : "設定を保存できなかったので、起動し直すと使えなくなることがあります。設定の窓で、もう一度キーを確かめてください。"));
+                ? $"ウィンドウを開くホットキーと同じです。選んだ項目を登録するホットキーは {restored} のままにしました。"
+                : "ウィンドウを開くホットキーと同じです。選んだ項目を登録するホットキーは、使わない設定にしました。")
+            + (saved ? string.Empty : "設定を保存できなかったので、起動し直すと使えなくなることがあります。設定画面で、もう一度キーを確かめてください。"));
     }
 
     /// <summary>
@@ -584,7 +584,7 @@ public sealed class ShellController(
         {
             logger.LogWarning("選んだ項目を登録するホットキーの書き方が正しくありません。設定値: {Hotkey}", text);
             if (showFailure)
-                tray.ShowWarning("ホットキーの設定が正しくありません", $"選んだ項目を登録するホットキーを読み取れません。トレイのメニューの「設定」で「{AppSettings.DefaultStashHotkey}」のように書いてください。");
+                tray.ShowWarning("ホットキーの設定が正しくありません", $"選んだ項目を登録するホットキーを読み取れません。タスクバーの右端のアイコンを右クリックし、「設定」で「{AppSettings.DefaultStashHotkey}」のように書いてください。");
             return;
         }
 
@@ -601,8 +601,8 @@ public sealed class ShellController(
             tray.ShowWarning(
                 $"{text} を使えません",
                 gesture == _activeHotkey?.Gesture
-                    ? "窓を出すホットキーと同じです。トレイのメニューの「設定」で、選んだ項目を登録するホットキーを変えてください。"
-                    : "ほかのアプリが使っているようです。トレイのメニューの「設定」で、選んだ項目を登録するホットキーを変えてください。");
+                    ? "ウィンドウを開くホットキーと同じです。タスクバーの右端のアイコンを右クリックし、「設定」で、選んだ項目を登録するホットキーを変えてください。"
+                    : "ほかのアプリが使っているようです。タスクバーの右端のアイコンを右クリックし、「設定」で、選んだ項目を登録するホットキーを変えてください。");
         }
     }
 
@@ -680,7 +680,7 @@ public sealed class ShellController(
             logger.LogWarning("ホットキーの書き方が正しくありません。設定値: {Hotkey}", text);
             tray.ShowWarning(
                 "ホットキーの設定が正しくありません",
-                $"設定のホットキーを読み取れないため、既定の {AppSettings.DefaultShowHotkey} を使います。");
+                $"設定のホットキーを読み取れないため、初期設定の {AppSettings.DefaultShowHotkey} を使います。");
             text = AppSettings.DefaultShowHotkey;
             HotkeyGesture.TryParse(text, out gesture);
         }
@@ -705,7 +705,7 @@ public sealed class ShellController(
     private void ShowHotkeyFailure(string text) =>
         tray.ShowWarning(
             $"{text} を使えません",
-            "ほかのアプリが使っているようです。トレイのメニューの「設定」で、ホットキーを変えてください。窓はトレイのアイコンからも出せます。");
+            "ほかのアプリが使っているようです。タスクバーの右端のアイコンを右クリックし、「設定」で、ホットキーを変えてください。ウィンドウは、タスクバーの右端のアイコンからも開けます。");
 
     /// <summary>
     /// 要求を送る。失敗しても常駐は続ける。

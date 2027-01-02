@@ -54,7 +54,7 @@ public sealed class ContextMenuPackageTests : IDisposable
     [Fact]
     public void SetHidden_フォルダが無くても切り替えられる()
     {
-        var marker = Path.Combine(_registry.Directory.FullName, "まだ無い", "contextmenu-hidden");
+        var marker = Path.Combine(_registry.Directory.FullName, "まだない", "contextmenu-hidden");
         var package = new ContextMenuPackage(_registry.Directory.FullName, _deployment, _registry.Root, hiddenMarker: marker);
 
         package.SetHidden(false);

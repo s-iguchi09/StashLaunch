@@ -35,12 +35,12 @@ public sealed class DownloadOfferedUpdateCommandHandler(
     /// <exception cref="IOException">選んだ版を設定に書けなかったとき。</exception>
     public async ValueTask<bool> HandleAsync(DownloadOfferedUpdateCommand command, CancellationToken cancellationToken)
     {
-        var update = offer.Current.Value ?? throw new InvalidOperationException("取得する新しい版がありません。");
+        var update = offer.Current.Value ?? throw new InvalidOperationException("ダウンロードする新しい版がありません。");
         await updater.DownloadAsync(update, cancellationToken);
         if (IsCanceled(update))
             return false;
 
-        logger.LogInformation("利用者が選んだ版 {Version} を取得しました。", update.Version);
+        logger.LogInformation("利用者が選んだ版 {Version} をダウンロードしました。", update.Version);
         if (command.AppliesAfterExit)
         {
             updater.ApplyAfterExit(update);

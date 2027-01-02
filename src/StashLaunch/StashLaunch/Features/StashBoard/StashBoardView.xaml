@@ -147,7 +147,7 @@
             <MenuItem ItemsSource="{Binding DestinationTabs}">
                 <MenuItem.Style>
                     <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
-                        <Setter Property="Header" Value="タブに追加" />
+                        <Setter Property="Header" Value="タブに登録" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsManualTab.Value}" Value="True">
                                 <Setter Property="Header" Value="タブへ移動" />

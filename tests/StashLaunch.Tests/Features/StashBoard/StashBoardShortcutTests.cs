@@ -23,7 +23,7 @@ public class StashBoardShortcutTests
         board.ApplyKeyboard(KeyboardRowsTests.Create(KeyboardRowsTests.Japanese));
 
         LabelsOf(board).Should().Be("QWERTYAS----------");
-        board.Tiles[7].ToolTip.Value.Should().Be(paths[7] + "\nAlt + S で開く");
+        board.Tiles[7].ToolTip.Value.Should().Be(paths[7] + "\nAlt+S で開く");
 
         Execute(board.LaunchByKeyCommand, (int)'D');
         Execute(board.LaunchByKeyCommand, (int)'S');

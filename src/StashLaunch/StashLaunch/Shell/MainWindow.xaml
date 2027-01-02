@@ -164,7 +164,7 @@
                 Height="32"
                 Padding="8,0"
                 AutomationProperties.AutomationId="StashClipboard"
-                AutomationProperties.Name="コピーした項目を Stash"
+                AutomationProperties.Name="コピーした項目を登録"
                 Command="{Binding Clipboard.StashCommand}"
                 Focusable="False"
                 ToolTip="{Binding Clipboard.Description.Value}">
@@ -178,7 +178,7 @@
                     <TextBlock
                         VerticalAlignment="Center"
                         FontSize="12"
-                        Text="コピーした項目を Stash"
+                        Text="コピーした項目を登録"
                         TextTrimming="CharacterEllipsis" />
                 </DockPanel>
             </Button>

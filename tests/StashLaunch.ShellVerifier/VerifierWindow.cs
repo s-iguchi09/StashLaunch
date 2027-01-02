@@ -154,7 +154,7 @@ internal sealed class VerifierWindow : Window
     {
         var started = Stopwatch.GetTimestamp();
         _process = StartProcess();
-        WaitFor("本体の窓", 10000, () =>
+        WaitFor("本体のウィンドウ", 10000, () =>
         {
             for (var window = Native.FindWindowExW(0, 0, null, "StashLaunch"); window != 0; window = Native.FindWindowExW(0, window, null, "StashLaunch"))
             {
@@ -165,7 +165,7 @@ internal sealed class VerifierWindow : Window
 
             return _launcher != 0;
         });
-        Log($"起動 窓の用意まで {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0}ms 見えていない={!Native.IsShown(_launcher)}");
+        Log($"起動 ウィンドウの用意まで {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0}ms 見えていない={!Native.IsShown(_launcher)}");
         Thread.Sleep(1000);
     }
 
@@ -214,7 +214,7 @@ internal sealed class VerifierWindow : Window
             Native.ReleaseDC(0, dc);
         }
 
-        Log($"較正 自分の窓の色の変化を読むまで {Summarize(times)}");
+        Log($"較正 自分のウィンドウの色の変化を読むまで {Summarize(times)}");
     }
 
     /// <summary>
@@ -255,7 +255,7 @@ internal sealed class VerifierWindow : Window
 
         Log($"連続{count}回 画面に出るまで {Summarize(shown)}");
         Log($"連続{count}回 前面になるまで {Summarize(focused)}");
-        Log($"連続{count}回 検索欄のフォーカス失敗={focusFailures} 元の窓へ戻らない={returnFailures}");
+        Log($"連続{count}回 検索欄のフォーカス失敗={focusFailures} 元のウィンドウへ戻らない={returnFailures}");
         Log("  個別(ms) " + string.Join(' ', shown.Select(v => v.ToString("F0"))));
         Log("  押した時刻 " + string.Join(' ', _pressedAt));
     }
@@ -337,7 +337,7 @@ internal sealed class VerifierWindow : Window
             if (text == expected)
                 succeeded++;
             else
-                Log($"  {name} {i + 1}回目: 「{text}」 元の窓: 「{Dispatcher.Invoke(() => _sink.Text)}」");
+                Log($"  {name} {i + 1}回目: 「{text}」 元のウィンドウ: 「{Dispatcher.Invoke(() => _sink.Text)}」");
             Dispatcher.Invoke(_sink.Clear);
             CloseByEscape();
         }
@@ -356,7 +356,7 @@ internal sealed class VerifierWindow : Window
         {
             WaitFor("2つ目の起動による表示", 5000, () => Native.IsShown(_launcher) && Native.GetForegroundWindow() == _launcher);
             var hasExited = second.WaitForExit(3000);
-            Log($"多重起動 1つ目の窓が前面={Native.GetForegroundWindow() == _launcher} フォーカス={IsSearchBoxFocused()} 2つ目が終了={hasExited}");
+            Log($"多重起動 1つ目のウィンドウが前面={Native.GetForegroundWindow() == _launcher} フォーカス={IsSearchBoxFocused()} 2つ目が終了={hasExited}");
             CloseByEscape();
         }
         finally
@@ -375,7 +375,7 @@ internal sealed class VerifierWindow : Window
         var left = (int)SystemParameters.VirtualScreenLeft;
         if (left >= 0)
         {
-            Log("別の画面 主画面の左に画面が無いため省略");
+            Log("別の画面 主画面の左に画面がないため省略");
             return;
         }
 
@@ -580,7 +580,7 @@ internal sealed class VerifierWindow : Window
             Thread.Sleep(200);
         }
 
-        throw new InvalidOperationException("検証窓が前面になれない");
+        throw new InvalidOperationException("検証ウィンドウが前面になれない");
     }
 
     /// <summary>
@@ -654,7 +654,7 @@ internal sealed class VerifierWindow : Window
     {
         const uint abortIfHung = 0x0002;
         if (Native.SendMessageTimeoutW(ime, 0x0283, command, value, abortIfHung, 1000, out var result) == 0)
-            throw new TimeoutException("IME の窓が応答しない");
+            throw new TimeoutException("IME のウィンドウが応答しない");
         return result;
     }
 

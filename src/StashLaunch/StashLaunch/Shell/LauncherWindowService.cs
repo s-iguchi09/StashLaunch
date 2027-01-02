@@ -179,7 +179,7 @@ public sealed class LauncherWindowService(
             var isMoved = _virtualDesktop.MoveToDesktopOf(_handle, User32.GetForegroundWindow());
             if (!isMoved)
                 ShowAgain();
-            logger.LogInformation("窓を今の仮想デスクトップへ移しました。方法: {Method}", isMoved ? "移動" : "表示し直し");
+            logger.LogInformation("ウィンドウを今の仮想デスクトップへ移しました。方法: {Method}", isMoved ? "移動" : "表示し直し");
         }
 
         var desktopChecked = Stopwatch.GetTimestamp();
@@ -280,7 +280,7 @@ public sealed class LauncherWindowService(
         User32.SetForegroundWindow(_handle);
         Keyboard.Focus(window.SearchBox);
         if (User32.GetForegroundWindow() != _handle)
-            logger.LogWarning("窓を前面に出せませんでした。");
+            logger.LogWarning("ウィンドウを前面に出せませんでした。");
     }
 
     /// <summary>

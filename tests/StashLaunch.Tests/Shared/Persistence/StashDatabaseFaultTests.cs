@@ -88,7 +88,7 @@ public class StashDatabaseFaultTests
             var watch = Stopwatch.StartNew();
             var add = async () => await context.Mediator.SendAsync(new AddTabCommand("長い"));
             await add.Should().ThrowAsync<SqliteException>();
-            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(12), "30 秒の既定値のままだと、変更の待ち行列が止まり続けるため");
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(12), "30秒の既定値のままだと、変更の待ち行列が止まり続けるため");
         }
 
         var transaction = other.BeginTransaction();

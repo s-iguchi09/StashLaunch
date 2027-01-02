@@ -75,7 +75,7 @@ public class StashConsistencyTests
             }
 
             tabs = (await context.Mediator.QueryAsync(new GetTabsQuery())).Select(tab => tab.Id).ToList();
-            AssertConsistent(context.Database, $"種 {seed}、{step} 回目の操作 {operation} の後");
+            AssertConsistent(context.Database, $"種 {seed}、{step}回目の操作 {operation} の後");
         }
     }
 

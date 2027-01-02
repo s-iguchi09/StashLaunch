@@ -336,7 +336,7 @@ public sealed class InstantSearchViewModel : IDisposable
             foreach (var row in Results.Where(row => row.Entry.Kind == result.Entry.Kind && row.Entry.Target == result.Entry.Target))
                 row.IsStashed.Value = stashed;
             Message.Value = stashed
-                ? $"「{result.Name}」を Stash に追加しました。もう一度 Ctrl + P で外せます。"
+                ? $"「{result.Name}」を Stash に登録しました。もう一度 Ctrl+P で外せます。"
                 : $"「{result.Name}」を Stash から外しました。検索欄を空にすると元に戻せます。";
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
