@@ -94,3 +94,4 @@ Windows 11 用ランチャー。AI エージェント（Claude / その他モデ
 - コードは周囲の既存コードのスタイル（命名・コメント密度）に合わせる。
 - CodeRabbit のレビュー方針は `.coderabbit.yaml`（日本語・徹底レビュー・上記1/2をチェック）で定義。
 - PR 作成〜レビュー対応〜指摘ゼロまでの自動ループは `/pr` スキル（`.claude/skills/pr/SKILL.md`）を使う。
+- `/pr` を使わずに PR を出すときも、push の前に、ライセンスと規約の確認（`.claude/skills/pr/compliance-checklist.md`）を必ず行う。
