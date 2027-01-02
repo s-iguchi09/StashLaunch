@@ -25,15 +25,16 @@ dotnet list "src\StashLaunch\StashLaunch.slnx" package --include-transitive
 dotnet list "src\StashLaunch\StashLaunch.slnx" package --include-transitive --vulnerable
 ```
 
-push すると、途中のコミットの中身も公開される。後のコミットで消した秘密情報や個人情報は上の差分に出ないので、途中のコミットも見る。1 つ目は、マージも含めた各コミットの差分、2 つ目は、中身が差分に出ないバイナリの一覧である。
+push すると、途中のコミットの中身も公開される。後のコミットで消した秘密情報や個人情報は上の差分に出ないので、途中のコミットも見る。1 つ目は、各コミットの差分（マージは、競合の解決などで手を加えた所だけが出る）、2 つ目は、中身が差分に出ないバイナリの一覧である。
 
 ```powershell
-git log -m -p "origin/main..HEAD"
-git log -m --diff-filter=ACMR --numstat --format="%h" "origin/main..HEAD" | Select-String "^(-\t-|[0-9a-f]{7,}$)"
+git log --remerge-diff -p "origin/main..HEAD"
+git log --remerge-diff --diff-filter=ACMR --numstat --format="%h" "origin/main..HEAD" | Select-String "^(-\t-|[0-9a-f]{7,}$)"
 ```
 
 バイナリがあれば、`git show <コミット>:<パス>` で取り出して中身を見る。アーカイブは、リポジトリの外の空のフォルダに展開して見る。
 秘密情報が見つかったら push せず、利用者に知らせる。消すコミットを足すだけでは、履歴に残る。
+すでに push していたら、履歴から消しても手遅れなので、鍵やトークンをすぐに無効にして作り直すよう、先に利用者へ頼む。
 
 ## 2. 確かめる 5 項目
 
