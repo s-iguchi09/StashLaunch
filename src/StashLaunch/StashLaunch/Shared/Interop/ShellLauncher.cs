@@ -7,7 +7,7 @@ namespace StashLaunch.Shared.Interop;
 /// エクスプローラーのプロセスに、プログラムの起動を頼む。
 /// </summary>
 /// <remarks>
-/// パッケージの環境で動くプロセスが起動した子は、同じ環境に入る。デスクトップの窓を持つエクスプローラーに
+/// パッケージの環境で動くプロセスが起動した子は、同じ環境に入る。デスクトップのウィンドウを持つエクスプローラーに
 /// <c>IShellDispatch2.ShellExecute</c> を呼ばせると、子はエクスプローラーのものになり、パッケージの外で動く。
 /// </remarks>
 internal static class ShellLauncher

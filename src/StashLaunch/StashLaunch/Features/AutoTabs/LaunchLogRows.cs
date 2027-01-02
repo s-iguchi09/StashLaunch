@@ -4,7 +4,7 @@ using StashLaunch.Features.StashBoard;
 namespace StashLaunch.Features.AutoTabs;
 
 /// <summary>
-/// 起動ログの 1 件。
+/// 起動ログの1件。
 /// </summary>
 /// <param name="Target">起動した対象。</param>
 /// <param name="Kind">記録した種類。古い記録なら <see langword="null"/>。</param>

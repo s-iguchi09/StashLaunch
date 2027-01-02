@@ -7,7 +7,7 @@ namespace StashLaunch.Features.Updating;
 /// </summary>
 public sealed class UpdateOffer : IDisposable
 {
-    /// <summary>選んでもらう版。無ければ <see langword="null"/>。どのスレッドからも変わる。</summary>
+    /// <summary>選んでもらう版。なければ <see langword="null"/>。どのスレッドからも変わる。</summary>
     public ReactiveProperty<AvailableUpdate?> Current { get; } = new();
 
     /// <summary>

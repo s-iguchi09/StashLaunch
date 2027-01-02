@@ -10,7 +10,7 @@ namespace StashLaunch.ShellVerifier;
 internal static class Program
 {
     /// <summary>
-    /// 検証窓を出して検証を始める。
+    /// 検証ウィンドウを開いて検証を始める。
     /// </summary>
     /// <param name="args">本体のパスと、結果を書くフォルダ。</param>
     /// <returns>終了コード。引数が足りなければ 2。</returns>

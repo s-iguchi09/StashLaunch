@@ -20,7 +20,7 @@ public sealed class MoveItemToTabCommandHandler(StashDatabase database) : IComma
     /// <summary>
     /// 項目を別のタブへ動かし、両方のタブの並び順を整える。
     /// </summary>
-    /// <returns>動かしたら <see langword="true"/>。項目かタブが無いか、同じタブなら <see langword="false"/>。</returns>
+    /// <returns>動かしたら <see langword="true"/>。項目かタブがないか、同じタブなら <see langword="false"/>。</returns>
     public ValueTask<bool> HandleAsync(MoveItemToTabCommand command, CancellationToken cancellationToken) =>
         new(Task.Run(() => Move(command), cancellationToken));
 
@@ -43,7 +43,7 @@ public sealed class MoveItemToTabCommandHandler(StashDatabase database) : IComma
             update.Transaction = transaction;
             if (destination.FirstOrDefault(i => StashTarget.IsSame(i.Kind, i.Target, item.Kind, item.Target)) is { } same)
             {
-                // 同じ対象が 1 つのタブに 2 つ並ばないよう、動かす先にあるものを残す。動かす項目のメモは、残すものにメモが無ければ引き継ぐ
+                // 同じ対象が1つのタブに2つ並ばないよう、動かす先にあるものを残す。動かす項目のメモは、残すものにメモがなければ引き継ぐ
                 StashItemRows.KeepMemo(connection, transaction, same, item.Memo);
                 update.CommandText = "DELETE FROM items WHERE id = $id;";
             }

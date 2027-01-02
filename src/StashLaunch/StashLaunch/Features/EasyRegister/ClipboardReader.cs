@@ -16,7 +16,7 @@ public interface IClipboardReader
     /// コピーされているファイル、フォルダ、URL を読む。
     /// </summary>
     /// <param name="cancellationToken">中断の通知。順番を待つ間に中断されたら、読まない。</param>
-    /// <returns>パスか URL の一覧。無ければ空。</returns>
+    /// <returns>パスか URL の一覧。なければ空。</returns>
     Task<IReadOnlyList<string>> ReadTargetsAsync(CancellationToken cancellationToken);
 }
 
@@ -42,8 +42,8 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     /// <summary>
     /// コピーされているファイル、フォルダ、URL を読む。
     /// </summary>
-    /// <param name="cancellationToken">中断の通知。順番を待つ間に中断されたら、読まない。応答の遅いアプリを待つ間に、窓の出し入れの分だけ読み取りが溜まらないようにするため。</param>
-    /// <returns>パスか URL の一覧。無いときと、ほかのアプリが使っていて読めないときは空。</returns>
+    /// <param name="cancellationToken">中断の通知。順番を待つ間に中断されたら、読まない。応答の遅いアプリを待つ間に、ウィンドウの表示の切り替えの分だけ読み取りが溜まらないようにするため。</param>
+    /// <returns>パスか URL の一覧。ないときと、ほかのアプリが使っていて読めないときは空。</returns>
     public Task<IReadOnlyList<string>> ReadTargetsAsync(CancellationToken cancellationToken) =>
         _worker.RunAsync(() => cancellationToken.IsCancellationRequested ? [] : Read());
 
@@ -92,7 +92,7 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     }
 
     /// <summary>
-    /// 登録に使う形式の中身を写し取る。同じ形式を 2 回読むと、取れたり取れなかったりするので、1 回だけ読む。長すぎる文字列は写さない。
+    /// 登録に使う形式の中身を写し取る。同じ形式を2回読むと、取れたり取れなかったりするので、1回だけ読む。長すぎる文字列は写さない。
     /// </summary>
     /// <param name="data">クリップボードのデータ。</param>
     /// <param name="copy">写し。取れなかった形式は入らない。</param>
@@ -106,7 +106,7 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
             if (!data.GetDataPresent(format))
                 continue;
 
-            // 自動変換を許すと、ファイルの一覧を取れなかったときに、先頭の 1 つだけの形式から作った一覧が返る。
+            // 自動変換を許すと、ファイルの一覧を取れなかったときに、先頭の1つだけの形式から作った一覧が返る。
             // 残りが抜けたことに気づけないので、元の形式があるときは変換しない
             if (data.GetData(format, autoConvert: !data.GetDataPresent(format, autoConvert: false)) is { } value)
             {
@@ -127,7 +127,7 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     /// </summary>
     /// <remarks>
     /// 文字だけを見て、ファイルがあるかは調べない。リンクや割り当ての先がネットワークの場所だと、調べるだけで接続して、
-    /// 利用者の資格情報を送ることがあるため。窓を出すたびに読むので、利用者の操作の無いまま接続することになる。あるかは、利用者が登録を選んだときに調べる。
+    /// 利用者の資格情報を送ることがあるため。ウィンドウを開くたびに読むので、利用者の操作のないまま接続することになる。あるかは、利用者が登録を選んだときに調べる。
     /// </remarks>
     /// <param name="data">クリップボードのデータ。</param>
     /// <returns>パスか URL の一覧。</returns>
@@ -143,7 +143,7 @@ public sealed class ClipboardReader(ILogger<ClipboardReader> logger) : IClipboar
     /// 文字列の各行が、すべてドライブの文字から始まるパスか URL なら読む。「パスのコピー」が付ける引用符は外す。
     /// </summary>
     /// <param name="text">文字列。</param>
-    /// <returns>パスか URL の一覧。1 行でも違うものがあれば空。</returns>
+    /// <returns>パスか URL の一覧。1行でも違うものがあれば空。</returns>
     private static IReadOnlyList<string> ReadText(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))

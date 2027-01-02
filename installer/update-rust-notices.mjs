@@ -22,7 +22,7 @@ const vpkVersion = JSON.parse(readFileSync(join(root, ".config/dotnet-tools.json
 const packagesPath = execFileSync("dotnet", ["nuget", "locals", "global-packages", "--list", "--force-english-output"], { cwd: root, encoding: "utf8" }).replace(/^[\s\S]*global-packages:\s*/, "").trim();
 const vendor = join(packagesPath, "vpk", vpkVersion.toLowerCase(), "vendor");
 
-/** 中身を取得する。無ければ null。 */
+/** 中身を取得する。なければ null。 */
 async function download(url, allowMissing = false) {
     for (let attempt = 1; ; attempt++) {
         const response = await fetch(url).catch(error => ({ ok: false, status: String(error) }));
@@ -33,7 +33,7 @@ async function download(url, allowMissing = false) {
     }
 }
 
-/** 最大 8 件ずつ並べて処理する。 */
+/** 最大8件ずつ並べて処理する。 */
 async function mapConcurrently(items, action) {
     const results = new Array(items.length);
     let next = 0;
@@ -224,7 +224,7 @@ async function collect(packages, members, start) {
             const passed = [];
             for (const feature of state.features) {
                 const contents = declaration.features[feature];
-                // 同じ名前の機能が無いときは、任意の依存の名前を指している
+                // 同じ名前の機能がないときは、任意の依存の名前を指している
                 if (!contents) state.optional.add(feature);
                 for (const content of contents ?? []) {
                     const [, name, weak, inner] = content.match(/^([^/?]+)(\?)?\/(.+)$/) ?? [];
@@ -300,9 +300,9 @@ for (const crate of standard) if (!crates.some(other => other.name === crate.nam
 const embedded = [...new Set(binaries.flatMap(binary => [...binary.matchAll(/(?:index\.crates\.io-[0-9a-f]+|\/rust\/deps)[/\\]([\w.+-]+)/g)].map(match => match[1])))];
 const listed = new Set(crates.map(crate => `${crate.name}-${crate.version}`));
 const unlisted = embedded.filter(name => !listed.has(name));
-if (unlisted.length > 0) throw new Error(`exe に入っているのに、一覧に無い部品があります。 ${unlisted.join(", ")}`);
+if (unlisted.length > 0) throw new Error(`exe に入っているのに、一覧にない部品があります。 ${unlisted.join(", ")}`);
 
-/** 表示を添えれば配れるライセンス。ここに無いもの(GPL、LGPL、MPL など)が入ったら、配り方から見直す。 */
+/** 表示を添えれば配れるライセンス。ここにないもの(GPL、LGPL、MPL など)が入ったら、配り方から見直す。 */
 const allowedLicenses = new Set(["0BSD", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "CDLA-Permissive-2.0", "ISC", "MIT", "Unicode-3.0", "Unlicense", "Zlib"]);
 
 /** ライセンスの式(SPDX。古い書き方の「/」は OR)を、許すライセンスだけで満たせるか。 */
@@ -394,10 +394,10 @@ const groups = new Map();
 crates.sort((left, right) => left.name.localeCompare(right.name, "en") || left.version.localeCompare(right.version, "en"));
 for (const crate of crates) {
     let texts = selectTexts(crate).map(item => item.text);
-    // Apache-2.0 の全文には著作者の名前が入らないので、元のリポジトリにもファイルが無いときは、公式の全文を載せる
+    // Apache-2.0 の全文には著作者の名前が入らないので、元のリポジトリにもファイルがないときは、公式の全文を載せる
     if (texts.length === 0 && crate.license === "Apache-2.0") {
         texts = [apacheTerms];
-        crate.remark = "。元のリポジトリにライセンスのファイルが無いので、公式の全文を載せています";
+        crate.remark = "。元のリポジトリにライセンスのファイルがないので、公式の全文を載せています";
     }
     if (texts.length === 0) throw new Error(`ライセンスの文が見つかりません。元のリポジトリで確かめて、足してください。 ${crate.name} ${crate.version} ${crate.license} ${crate.repository}`);
     for (const body of new Set(texts)) {
@@ -419,6 +419,6 @@ const section = [
 const notices = readFileSync(noticesPath, "utf8").replace(/\r\n/g, "\n");
 const start = notices.indexOf(`${line}\n${heading}\n`);
 writeFileSync(noticesPath, `${(start < 0 ? notices : notices.slice(0, start)).trimEnd()}\n\n${section.trimEnd()}\n`.replace(/\n/g, "\r\n"));
-console.log(`部品 ${crates.length} 件、文 ${groups.size} 件、exe に名前が残る部品 ${embedded.length} 件(すべて一覧にあります)。`);
+console.log(`部品 ${crates.length}件、文 ${groups.size}件、exe に名前が残る部品 ${embedded.length}件(すべて一覧にあります)。`);
 const fromSource = crates.filter(crate => crate.source);
-if (fromSource.length > 0) console.log(`crate に文が無く、元のコミットから読んだ部品:\n${fromSource.map(crate => `${crate.name} ${crate.version}  ${crate.source}`).join("\n")}`);
+if (fromSource.length > 0) console.log(`crate に文がなく、元のコミットから読んだ部品:\n${fromSource.map(crate => `${crate.name} ${crate.version}  ${crate.source}`).join("\n")}`);

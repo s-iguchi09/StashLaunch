@@ -9,7 +9,7 @@ namespace StashLaunch.Tests.Features.Updating;
 /// </summary>
 public class UpdateCheckServiceTests
 {
-    /// <summary>決めた長さだけ待ってから 1 回だけ確かめ、失敗しても本体を止めない。</summary>
+    /// <summary>決めた長さだけ待ってから1回だけ確かめ、失敗しても本体を止めない。</summary>
     /// <param name="fails">確かめるのに失敗するかどうか。</param>
     [Theory]
     [InlineData(false)]
@@ -67,7 +67,7 @@ public class UpdateCheckServiceTests
         /// <summary>送られた要求。</summary>
         public List<object> Sent { get; } = [];
 
-        /// <summary>投げる例外。無ければ <see langword="null"/>。</summary>
+        /// <summary>投げる例外。なければ <see langword="null"/>。</summary>
         public Exception? Failure { get; init; }
 
         /// <summary>

@@ -14,7 +14,7 @@ public static class TileKeyBehavior
     public static readonly DependencyProperty CommandProperty = DependencyProperty.RegisterAttached(
         "Command", typeof(ICommand), typeof(TileKeyBehavior), new PropertyMetadata(null, OnCommandChanged));
 
-    /// <summary>マスの起動に使うキー。ここに無いキー(<c>Alt + F4</c> など)は受け取らない。</summary>
+    /// <summary>マスの起動に使うキー。ここにないキー(<c>Alt+F4</c> など)は受け取らない。</summary>
     public static readonly DependencyProperty KeysProperty = DependencyProperty.RegisterAttached(
         "Keys", typeof(KeyboardRows), typeof(TileKeyBehavior), new PropertyMetadata(null));
 
@@ -68,7 +68,7 @@ public static class TileKeyBehavior
     /// <param name="e">キーの入力。</param>
     private static void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        // Ctrl + Alt は、配列によっては文字の入力(AltGr)に使うので受け取らない
+        // Ctrl+Alt は、配列によっては文字の入力(AltGr)に使うので受け取らない
         if (e.Key != Key.System || e.KeyboardDevice.Modifiers != ModifierKeys.Alt)
             return;
 
@@ -78,15 +78,15 @@ public static class TileKeyBehavior
         if (box.Text.Length > 0 || GetKeys(box)?.Contains(virtualKey) != true || GetCommand(box) is not { } command || !command.CanExecute(virtualKey))
             return;
 
-        // 押し続けたときの 2 回目からは、起動せずに受け取るだけにする。
-        // KeyEventArgs.IsRepeat は最後に届いたキーと同じかどうかなので、窓を隠した後に離したキーを、次に押したときも押し続けたとみなしてしまう
+        // 押し続けたときの2回目からは、起動せずに受け取るだけにする。
+        // KeyEventArgs.IsRepeat は最後に届いたキーと同じかどうかなので、ウィンドウを隠した後に離したキーを、次に押したときも押し続けたとみなしてしまう
         if (!IsHeld(ComponentDispatcher.CurrentKeyboardMessage.lParam))
             command.Execute(virtualKey);
         e.Handled = true;
     }
 
     /// <summary>
-    /// キーを押した知らせが、押し続けたときの 2 回目からのものかを調べる。
+    /// キーを押した知らせが、押し続けたときの2回目からのものかを調べる。
     /// </summary>
     /// <param name="lParam">キーを押したメッセージの追加の情報。</param>
     /// <returns>直前も押されていたら <see langword="true"/>。</returns>

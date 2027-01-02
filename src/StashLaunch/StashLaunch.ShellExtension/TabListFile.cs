@@ -14,7 +14,7 @@ public sealed record TabEntry(long Id, string Name);
 /// 右クリックメニューに並べるタブの一覧のファイル。本体が書き、右クリックメニューの DLL が読む。
 /// </summary>
 /// <remarks>
-/// DLL はメニューを出すたびに読むので、データベースは開かず、本体が書いておいた小さなファイルを読む。1 行に 1 つ、ID と名前をタブ文字で区切って書く。
+/// DLL はメニューを出すたびに読むので、データベースは開かず、本体が書いておいた小さなファイルを読む。1行に1つ、ID と名前をタブ文字で区切って書く。
 /// 本体は自分のデータの置き場所に書く。DLL は、置き場所を変えていない本体へ送るので、既定の置き場所(%AppData%\StashLaunch)のものを読む。
 /// </remarks>
 internal static class TabListFile

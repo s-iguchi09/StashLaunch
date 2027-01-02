@@ -50,11 +50,11 @@ public sealed class ContextMenuPackageTests : IDisposable
         _package.IsOutdated().Should().BeFalse();
     }
 
-    /// <summary>印を置くフォルダがまだ無くても、出すことにも隠すことにもできる。何度繰り返しても同じになる。</summary>
+    /// <summary>印を置くフォルダがまだなくても、出すことにも隠すことにもできる。何度繰り返しても同じになる。</summary>
     [Fact]
-    public void SetHidden_フォルダが無くても切り替えられる()
+    public void SetHidden_フォルダがなくても切り替えられる()
     {
-        var marker = Path.Combine(_registry.Directory.FullName, "まだ無い", "contextmenu-hidden");
+        var marker = Path.Combine(_registry.Directory.FullName, "まだない", "contextmenu-hidden");
         var package = new ContextMenuPackage(_registry.Directory.FullName, _deployment, _registry.Root, hiddenMarker: marker);
 
         package.SetHidden(false);
@@ -234,7 +234,7 @@ public sealed class ContextMenuPackageTests : IDisposable
         _package.IsOutdated().Should().BeTrue();
     }
 
-    /// <summary>まだあるほかのフォルダの従来の登録は、無くなったフォルダのパッケージが残っていても、奪わない。</summary>
+    /// <summary>まだあるほかのフォルダの従来の登録は、なくなったフォルダのパッケージが残っていても、奪わない。</summary>
     [Fact]
     public void IsOutdated_ほかのフォルダの従来の登録は奪わない()
     {

@@ -34,11 +34,11 @@ internal static class RegisterProtocol
     /// <summary>登録先のタブを示す、本文の最初の行の始まり。パスには使えない文字を含めて、パスと区別する。</summary>
     private const string TabLinePrefix = "?tab=";
 
-    /// <summary>本体を起動するときに渡す引数。窓を出さずに常駐だけを始める(すでに常駐していれば何もしない)。</summary>
+    /// <summary>本体を起動するときに渡す引数。ウィンドウを開かずに常駐だけを始める(すでに常駐していれば何もしない)。</summary>
     public const string BackgroundArgument = "--background";
 
     /// <summary>
-    /// 右クリックメニューの項目を隠す印のファイル(中身は空)の場所を返す。このファイルがあれば隠し、無ければ出す。
+    /// 右クリックメニューの項目を隠す印のファイル(中身は空)の場所を返す。このファイルがあれば隠し、なければ出す。
     /// </summary>
     /// <remarks>
     /// パッケージの登録と削除には数秒かかるので、出す/外すの切り替えはこのファイルで行い、登録は残しておく。
@@ -68,7 +68,7 @@ internal static class RegisterProtocol
     /// 要求を、送る形にする。本文が <see cref="MaxBodySize"/> を超えるときは、受け手に捨てられないよう、超えない数ずつに分ける。
     /// </summary>
     /// <param name="request">要求。</param>
-    /// <returns>1 回の接続で 1 つずつ送るバイト列。パスの順。</returns>
+    /// <returns>1回の接続で1つずつ送るバイト列。パスの順。</returns>
     public static IEnumerable<byte[]> EncodeAll(RegisterRequest request)
     {
         // タブの行の分は、ID の桁数によらず足りる長さを空けておく

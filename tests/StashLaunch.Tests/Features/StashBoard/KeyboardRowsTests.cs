@@ -9,7 +9,7 @@ namespace StashLaunch.Tests.Features.StashBoard;
 /// </summary>
 public class KeyboardRowsTests
 {
-    /// <summary>日本語の配列では、12 列のとき、1 行目と 2 行目がすべて、3 行目が 11 個目まで埋まる。</summary>
+    /// <summary>日本語の配列では、12列のとき、1行目と2行目がすべて、3行目が11個目まで埋まる。</summary>
     [Fact]
     public void KeyAt_日本語の配列では3段目の右端のほかは12列が埋まる()
     {
@@ -18,7 +18,7 @@ public class KeyboardRowsTests
         Labels(keys, 12, 0, 48).Should().Be("QWERTYUIOP@[ASDFGHJKL;:]ZXCVBNM,./\\" + new string('-', 13));
     }
 
-    /// <summary>英語の配列では、右端の記号のキーが変わり、2 段目は 11 個、3 段目は 10 個になる。同じスキャンコードでも 1 段目の右にある \ は使わない。</summary>
+    /// <summary>英語の配列では、右端の記号のキーが変わり、2段目は11個、3段目は10個になる。同じスキャンコードでも1段目の右にある \ は使わない。</summary>
     [Fact]
     public void KeyAt_英語の配列では右端のキーが減る()
     {
@@ -28,12 +28,12 @@ public class KeyboardRowsTests
         keys.Contains('\\').Should().BeFalse();
     }
 
-    /// <summary>列が少ないときは、段の左から列の数だけ使い、次の行は 1 つ下の段の左端から始める。</summary>
+    /// <summary>列が少ないときは、段の左から列の数だけ使い、次の行は1つ下の段の左端から始める。</summary>
     [Fact]
     public void KeyAt_列が少ないときも行と段が合う() =>
         Labels(Create(Japanese), 6, 0, 24).Should().Be("QWERTYASDFGHZXCVBN------");
 
-    /// <summary>縦型のリスト(1 列)では、2 段目だけを上から順に割り当てる。</summary>
+    /// <summary>縦型のリスト(1列)では、2段目だけを上から順に割り当てる。</summary>
     [Fact]
     public void KeyAt_縦型のリストでは2段目だけを割り当てる()
     {
@@ -41,9 +41,9 @@ public class KeyboardRowsTests
         Labels(Create(English), 1, 0, 14).Should().Be("ASDFGHJKL;'---");
     }
 
-    /// <summary>文字の無い位置があっても、ほかのキーはずれない。</summary>
+    /// <summary>文字のない位置があっても、ほかのキーはずれない。</summary>
     [Fact]
-    public void KeyAt_途中に文字が無くてもほかの位置はずれない()
+    public void KeyAt_途中に文字がなくてもほかの位置はずれない()
     {
         var keys = Create(English.Replace("W", "-"));
 
@@ -74,7 +74,7 @@ public class KeyboardRowsTests
         (VkKeyScanExW(key.Label[0], layout) & 0xFF).Should().Be(key.VirtualKey);
     }
 
-    /// <summary>1 つのキーで打てる文字はすべて残し、文字の無いキーと空白や制御文字のキーは使わない。</summary>
+    /// <summary>1つのキーで打てる文字はすべて残し、文字のないキーと空白や制御文字のキーは使わない。</summary>
     /// <param name="characters">受け取った文字。</param>
     /// <param name="count">文字の数。デッドキーでは負の値。</param>
     /// <param name="expected">キーに書いてある文字。</param>
@@ -94,16 +94,16 @@ public class KeyboardRowsTests
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern short VkKeyScanExW(char character, nint layout);
 
-    /// <summary>スキャンコードの順(1 段目、2 段目と右端、3 段目と右端)に並べた、日本語の配列の文字。</summary>
+    /// <summary>スキャンコードの順(1段目、2段目と右端、3段目と右端)に並べた、日本語の配列の文字。</summary>
     internal const string Japanese = "QWERTYUIOP@[ASDFGHJKL;:]ZXCVBNM,./\\";
 
-    /// <summary>スキャンコードの順に並べた、英語の配列の文字。0x2B は 1 段目の右にある \ で、0x73 のキーは無い。</summary>
+    /// <summary>スキャンコードの順に並べた、英語の配列の文字。0x2B は1段目の右にある \ で、0x73 のキーはない。</summary>
     private const string English = "QWERTYUIOP[]ASDFGHJKL;'\\ZXCVBNM,./-";
 
     /// <summary>
     /// 配列の文字から作る。仮想キーコードの代わりに文字のコードを使う。
     /// </summary>
-    /// <param name="characters">スキャンコードの順に並べた文字。無い位置は <c>-</c>。</param>
+    /// <param name="characters">スキャンコードの順に並べた文字。存在しない位置は <c>-</c>。</param>
     /// <returns>段ごとのキー。</returns>
     internal static KeyboardRows Create(string characters)
     {
@@ -118,7 +118,7 @@ public class KeyboardRowsTests
     /// <param name="columns">列の数。</param>
     /// <param name="start">最初の位置。</param>
     /// <param name="count">つなぐ数。</param>
-    /// <returns>文字。キーの無いマスは <c>-</c>。</returns>
+    /// <returns>文字。キーのないマスは <c>-</c>。</returns>
     private static string Labels(KeyboardRows keys, int columns, int start, int count) =>
         string.Concat(Enumerable.Range(start, count).Select(i => keys.KeyAt(i, columns)?.Label ?? "-"));
 }

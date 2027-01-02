@@ -29,7 +29,7 @@ public class RegisterProtocolTests
         decoded.SelectMany(request => request.Paths).Should().Equal(paths);
     }
 
-    /// <summary>普通の大きさなら 1 つのままで、パスが無ければ何も送らない。</summary>
+    /// <summary>普通の大きさなら1つのままで、パスがなければ何も送らない。</summary>
     [Fact]
     public void EncodeAll_小さければ分けない()
     {

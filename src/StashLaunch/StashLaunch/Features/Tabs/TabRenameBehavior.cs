@@ -123,7 +123,7 @@ public static class TabRenameBehavior
         if (previous is null)
             return;
 
-        // 入力欄が隠れるとフォーカスは窓へ移るので、それを待ってから元へ戻す。ほかの欄へ移っていたら、そのままにする
+        // 入力欄が隠れるとフォーカスはウィンドウへ移るので、それを待ってから元へ戻す。ほかの欄へ移っていたら、そのままにする
         box.Dispatcher.BeginInvoke(() =>
         {
             if (Keyboard.FocusedElement is null or Window || ReferenceEquals(Keyboard.FocusedElement, box))
@@ -132,7 +132,7 @@ public static class TabRenameBehavior
     }
 
     /// <summary>
-    /// <c>Enter</c> で確定し、<c>Esc</c> でやめる。ほかの割り当て(窓を隠すなど)には渡さない。
+    /// <c>Enter</c> で確定し、<c>Esc</c> でやめる。ほかの割り当て(ウィンドウを隠すなど)には渡さない。
     /// </summary>
     /// <param name="sender">入力欄。</param>
     /// <param name="e">キーの内容。</param>

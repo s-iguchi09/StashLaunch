@@ -33,14 +33,14 @@ public sealed class PrepareUpdateCommandTests : IDisposable
         _settings.Load();
     }
 
-    /// <summary>3桁目だけが上がった版は取得し、それ以外は勝手に取得せず、選んでもらう。</summary>
+    /// <summary>3桁目だけが上がった版はダウンロードし、それ以外は勝手にダウンロードせず、選んでもらう。</summary>
     /// <param name="next">新しい版。</param>
-    /// <param name="downloads">取得するかどうか。</param>
+    /// <param name="downloads">ダウンロードするかどうか。</param>
     [Theory]
     [InlineData("1.2.4", true)]
     [InlineData("1.3.0", false)]
     [InlineData("2.2.3", false)]
-    public async Task 修正だけの版だけを取得する(string next, bool downloads)
+    public async Task 修正だけの版だけをダウンロードする(string next, bool downloads)
     {
         _updater.Next = Version.Parse(next);
 
@@ -68,9 +68,9 @@ public sealed class PrepareUpdateCommandTests : IDisposable
         (_offer.Current.Value is not null).Should().Be(offers);
     }
 
-    /// <summary>新しい版が無ければ、何も取得しない。</summary>
+    /// <summary>新しい版がなければ、何もダウンロードしない。</summary>
     [Fact]
-    public async Task 新しい版が無ければ取得しない()
+    public async Task 新しい版がなければダウンロードしない()
     {
         await HandleAsync();
 
@@ -103,9 +103,9 @@ public sealed class PrepareUpdateCommandTests : IDisposable
         _updater.FindCount.Should().Be(0);
     }
 
-    /// <summary>確かめている間に自動更新を切られたら、取得しない。</summary>
+    /// <summary>確かめている間に自動更新を切られたら、ダウンロードしない。</summary>
     [Fact]
-    public async Task 確かめている間に切られたら取得しない()
+    public async Task 確かめている間に切られたらダウンロードしない()
     {
         _updater.Next = new Version(1, 2, 4);
         _updater.OnFind = () => _settings.Save(new AppSettings { AutoUpdate = false });

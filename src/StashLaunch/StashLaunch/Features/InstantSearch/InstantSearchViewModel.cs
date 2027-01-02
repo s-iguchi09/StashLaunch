@@ -32,7 +32,7 @@ public sealed class InstantSearchViewModel : IDisposable
     /// <summary>まとめて破棄するものの一覧。</summary>
     private DisposableBag _disposables;
 
-    /// <summary>検索の候補の一覧。窓を出して最初に文字を打ったときに作る。</summary>
+    /// <summary>検索の候補の一覧。ウィンドウを開いて最初に文字を打ったときに作る。</summary>
     private SearchContext? _context;
 
     /// <summary>候補を捨てた回数。取得の途中で捨てられた候補を、残したり表示したりしないために使う。</summary>
@@ -47,10 +47,10 @@ public sealed class InstantSearchViewModel : IDisposable
     /// <summary>一覧を作り直した回数。古いアイコンの取得の結果を捨てるために使う。</summary>
     private int _generation;
 
-    /// <summary>窓を隠した回数。隠す前に始めた起動や登録の結果を、次に出した窓に反映しないために使う。</summary>
+    /// <summary>ウィンドウを隠した回数。隠す前に始めた起動や登録の結果を、次に出したウィンドウに反映しないために使う。</summary>
     private int _shownGeneration;
 
-    /// <summary>起動や登録の途中かどうか。続けて押されても 1 回だけ行う。</summary>
+    /// <summary>起動や登録の途中かどうか。続けて押されても1回だけ行う。</summary>
     private bool _isBusy;
 
     /// <summary>
@@ -132,7 +132,7 @@ public sealed class InstantSearchViewModel : IDisposable
         _resultsText == _latestText && SelectedIndex.Value >= 0 && SelectedIndex.Value < Results.Count ? Results[SelectedIndex.Value] : null;
 
     /// <summary>
-    /// 窓を隠すときに、一覧と候補を捨てる。次に打ったときに、新しい索引と起動の回数で候補を作り直す。
+    /// ウィンドウを隠すときに、一覧と候補を捨てる。次に打ったときに、新しい索引と起動の回数で候補を作り直す。
     /// </summary>
     public void Reset()
     {
@@ -178,7 +178,7 @@ public sealed class InstantSearchViewModel : IDisposable
                 var context = _context;
                 if (context is null)
                 {
-                    // 取り消された後に届いた候補は、窓を隠した後のものかもしれないので残さない
+                    // 取り消された後に届いた候補は、ウィンドウを隠した後のものかもしれないので残さない
                     context = await _mediator.QueryAsync(new GetSearchContextQuery(), cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
                     if (version != _contextVersion)
@@ -292,7 +292,7 @@ public sealed class InstantSearchViewModel : IDisposable
             SelectedIndex.Value = result.Index;
             var launched = await _mediator.SendAsync(new LaunchItemCommand(result.Entry.ToStashItem()), cancellationToken);
 
-            // 起動を待つ間に窓を隠して出し直していたら、今の窓を隠したり案内を出したりしない
+            // 起動を待つ間にウィンドウを隠して出し直していたら、今のウィンドウを隠したり案内を出したりしない
             if (generation != _shownGeneration)
                 return;
 
@@ -336,14 +336,14 @@ public sealed class InstantSearchViewModel : IDisposable
             foreach (var row in Results.Where(row => row.Entry.Kind == result.Entry.Kind && row.Entry.Target == result.Entry.Target))
                 row.IsStashed.Value = stashed;
             Message.Value = stashed
-                ? $"「{result.Name}」を Stash に追加しました。もう一度 Ctrl + P で外せます。"
+                ? $"「{result.Name}」を Stash に登録しました。もう一度 Ctrl+P で外せます。"
                 : $"「{result.Name}」を Stash から外しました。検索欄を空にすると元に戻せます。";
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError("Stash を変えられませんでした。{Type} 0x{HResult:X8}", ex.GetType().Name, ex.HResult);
 
-            // 待つ間に窓を隠して出し直していたら、今の窓の案内を変えない
+            // 待つ間にウィンドウを隠して出し直していたら、今のウィンドウの案内を変えない
             if (generation != _shownGeneration)
                 return;
             Message.Value = "Stash を変えられませんでした。ログを確かめてください。";

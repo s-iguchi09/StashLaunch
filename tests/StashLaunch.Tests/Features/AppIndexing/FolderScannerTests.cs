@@ -40,7 +40,7 @@ public sealed class FolderScannerTests : IDisposable
         NamesOf(_directory.Path).Should().Equal("a.txt", "b.txt", "sub", "top", "up");
     }
 
-    /// <summary>ちょうど上限の件数なら打ち切ったことにせず、1 件でも超えたら打ち切ったことにする。</summary>
+    /// <summary>ちょうど上限の件数なら打ち切ったことにせず、1件でも超えたら打ち切ったことにする。</summary>
     /// <param name="count">ファイルの数。</param>
     /// <param name="expected">読む件数。</param>
     /// <param name="isTruncated">打ち切ったことになるかどうか。</param>
@@ -71,9 +71,9 @@ public sealed class FolderScannerTests : IDisposable
         FolderScanner.Scan(_directory.Path, false, CancellationToken.None).Entries.Select(entry => entry.Name).Should().Equal("d");
     }
 
-    /// <summary>無いフォルダは空にし、取り消されたら途中でやめる。</summary>
+    /// <summary>存在しないフォルダは空にし、取り消されたら途中でやめる。</summary>
     [Fact]
-    public void Scan_無いフォルダと取り消し()
+    public void Scan_存在しないフォルダと取り消し()
     {
         var file = CreateFile("a.txt");
 
@@ -83,7 +83,7 @@ public sealed class FolderScannerTests : IDisposable
         canceled.Should().Throw<OperationCanceledException>();
     }
 
-    /// <summary>読む場所の外を指すリンクの中は読む。同じ場所を指す 2 つ目のリンクの中は読まない。</summary>
+    /// <summary>読む場所の外を指すリンクの中は読む。同じ場所を指す2つ目のリンクの中は読まない。</summary>
     [Fact]
     public void Scan_外を指すリンクは一度だけたどる()
     {
@@ -159,10 +159,10 @@ public sealed class FolderScannerTests : IDisposable
     }
 
     /// <summary>
-    /// 互いを指す 2 つのジャンクションを作る。どちらも、開こうとすると失敗する。
+    /// 互いを指す2つのジャンクションを作る。どちらも、開こうとすると失敗する。
     /// </summary>
-    /// <param name="first">1 つ目の名前。</param>
-    /// <param name="second">2 つ目の名前。</param>
+    /// <param name="first">1つ目の名前。</param>
+    /// <param name="second">2つ目の名前。</param>
     private void CreateLoop(string first, string second)
     {
         var target = Path.Combine(_directory.Path, second);

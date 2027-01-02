@@ -14,23 +14,23 @@ public sealed record TileKey(int VirtualKey, string Label);
 /// </summary>
 /// <remarks>
 /// キーは文字ではなく位置(スキャンコード)で決め、文字は Windows の今のキーボードの配列から取る。
-/// 日本語の配列では 1 段目と 2 段目が 12 個、3 段目が 11 個になる。
+/// 日本語の配列では1段目と2段目が12個、3段目が11個になる。
 /// </remarks>
 public sealed class KeyboardRows
 {
-    /// <summary>1 段目(日本語と英語の配列で <c>Q</c> から始まる段)の、左から順のスキャンコード。</summary>
+    /// <summary>1段目(日本語と英語の配列で <c>Q</c> から始まる段)の、左から順のスキャンコード。</summary>
     private static readonly int[] FirstRow = [0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B];
 
-    /// <summary>2 段目(<c>A</c> から始まる段)の、左から順のスキャンコード。</summary>
+    /// <summary>2段目(<c>A</c> から始まる段)の、左から順のスキャンコード。</summary>
     private static readonly int[] SecondRow = [0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28];
 
-    /// <summary>3 段目(<c>Z</c> から始まる段)の、左から順のスキャンコード。</summary>
+    /// <summary>3段目(<c>Z</c> から始まる段)の、左から順のスキャンコード。</summary>
     private static readonly int[] ThirdRow = [0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35];
 
-    /// <summary>2 段目の右端のキーのスキャンコード。英語の配列では、同じスキャンコードのキーが 1 段目の右にある。</summary>
+    /// <summary>2段目の右端のキーのスキャンコード。英語の配列では、同じスキャンコードのキーが1段目の右にある。</summary>
     private const int SecondRowEnd = 0x2B;
 
-    /// <summary>3 段目の右端のキーのスキャンコード。日本語の配列などにだけあり、英語の配列には無い。</summary>
+    /// <summary>3段目の右端のキーのスキャンコード。日本語の配列などにだけあり、英語の配列にはない。</summary>
     private const int ThirdRowEnd = 0x73;
 
     /// <summary>段ごとのキー。文字を取れない位置は <see langword="null"/>。</summary>
@@ -42,7 +42,7 @@ public sealed class KeyboardRows
     /// <param name="rows">段ごとのキー。</param>
     private KeyboardRows(TileKey?[][] rows) => _rows = rows;
 
-    /// <summary>キーの無い状態。配列を読むまでの間に使う。</summary>
+    /// <summary>キーのない状態。配列を読むまでの間に使う。</summary>
     public static KeyboardRows Empty { get; } = new([]);
 
     /// <summary>
@@ -66,7 +66,7 @@ public sealed class KeyboardRows
     /// <see cref="User32.ToUnicodeEx"/> の結果から、キーに書いてある文字を求める。
     /// </summary>
     /// <param name="characters">受け取った文字。</param>
-    /// <param name="count">戻り値。アラビア語の配列などでは、1 つのキーで 2 文字以上になることがある。続けて打つ文字に付く記号のキー(デッドキー)では負の値になる。</param>
+    /// <param name="count">戻り値。アラビア語の配列などでは、1つのキーで 2 文字以上になることがある。続けて打つ文字に付く記号のキー(デッドキー)では負の値になる。</param>
     /// <returns>文字。文字のキーでなければ <see langword="null"/>。</returns>
     internal static string? LabelOf(char[] characters, int count)
     {
@@ -78,14 +78,14 @@ public sealed class KeyboardRows
     /// <summary>
     /// スキャンコードからキーを求める方法を指定して作る。
     /// </summary>
-    /// <param name="keyOf">スキャンコードの位置にあるキーを返す関数。文字のキーが無ければ <see langword="null"/>。</param>
+    /// <param name="keyOf">スキャンコードの位置にあるキーを返す関数。文字のキーがなければ <see langword="null"/>。</param>
     /// <returns>段ごとのキー。</returns>
     internal static KeyboardRows Create(Func<int, TileKey?> keyOf)
     {
         var second = SecondRow.Select(keyOf);
         var third = ThirdRow.Select(keyOf);
 
-        // 3 段目の右端のキーがある配列では、もう 1 つのキーも 2 段目の右端にある
+        // 3段目の右端のキーがある配列では、もう1つのキーも2段目の右端にある
         if (keyOf(ThirdRowEnd) is { } last)
         {
             second = second.Append(keyOf(SecondRowEnd));
@@ -99,8 +99,8 @@ public sealed class KeyboardRows
     /// マスを起動するキーを返す。
     /// </summary>
     /// <param name="index">マスの位置(0 から)。</param>
-    /// <param name="columns">グリッドの列の数。1 なら縦型のリストとみなし、2 段目(<c>A</c> から始まる段)だけを上から順に割り当てる。</param>
-    /// <returns>キー。割り当てるキーが無ければ <see langword="null"/>。</returns>
+    /// <param name="columns">グリッドの列の数。1 なら縦型のリストとみなし、2段目(<c>A</c> から始まる段)だけを上から順に割り当てる。</param>
+    /// <returns>キー。割り当てるキーがなければ <see langword="null"/>。</returns>
     public TileKey? KeyAt(int index, int columns)
     {
         if (columns == 1)

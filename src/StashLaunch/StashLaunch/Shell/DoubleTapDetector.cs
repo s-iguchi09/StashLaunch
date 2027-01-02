@@ -1,7 +1,7 @@
 namespace StashLaunch.Shell;
 
 /// <summary>
-/// Ctrl だけを続けて 2 回押したかどうかを判断する。
+/// Ctrl だけを続けて2回押したかどうかを判断する。
 /// </summary>
 /// <remarks>
 /// Ctrl+C のような組み合わせや、Ctrl を押しながらのクリックを続けたときに知らせないよう、
@@ -9,7 +9,7 @@ namespace StashLaunch.Shell;
 /// </remarks>
 internal sealed class DoubleTapDetector
 {
-    /// <summary>1 回押したとみなす、押してから放すまでの長さの上限(ミリ秒)。</summary>
+    /// <summary>1回押したとみなす、押してから放すまでの長さの上限(ミリ秒)。</summary>
     private const int MaxHold = 300;
 
     /// <summary>続けて押したとみなす、放してから次に押すまでの長さの上限(ミリ秒)。</summary>
@@ -24,7 +24,7 @@ internal sealed class DoubleTapDetector
     /// <summary>Ctrl を押した時刻。</summary>
     private int _downAt;
 
-    /// <summary>1 回目を放した時刻。1 回目が済んでいなければ <see langword="null"/>。</summary>
+    /// <summary>1回目を放した時刻。1回目が済んでいなければ <see langword="null"/>。</summary>
     private int? _firstUpAt;
 
     /// <summary>
@@ -45,10 +45,10 @@ internal sealed class DoubleTapDetector
     }
 
     /// <summary>
-    /// Ctrl を放したときに呼び、2 回押したと判断したかを返す。
+    /// Ctrl を放したときに呼び、2回押したと判断したかを返す。
     /// </summary>
     /// <param name="time">時刻(ミリ秒)。</param>
-    /// <returns>2 回押したと判断したら <see langword="true"/>。</returns>
+    /// <returns>2回押したと判断したら <see langword="true"/>。</returns>
     public bool Release(int time)
     {
         if (!_isDown)

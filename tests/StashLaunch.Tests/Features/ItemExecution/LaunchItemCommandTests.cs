@@ -63,7 +63,7 @@ public class LaunchItemCommandTests
         LogRows(context).Should().Equal((item.Target, 0L));
     }
 
-    /// <summary>UAC の確認を取り消したときや、関連付けの無いときも、例外にせず理由を返して記録する。</summary>
+    /// <summary>UAC の確認を取り消したときや、関連付けのないときも、例外にせず理由を返して記録する。</summary>
     /// <param name="isCancel">UAC の取り消しかどうか。</param>
     /// <param name="reason">返る理由。</param>
     [Theory]
@@ -150,7 +150,7 @@ public class LaunchItemCommandTests
         public bool IsEnabled(LogLevel logLevel) => true;
 
         /// <summary>
-        /// ログを 1 件覚える。
+        /// ログを1件覚える。
         /// </summary>
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
             Lines.Add($"{formatter(state, exception)} {exception}");

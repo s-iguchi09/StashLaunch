@@ -5,7 +5,7 @@ using System.IO;
 namespace StashLaunch.Features.FolderExpansion;
 
 /// <summary>
-/// フォルダの中の 1 件。
+/// フォルダの中の1件。
 /// </summary>
 /// <param name="Kind">種類(ファイルかフォルダ)。</param>
 /// <param name="Path">絶対パス。</param>

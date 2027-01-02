@@ -13,17 +13,17 @@ namespace StashLaunch.Features.Updating;
 public static class UpdateStartup
 {
     /// <summary>
-    /// 取得しておいた新しい版に、今の起動で入れ替えてよいかを調べる。
+    /// ダウンロードしておいた新しい版に、今の起動で入れ替えてよいかを調べる。
     /// </summary>
     /// <remarks>
-    /// 入れ替えるときは、導入先で動いている本体がすべて止められる。常駐しているときの 2 つ目の起動では、入れ替えない。
+    /// 入れ替えるときは、導入先で動いている本体がすべて止められる。常駐しているときの2つ目の起動では、入れ替えない。
     /// データの置き場所を変えて起動した本体も止められるので、同じ実行ファイルのプロセスがあるときも入れ替えない。
     /// 1桁目か2桁目が上がった版は、利用者が選んだときだけ入れ替える。
     /// </remarks>
     /// <param name="paths">データの置き場所。</param>
     /// <param name="executable">今動いている実行ファイルの絶対パス。</param>
     /// <param name="current">今の版(3桁)。インストーラーで入れたものでなければ <see langword="null"/>。</param>
-    /// <param name="downloaded">取得しておいた一番新しい版(3桁)。無ければ <see langword="null"/>。</param>
+    /// <param name="downloaded">ダウンロードしておいた一番新しい版(3桁)。なければ <see langword="null"/>。</param>
     /// <returns>入れ替えてよければ <see langword="true"/>。</returns>
     public static bool CanApply(AppPaths paths, string executable, Version? current, Version? downloaded) =>
         current is not null
@@ -45,11 +45,11 @@ public static class UpdateStartup
         try
         {
             if (new DatabaseBackup(paths, TimeProvider.System).Create() is { } file)
-                logger.LogInformation("新しい版に入れ替える前に、データベースの控えを取りました。ファイル: {Path}", file);
+                logger.LogInformation("新しい版に更新する前に、データベースの控えを取りました。ファイル: {Path}", file);
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "新しい版に入れ替える前に、データベースの控えを取れませんでした。");
+            logger.LogWarning(ex, "新しい版に更新する前に、データベースの控えを取れませんでした。");
         }
     }
 
@@ -60,7 +60,7 @@ public static class UpdateStartup
     public static void LogFailure(Exception exception)
     {
         using var loggers = CreateLoggers(AppPaths.FromEnvironment());
-        loggers.CreateLogger(typeof(UpdateStartup)).LogError(exception, "新しい版に入れ替えられなかったので、今の版のまま起動します。");
+        loggers.CreateLogger(typeof(UpdateStartup)).LogError(exception, "新しい版に更新できなかったので、今の版のまま起動します。");
     }
 
     /// <summary>

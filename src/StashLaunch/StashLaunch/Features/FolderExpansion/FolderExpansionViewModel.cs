@@ -7,9 +7,9 @@ using System.IO;
 namespace StashLaunch.Features.FolderExpansion;
 
 /// <summary>
-/// 展開したフォルダの中の 1 件の ViewModel。
+/// 展開したフォルダの中の1件の ViewModel。
 /// </summary>
-/// <param name="Entry">フォルダの中の 1 件。</param>
+/// <param name="Entry">フォルダの中の1件。</param>
 public sealed record FolderEntryViewModel(FolderEntry Entry)
 {
     /// <summary>表示する名前。</summary>
@@ -75,7 +75,7 @@ public sealed class FolderExpansionViewModel : IDisposable
     /// <summary>今見ているフォルダの名前。</summary>
     public BindableReactiveProperty<string> Title { get; }
 
-    /// <summary>空のときや開けなかったときの案内。無ければ空。</summary>
+    /// <summary>空のときや開けなかったときの案内。なければ空。</summary>
     public BindableReactiveProperty<string> Message { get; }
 
     /// <summary>今見ているフォルダの中身。</summary>
@@ -213,7 +213,7 @@ public sealed class FolderExpansionViewModel : IDisposable
         FolderContents contents;
         try
         {
-            // 応答の無い場所では、取り消しても読み込みがすぐには終わらない。待ち続けると次のクリックを受け付けられないので、待つのをやめる
+            // 応答のない場所では、取り消しても読み込みがすぐには終わらない。待ち続けると次のクリックを受け付けられないので、待つのをやめる
             contents = await _mediator.QueryAsync(new ExpandFolderQuery(folder), loading.Token).AsTask().WaitAsync(loading.Token);
         }
         catch (OperationCanceledException)
@@ -227,7 +227,7 @@ public sealed class FolderExpansionViewModel : IDisposable
         Replace(contents.Entries);
         Message.Value = contents.Error.Length > 0 ? contents.Error
             : contents.Entries.Count == 0 ? "空のフォルダです。"
-            : contents.IsTruncated ? $"多いため、先頭の {contents.Entries.Count} 件だけを出しています。"
+            : contents.IsTruncated ? $"多いため、先頭の{contents.Entries.Count}件だけを出しています。"
             : string.Empty;
     }
 
@@ -249,7 +249,7 @@ public sealed class FolderExpansionViewModel : IDisposable
     /// <summary>
     /// 起動できるよう、Stash の項目の形にする。登録はしていないので ID は 0。
     /// </summary>
-    /// <param name="entry">フォルダの中の 1 件。</param>
+    /// <param name="entry">フォルダの中の1件。</param>
     /// <returns>Stash の項目の形。</returns>
     private static StashItem ToItem(FolderEntry entry) => new(0, 0, entry.Kind, entry.Path, entry.Name, 0);
 }

@@ -27,7 +27,7 @@ public class IndexerServiceTests
         indexer.UpdateFolders([second, "relative"]);
         await WaitUntilAsync(() => NamesOf(index).SequenceEqual(["b.txt"]));
 
-        // 新しいフォルダは見張っているので、足したファイルも索引に入る
+        // 新しいフォルダは見張っているので、追加したファイルも索引に入る
         File.WriteAllText(Path.Combine(second, "c.txt"), string.Empty);
         await WaitUntilAsync(() => NamesOf(index).SequenceEqual(["b.txt", "c.txt"]), TimeSpan.FromSeconds(15));
     }
@@ -54,7 +54,7 @@ public class IndexerServiceTests
         await WaitUntilAsync(() => NamesOf(index).SequenceEqual(["b.txt", "c.txt"]), TimeSpan.FromSeconds(15));
     }
 
-    /// <summary>まだ無いフォルダは、できたら読んで見張る。消えたら、その項目も消す。</summary>
+    /// <summary>まだないフォルダは、できたら読んで見張る。消えたら、その項目も消す。</summary>
     [Fact]
     public async Task EnsureWatchers_できたフォルダを読み消えたフォルダの項目を消す()
     {
@@ -108,7 +108,7 @@ public class IndexerServiceTests
         IndexerService.IsStopped(new System.ComponentModel.Win32Exception(5)).Should().BeTrue();
     }
 
-    /// <summary>止めた後の変更や、2 回の破棄で、例外を出さず、索引も変えない。</summary>
+    /// <summary>止めた後の変更や、2回の破棄で、例外を出さず、索引も変えない。</summary>
     [Fact]
     public async Task Dispose_止めた後は何もしない()
     {
@@ -138,7 +138,7 @@ public class IndexerServiceTests
     /// 条件が満たされるまで待つ。
     /// </summary>
     /// <param name="condition">条件。</param>
-    /// <param name="timeout">打ち切るまでの長さ。省くと 5 秒。</param>
+    /// <param name="timeout">打ち切るまでの長さ。省くと5秒。</param>
     /// <returns>待ち終わり。</returns>
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan? timeout = null)
     {

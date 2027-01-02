@@ -4,7 +4,7 @@ using StashLaunch.Shared.Persistence;
 namespace StashLaunch.Features.AutoTabs;
 
 /// <summary>
-/// 残す長さを過ぎた起動ログを消す要求。起動したときに 1 回送る。
+/// 残す長さを過ぎた起動ログを消す要求。起動したときに1回送る。
 /// </summary>
 public sealed record PruneLaunchLogCommand : ICommand<int>;
 

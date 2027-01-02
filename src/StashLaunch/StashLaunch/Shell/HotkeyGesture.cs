@@ -15,7 +15,7 @@ public readonly record struct HotkeyGesture(ModifierKeys Modifiers, Key Key)
 
     /// <summary>
     /// 「Ctrl+Alt+S」のような文字列を読み取る。
-    /// 普段の入力を奪わないよう、Ctrl、Alt、Win のどれも無いキーはファンクションキーだけを認める。
+    /// 普段の入力を奪わないよう、Ctrl、Alt、Win のどれもないキーはファンクションキーだけを認める。
     /// </summary>
     /// <param name="text">読み取る文字列。大文字と小文字は区別しない。</param>
     /// <param name="gesture">読み取ったホットキー。</param>

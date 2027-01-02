@@ -19,7 +19,7 @@ public sealed class RunKeyStartupEntry(AppPaths paths) : IStartupEntry
 
     /// <summary>利用者が Windows の「スタートアップ アプリ」で、始めないようにしているかどうか。</summary>
     /// <remarks>
-    /// 記録の形は公開されていない。先頭のバイトが奇数ならオフとして扱い、記録が無いか読み取れなければオンとみなす。
+    /// 記録の形は公開されていない。先頭のバイトが奇数ならオフとして扱い、記録がないか読み取れなければオンとみなす。
     /// </remarks>
     public bool IsBlocked
     {

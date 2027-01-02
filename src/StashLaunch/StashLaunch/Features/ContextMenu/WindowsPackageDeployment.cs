@@ -19,7 +19,7 @@ public sealed class WindowsPackageDeployment : IPackageDeployment
     private const string DeveloperModeValue = "AllowDevelopmentWithoutDevLicense";
 
     /// <summary>
-    /// 署名の無いパッケージを登録できる、開発者モードかどうかを調べる。組織の方針で決められていれば、それに従う。
+    /// 署名のないパッケージを登録できる、開発者モードかどうかを調べる。組織の方針で決められていれば、それに従う。
     /// </summary>
     /// <returns>開発者モードなら <see langword="true"/>。</returns>
     public bool IsDeveloperMode()
@@ -82,10 +82,10 @@ public sealed class WindowsPackageDeployment : IPackageDeployment
     }
 
     /// <summary>
-    /// パッケージの置き場所のフォルダが、無くなったとはっきりわかるかを調べる。
+    /// パッケージの置き場所のフォルダが、なくなったとはっきりわかるかを調べる。
     /// </summary>
     /// <param name="package">パッケージ。</param>
-    /// <returns>無くなっていれば <see langword="true"/>。フォルダがあるときと、読めずに確かめられないときは <see langword="false"/>。</returns>
+    /// <returns>なくなっていれば <see langword="true"/>。フォルダがあるときと、読めずに確かめられないときは <see langword="false"/>。</returns>
     private static bool IsDirectoryGone(Windows.ApplicationModel.Package package)
     {
         try

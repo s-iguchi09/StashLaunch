@@ -40,9 +40,9 @@ public class AutoTabQueryTests
         items.Select(item => item.IsStashed).Should().Equal(false, true, false, false);
     }
 
-    /// <summary>記録が無くても、スタートメニューのアプリが並ぶ。</summary>
+    /// <summary>記録がなくても、スタートメニューのアプリが並ぶ。</summary>
     [Fact]
-    public async Task Frequent_記録が無ければアプリを並べる()
+    public async Task Frequent_記録がなければアプリを並べる()
     {
         using var context = new StashTestContext();
         context.Index.Replace(IndexerService.AppsSource, [new(StashItemKind.App, @"shell:AppsFolder\One", "One", string.Empty)]);
@@ -52,7 +52,7 @@ public class AutoTabQueryTests
         items.Should().ContainSingle().Which.Kind.Should().Be(StashItemKind.App);
     }
 
-    /// <summary>新しい順に並べ、同じ対象は 1 つにする。種類と名前の無い古い記録は、対象の形から決める(URL はホスト名)。</summary>
+    /// <summary>新しい順に並べ、同じ対象は1つにする。種類と名前のない古い記録は、対象の形から決める(URL はホスト名)。</summary>
     [Fact]
     public async Task Recent_新しい順に同じ対象を1つにする()
     {
@@ -87,7 +87,7 @@ public class AutoTabQueryTests
         frequent.Select(item => item.Name).Should().Equal("new.txt", "old.txt");
     }
 
-    /// <summary>登録した項目と索引を合わせ、種類ごとに名前の順で並べる。同じ対象は 1 つにする。</summary>
+    /// <summary>登録した項目と索引を合わせ、種類ごとに名前の順で並べる。同じ対象は1つにする。</summary>
     [Fact]
     public async Task Category_種類ごとに名前の順で並べる()
     {

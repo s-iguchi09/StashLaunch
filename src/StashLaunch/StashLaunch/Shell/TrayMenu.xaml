@@ -15,10 +15,10 @@
     <MenuItem
         AutomationProperties.AutomationId="TrayShow"
         Command="{Binding ShowCommand}"
-        Header="表示" />
+        Header="開く" />
     <!--
-        大きな版が見つかったときだけ出す。取得している間は選べない。
-        Fluent のメニューでは、子のある項目に印の列が無く、文字の始まりがほかの項目とずれるので、余白でそろえる。
+        大きな版が見つかったときだけ出す。ダウンロードしている間は選べない。
+        Fluent のメニューでは、子のある項目に印の列がなく、文字の始まりがほかの項目とずれるので、余白でそろえる。
     -->
     <MenuItem
         AutomationProperties.AutomationId="TrayUpdate"

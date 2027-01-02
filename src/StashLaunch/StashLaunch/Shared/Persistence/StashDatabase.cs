@@ -19,7 +19,7 @@ public sealed class StashDatabase
 
     /// <summary>
     /// 版ごとに、ひとつ前の版から上げる SQL。添字 0 が版 1 への変更。
-    /// 項目の ID は外した後も使い回さない(AUTOINCREMENT)。待たされた解除や移動が、後から登録した別の項目に当たらないようにする。
+    /// 項目の ID は外した後も使い回さない(AUTOINCREMENT)。待たされた外す操作や移動が、後から登録した別の項目に当たらないようにする。
     /// </summary>
     private static readonly string[] Migrations =
     [
@@ -67,7 +67,7 @@ public sealed class StashDatabase
     /// <summary>接続に使う文字列。</summary>
     private readonly string _connectionString;
 
-    /// <summary>スキーマをそろえる処理を、同時に 1 つだけ走らせるための鍵。</summary>
+    /// <summary>スキーマをそろえる処理を、同時に1つだけ走らせるための鍵。</summary>
     private readonly Lock _initializeGate = new();
 
     /// <summary>スキーマを最新の版にそろえ終えたかどうか。</summary>
@@ -97,7 +97,7 @@ public sealed class StashDatabase
             Mode = SqliteOpenMode.ReadWriteCreate,
             Pooling = false,
 
-            // 省くと、busy_timeout とは別に 30 秒までやり直し、その間は変更の待ち行列が止まる
+            // 省くと、busy_timeout とは別に30秒までやり直し、その間は変更の待ち行列が止まる
             DefaultTimeout = BusyTimeoutSeconds,
         }.ToString();
     }
@@ -106,7 +106,7 @@ public sealed class StashDatabase
     public string File { get; }
 
     /// <summary>
-    /// ファイルが無ければ作り、スキーマを最新の版に上げる。WAL にもここで切り替える。
+    /// ファイルがなければ作り、スキーマを最新の版に上げる。WAL にもここで切り替える。
     /// 済んでいれば何もしない。<see cref="Open"/> も最初に呼ぶので、先に呼んでおくと最初の操作が待たされない。
     /// </summary>
     /// <exception cref="InvalidOperationException">このアプリより新しい版のスキーマだったとき。</exception>
@@ -162,7 +162,7 @@ public sealed class StashDatabase
     }
 
     /// <summary>
-    /// 接続を開く。フォルダが無ければ作る。外部キーの制約を有効にし、ほかの接続が書き込み中なら少し待つ。
+    /// 接続を開く。フォルダがなければ作る。外部キーの制約を有効にし、ほかの接続が書き込み中なら少し待つ。
     /// </summary>
     /// <returns>開いた接続。使い終わったら破棄する。</returns>
     private SqliteConnection Connect()
@@ -188,7 +188,7 @@ public sealed class StashDatabase
     /// </summary>
     /// <param name="connection">接続。</param>
     /// <param name="sql">SQL。</param>
-    /// <param name="transaction">トランザクション。無ければ <see langword="null"/>。</param>
+    /// <param name="transaction">トランザクション。なければ <see langword="null"/>。</param>
     private static void Execute(SqliteConnection connection, string sql, SqliteTransaction? transaction = null)
     {
         using var command = connection.CreateCommand();
@@ -198,7 +198,7 @@ public sealed class StashDatabase
     }
 
     /// <summary>
-    /// 値を 1 つ返す SQL を実行する。
+    /// 値を1つ返す SQL を実行する。
     /// </summary>
     /// <param name="connection">接続。</param>
     /// <param name="sql">SQL。</param>

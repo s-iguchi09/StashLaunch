@@ -7,7 +7,7 @@ using System.Windows.Threading;
 namespace StashLaunch.Features.StashBoard;
 
 /// <summary>
-/// マスのクリックとドラッグを扱う添付プロパティ。クリックで起動し、ドラッグでグリッドの中を動かすか、窓の外へ出して外す。
+/// マスのクリックとドラッグを扱う添付プロパティ。クリックで起動し、ドラッグでグリッドの中を動かすか、ウィンドウの外へ出して外す。
 /// </summary>
 public static class TileInteractionBehavior
 {
@@ -15,7 +15,7 @@ public static class TileInteractionBehavior
     public static readonly DependencyProperty ClickCommandProperty = DependencyProperty.RegisterAttached(
         "ClickCommand", typeof(ICommand), typeof(TileInteractionBehavior), new PropertyMetadata(null, OnClickCommandChanged));
 
-    /// <summary>窓の外へドラッグして離したときに、マスの ViewModel を受け取るコマンド。</summary>
+    /// <summary>ウィンドウの外へドラッグして離したときに、マスの ViewModel を受け取るコマンド。</summary>
     public static readonly DependencyProperty DragOutCommandProperty = DependencyProperty.RegisterAttached(
         "DragOutCommand", typeof(ICommand), typeof(TileInteractionBehavior), new PropertyMetadata(null));
 
@@ -126,7 +126,7 @@ public static class TileInteractionBehavior
     /// 要素を含む、いちばん近い ScrollViewer を探す。
     /// </summary>
     /// <param name="element">対象の要素。</param>
-    /// <returns>ScrollViewer。無ければ <see langword="null"/>。</returns>
+    /// <returns>ScrollViewer。なければ <see langword="null"/>。</returns>
     private static System.Windows.Controls.ScrollViewer? FindScrollViewer(DependencyObject element)
     {
         for (var current = System.Windows.Media.VisualTreeHelper.GetParent(element); current is not null; current = System.Windows.Media.VisualTreeHelper.GetParent(current))
@@ -279,7 +279,7 @@ public static class TileInteractionBehavior
     }
 
     /// <summary>
-    /// 項目をドラッグする。窓の外で離したら外す。<c>Esc</c> で取り消したときは何もしない。
+    /// 項目をドラッグする。ウィンドウの外で離したら外す。<c>Esc</c> で取り消したときは何もしない。
     /// </summary>
     /// <param name="element">マスの要素。</param>
     /// <param name="tile">マス。</param>
@@ -313,7 +313,7 @@ public static class TileInteractionBehavior
     }
 
     /// <summary>
-    /// カーソルが、要素のある窓の外にあるかを調べる。
+    /// カーソルが、要素のあるウィンドウの外にあるかを調べる。
     /// </summary>
     /// <param name="element">要素。</param>
     /// <returns>外なら <see langword="true"/>。</returns>

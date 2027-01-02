@@ -11,9 +11,9 @@ public sealed class LayoutMetricsTests
     /// <summary>十分に広い画面。</summary>
     private static readonly Size LargeScreen = new(3840, 2100);
 
-    /// <summary>既定(6 列 × 3 行・中)は、これまでの窓の大きさになる。</summary>
+    /// <summary>既定(6列 × 3行・中)は、これまでのウィンドウの大きさになる。</summary>
     [Fact]
-    public void From_既定はこれまでの窓の大きさ()
+    public void From_既定はこれまでのウィンドウの大きさ()
     {
         var metrics = LayoutMetrics.From(new AppSettings(), LargeScreen);
 
@@ -49,7 +49,7 @@ public sealed class LayoutMetricsTests
         (metrics.Columns, metrics.Rows).Should().Be((9, 4));
     }
 
-    /// <summary>縦型のリストは 1 列で、高さは同じ行の数のグリッドと同じくらいにし、自動のタブにはグリッドと同じ数を出す。</summary>
+    /// <summary>縦型のリストは1列で、高さは同じ行の数のグリッドと同じくらいにし、自動のタブにはグリッドと同じ数を出す。</summary>
     [Fact]
     public void From_縦型のリストは1列でグリッドと同じ数を出す()
     {

@@ -55,8 +55,8 @@ $version = $xml.SelectSingleNode("/Project/PropertyGroup/Version").InnerText
 
 # vpk は、入れ替えに失敗したときに前の版へ戻す修正が入った試験版を使う(1.2.161 は、本体のフォルダを消すことがある)。
 # 修正の入った正式版が出たら、そちらに変える。
-# .NET のランタイムは入れず、無ければ Setup.exe が Microsoft から入れる。
-# ポータブル版は作らない。アンインストーラーが無く、自動起動と右クリックメニューの登録が残るため。
+# .NET のランタイムは入れず、なければ Setup.exe が Microsoft から入れる。
+# ポータブル版は作らない。アンインストーラーがなく、自動起動と右クリックメニューの登録が残るため。
 Push-Location $root
 try {
     Invoke-Checked { dotnet tool restore }

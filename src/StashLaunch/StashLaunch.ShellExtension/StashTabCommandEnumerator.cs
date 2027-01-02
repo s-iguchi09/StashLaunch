@@ -3,7 +3,7 @@ using System.Runtime.InteropServices.Marshalling;
 namespace StashLaunch.ShellExtension;
 
 /// <summary>
-/// 「StashLaunch に追加」の子の項目を、並び順に返す。
+/// 「StashLaunch に登録」の子の項目を、並び順に返す。
 /// </summary>
 /// <param name="tabs">並べるタブ。</param>
 [GeneratedComClass]

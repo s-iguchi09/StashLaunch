@@ -10,7 +10,7 @@ using StashLaunch.Tests.Features.StashBoard;
 namespace StashLaunch.Tests.Features.InstantSearch;
 
 /// <summary>
-/// <see cref="InstantSearchViewModel"/> の、続けて打ったとき、失敗したとき、窓を隠したときのテスト。
+/// <see cref="InstantSearchViewModel"/> の、続けて打ったとき、失敗したとき、ウィンドウを隠したときのテスト。
 /// </summary>
 public sealed class InstantSearchViewModelTests : IDisposable
 {
@@ -104,9 +104,9 @@ public sealed class InstantSearchViewModelTests : IDisposable
         _search.Message.Value.Should().BeEmpty();
     }
 
-    /// <summary>起動できたら知らせ、できなければ理由を出す。起動の途中に窓を隠したら、次の窓には反映しない。</summary>
+    /// <summary>起動できたら知らせ、できなければ理由を出す。起動の途中にウィンドウを隠したら、次のウィンドウには反映しない。</summary>
     [Fact]
-    public async Task Launch_結果を今の窓だけに反映する()
+    public async Task Launch_結果を今のウィンドウだけに反映する()
     {
         await Task.Yield();
         await TypeAsync("app 1");
@@ -130,7 +130,7 @@ public sealed class InstantSearchViewModelTests : IDisposable
         _search.Results.Should().BeEmpty();
     }
 
-    /// <summary>候補を読む途中で窓を隠したら、その候補を残さず、次に打ったときに読み直す。不完全な候補も残さない。</summary>
+    /// <summary>候補を読む途中でウィンドウを隠したら、その候補を残さず、次に打ったときに読み直す。不完全な候補も残さない。</summary>
     [Fact]
     public async Task 候補を読み直す()
     {
@@ -174,7 +174,7 @@ public sealed class InstantSearchViewModelTests : IDisposable
     private static async Task SettleAsync() => await Task.Delay(50);
 
     /// <summary>
-    /// 3 つのアプリを候補にする送り先。
+    /// 3つのアプリを候補にする送り先。
     /// </summary>
     private sealed class FakeMediator : IMediator
     {

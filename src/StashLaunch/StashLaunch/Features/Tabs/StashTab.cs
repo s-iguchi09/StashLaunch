@@ -22,7 +22,7 @@ internal static class TabRows
     /// タブを並び順に読む。
     /// </summary>
     /// <param name="connection">接続。</param>
-    /// <param name="transaction">トランザクション。無ければ <see langword="null"/>。</param>
+    /// <param name="transaction">トランザクション。なければ <see langword="null"/>。</param>
     /// <returns>並び順のタブ。</returns>
     public static List<StashTab> LoadAll(SqliteConnection connection, SqliteTransaction? transaction)
     {
@@ -37,7 +37,7 @@ internal static class TabRows
     }
 
     /// <summary>
-    /// タブを足す。並び順はあとで <see cref="WriteOrder"/> で整える。
+    /// タブを追加する。並び順はあとで <see cref="WriteOrder"/> で整える。
     /// </summary>
     /// <remarks>
     /// ID は、これまでに振った最大の ID の次にする。消したタブの ID を使い回すと、そのタブを戻す操作が新しいタブに及ぶため。
@@ -83,7 +83,7 @@ internal static class TabRows
     }
 
     /// <summary>
-    /// 名前の前後の空白を除き、長すぎれば切り詰める。絵文字などの 2 つで 1 文字の途中では切らない。
+    /// 名前の前後の空白を除き、長すぎれば切り詰める。絵文字などの2つで 1 文字の途中では切らない。
     /// </summary>
     /// <param name="name">名前。</param>
     /// <returns>整えた名前。空白だけなら空。</returns>

@@ -3,7 +3,7 @@ namespace StashLaunch.Shared.Mediator;
 /// <summary>
 /// 状態の変更や副作用を伴う要求。
 /// </summary>
-/// <typeparam name="TResult">処理結果の型。結果が無いときは <see cref="R3.Unit"/>。</typeparam>
+/// <typeparam name="TResult">処理結果の型。結果がないときは <see cref="R3.Unit"/>。</typeparam>
 public interface ICommand<TResult>;
 
 /// <summary>

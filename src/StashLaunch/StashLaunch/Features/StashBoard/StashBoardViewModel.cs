@@ -15,7 +15,7 @@ namespace StashLaunch.Features.StashBoard;
 /// ドラッグを落としたときの内容。
 /// </summary>
 /// <param name="Index">落としたマスの位置。</param>
-/// <param name="Targets">外から落としたファイル、フォルダ、URL。グリッドの中の並べ替えか、登録できるものが無ければ空。</param>
+/// <param name="Targets">外から落としたファイル、フォルダ、URL。グリッドの中の並べ替えか、登録できるものがなければ空。</param>
 /// <param name="ItemId">グリッドの中で動かした項目の ID。外からなら <see langword="null"/>。</param>
 public sealed record StashDrop(int Index, IReadOnlyList<string> Targets, long? ItemId);
 
@@ -23,13 +23,13 @@ public sealed record StashDrop(int Index, IReadOnlyList<string> Targets, long? I
 /// タブの見出しへドラッグを落としたときの内容。
 /// </summary>
 /// <param name="Tab">落とした先のタブ。</param>
-/// <param name="Targets">外から落としたファイル、フォルダ、URL。無ければ空。</param>
-/// <param name="ItemId">グリッドから動かした項目の ID。無ければ <see langword="null"/>。</param>
-/// <param name="TabId">見出しを動かしたタブの ID。無ければ <see langword="null"/>。</param>
+/// <param name="Targets">外から落としたファイル、フォルダ、URL。なければ空。</param>
+/// <param name="ItemId">グリッドから動かした項目の ID。なければ <see langword="null"/>。</param>
+/// <param name="TabId">見出しを動かしたタブの ID。なければ <see langword="null"/>。</param>
 public sealed record TabDrop(TabViewModel Tab, IReadOnlyList<string> Targets, long? ItemId, long? TabId);
 
 /// <summary>
-/// Stash のグリッドとタブの ViewModel。登録、起動、解除、元に戻す、並べ替え、タブの操作、フォルダの展開を受け付ける。
+/// Stash のグリッドとタブの ViewModel。登録、起動、外す操作、元に戻す操作、並べ替え、タブの操作、フォルダの展開を受け付ける。
 /// </summary>
 public sealed class StashBoardViewModel : IDisposable
 {
@@ -44,21 +44,21 @@ public sealed class StashBoardViewModel : IDisposable
     private readonly ILogger<StashBoardViewModel> _logger;
 
     /// <summary>
-    /// 元に戻せる操作。新しいものが上。ボタンも <c>Ctrl + Z</c> も上から戻す。
+    /// 元に戻せる操作。新しいものが上。ボタンも <c>Ctrl+Z</c> も上から戻す。
     /// 行った順の逆に戻すので、外したときの位置をそのまま使える。
     /// </summary>
     private readonly Stack<UndoEntry> _undo = new();
 
     /// <summary>
-    /// 変更の操作(登録、移動、解除、復元、タブの操作)と起動と読み込みの待ち行列。ボタン、キー、ドラッグのどれから来ても、
-    /// 受け付けた順に 1 つずつ行う。対象の項目は受け付けたときに決めておく。
+    /// 変更の操作(登録、移動、外す操作、元に戻す操作、タブの操作)と起動と読み込みの待ち行列。ボタン、キー、ドラッグのどれから来ても、
+    /// 受け付けた順に1つずつ行う。対象の項目は受け付けたときに決めておく。
     /// </summary>
     private readonly Subject<Func<CancellationToken, ValueTask>> _edits = new();
 
     /// <summary>利用者のタブの一覧が変わったかもしれないことの通知元。</summary>
     private readonly Subject<Unit> _tabsChanged = new();
 
-    /// <summary>待ち行列に、終わっていない操作が無いかどうか。</summary>
+    /// <summary>待ち行列に、終わっていない操作がないかどうか。</summary>
     private readonly ReactiveProperty<bool> _isIdle = new(true);
 
     /// <summary>メモを確定した回数。確定ごとの番号にして、保存の結果が最後に確定したもののものかを見分ける。</summary>
@@ -70,7 +70,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// </summary>
     private readonly Dictionary<long, (string Memo, int Commit, bool Saved)> _pendingMemos = [];
 
-    /// <summary>項目の ID ごとの、保存できなかったメモ。項目のマスを次に出したときに、入力した文のまま編集を続ける。読み込みにも失敗してマスが無いときのために、マスとは別に持つ。</summary>
+    /// <summary>項目の ID ごとの、保存できなかったメモ。項目のマスを次に出したときに、入力した文のまま編集を続ける。読み込みにも失敗してマスがないときのために、マスとは別に持つ。</summary>
     private readonly Dictionary<long, string> _unsavedMemos = [];
 
     /// <summary>展開した一覧でキーを受け取るかどうか。<see cref="UpdateExpansionKeys"/> で決める。</summary>
@@ -106,13 +106,13 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>起動を待ち行列に入れてから、終わるまでの間かどうか。続けて押されても、二重に起動しないために使う。</summary>
     private bool _launchPending;
 
-    /// <summary>窓を隠した回数。起動を受け付けた後に窓を隠していたら、その結果を窓に反映しないために使う。</summary>
+    /// <summary>ウィンドウを隠した回数。起動を受け付けた後にウィンドウを隠していたら、その結果をウィンドウに反映しないために使う。</summary>
     private int _shownGeneration;
 
-    /// <summary>最後の読み込みに失敗したかどうか。失敗していたら、次に窓を隠すときに読み直す。</summary>
+    /// <summary>最後の読み込みに失敗したかどうか。失敗していたら、次にウィンドウを隠すときに読み直す。</summary>
     private bool _loadFailed;
 
-    /// <summary>次の読み込みで開くタブの ID(足したタブや戻したタブ)。無ければ <see langword="null"/>。</summary>
+    /// <summary>次の読み込みで開くタブの ID(追加したタブや戻したタブ)。なければ <see langword="null"/>。</summary>
     private long? _selectTabAfterLoad;
 
     /// <summary>
@@ -121,7 +121,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// </summary>
     private readonly Dictionary<string, long> _autoIds = new(StringComparer.Ordinal);
 
-    /// <summary>次の読み込みで、名前を変え始めるタブの ID(足したタブ)。無ければ <see langword="null"/>。</summary>
+    /// <summary>次の読み込みで、名前を変え始めるタブの ID(追加したタブ)。なければ <see langword="null"/>。</summary>
     private long? _renameTabAfterLoad;
 
     /// <summary>中身を展開しているマス。展開していなければ <see langword="null"/>。</summary>
@@ -235,7 +235,7 @@ public sealed class StashBoardViewModel : IDisposable
             })
             .AddTo(ref _disposables);
 
-        // 窓の外へのドラッグと右クリックのメニューから外す。自動のタブの項目は外さない
+        // ウィンドウの外へのドラッグと右クリックのメニューから外す。自動のタブの項目は外さない
         UnstashCommand = isManual.ToReactiveCommand<StashTileViewModel>().AddTo(ref _disposables);
         UnstashCommand
             .Subscribe(tile =>
@@ -248,12 +248,12 @@ public sealed class StashBoardViewModel : IDisposable
             })
             .AddTo(ref _disposables);
 
-        // Ctrl + Z は、元に戻せるものがあるときだけ受け取り、無ければ検索欄の「元に戻す」に譲る
+        // Ctrl+Z は、元に戻せるものがあるときだけ受け取り、なければ検索欄の「元に戻す」に譲る
         var hasUndo = UndoText.Select(text => text.Length > 0);
         // ボタンは戻すものの名前を示すので、示しているものが変わりうる間(操作が終わるまで)は押せないようにする
         UndoCommand = hasUndo.CombineLatest(_isIdle, (a, b) => a && b).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
         UndoCommand.Subscribe(_ => Enqueue(UndoAsync)).AddTo(ref _disposables);
-        // Ctrl + Z もボタンと同じく、操作が終わってから受け付ける。終わる前に受け付けると、先の解除が失敗したときに、前に外した別の項目を戻してしまう
+        // Ctrl+Z もボタンと同じく、操作が終わってから受け付ける。終わる前に受け付けると、先の外す操作が失敗したときに、前に外した別の項目を戻してしまう
         UndoByKeyCommand = keys.CombineLatest(hasUndo, _isIdle, (a, b, c) => a && b && c).ToReactiveCommand<Unit>(false).AddTo(ref _disposables);
         UndoByKeyCommand.Subscribe(_ => Enqueue(UndoAsync)).AddTo(ref _disposables);
 
@@ -413,13 +413,13 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>ドラッグ中に、落とすと置かれるマスの位置。ドラッグしていなければ -1。</summary>
     public BindableReactiveProperty<int> DropIndex { get; }
 
-    /// <summary>起動に失敗したときなどに出す案内。無ければ空。</summary>
+    /// <summary>起動に失敗したときなどに出す案内。なければ空。</summary>
     public BindableReactiveProperty<string> Message { get; }
 
-    /// <summary>「元に戻す」のボタンに出す文字。戻せるものが無ければ空。</summary>
+    /// <summary>「元に戻す」のボタンに出す文字。戻せるものがなければ空。</summary>
     public BindableReactiveProperty<string> UndoText { get; }
 
-    /// <summary>起動できたことの通知。窓を隠すのに使う。</summary>
+    /// <summary>起動できたことの通知。ウィンドウを隠すのに使う。</summary>
     public Observable<Unit> Launched => _launched;
 
     /// <summary>マスをクリックして起動するコマンド。</summary>
@@ -437,7 +437,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>選ぶマスを動かすコマンド。引数は動かす量(左右は ±1、上下は ±列の数)。</summary>
     public ReactiveCommand<int> MoveSelectionCommand { get; }
 
-    /// <summary>選んでいる項目を動かすコマンド(<c>Ctrl + 矢印</c>)。引数は動かす量。</summary>
+    /// <summary>選んでいる項目を動かすコマンド(<c>Ctrl+矢印</c>)。引数は動かす量。</summary>
     public ReactiveCommand<int> MoveSelectedItemCommand { get; }
 
     /// <summary>選んでいるマスを、引数の行の数だけ上下に動かす(負なら上)。</summary>
@@ -467,7 +467,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>
     /// 待ち行列の操作(保存や読み込み)がすべて終わるまで待つ。UI スレッドで呼ぶ。
     /// </summary>
-    /// <param name="timeout">待つ長さの上限。応答の無いネットワークの項目を起動しているときなど、すぐには終わらない操作もあるため。</param>
+    /// <param name="timeout">待つ長さの上限。応答のないネットワークの項目を起動しているときなど、すぐには終わらない操作もあるため。</param>
     /// <returns>すべて終わったら <see langword="true"/>。上限まで待っても残っていれば <see langword="false"/>。</returns>
     public async Task<bool> WaitUntilSettledAsync(TimeSpan timeout)
     {
@@ -483,7 +483,7 @@ public sealed class StashBoardViewModel : IDisposable
         }
     }
 
-    /// <summary>窓を出したときに開くタブ。設定で変わる。</summary>
+    /// <summary>ウィンドウを開いたときに開くタブ。設定で変わる。</summary>
     public InitialTab InitialTab { get; set; } = InitialTab.FirstTab;
 
     /// <summary>タブを切り替えた回数。待ち行列に積んだ初期のタブの選び直しより後に、利用者が選んだタブを上書きしないために数える。</summary>
@@ -493,7 +493,7 @@ public sealed class StashBoardViewModel : IDisposable
     private bool _initialTabApplied;
 
     /// <summary>
-    /// 窓を隠している間に、初期のタブへ切り替えておく。初めの読み込みの前なら、その読み込みで開くので何もしない。
+    /// ウィンドウを隠している間に、初期のタブへ切り替えておく。初めの読み込みの前なら、その読み込みで開くので何もしない。
     /// </summary>
     public void ApplyInitialTab()
     {
@@ -502,8 +502,8 @@ public sealed class StashBoardViewModel : IDisposable
 
         SelectInitialTab();
 
-        // 自動のタブを出し直す読み込みが待ち行列にあると、今の見出しには初期のタブが無いことがあるので、その後にもう一度選ぶ。
-        // それまでに窓を出してタブを選んでいたら、その選択を残す
+        // 自動のタブを出し直す読み込みが待ち行列にあると、今の見出しには初期のタブがないことがあるので、その後にもう一度選ぶ。
+        // それまでにウィンドウを開いてタブを選んでいたら、その選択を残す
         var selections = _tabSelections;
         Enqueue(_ =>
         {
@@ -537,13 +537,13 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>選んでいる項目を外すコマンド(<c>Delete</c>)。</summary>
     public ReactiveCommand<Unit> UnstashSelectedCommand { get; }
 
-    /// <summary>指定のマスの項目を外すコマンド(窓の外へのドラッグ、右クリックのメニュー)。</summary>
+    /// <summary>指定のマスの項目を外すコマンド(ウィンドウの外へのドラッグ、右クリックのメニュー)。</summary>
     public ReactiveCommand<StashTileViewModel> UnstashCommand { get; }
 
     /// <summary>最後の操作を元に戻すコマンド(ボタン)。</summary>
     public ReactiveCommand<Unit> UndoCommand { get; }
 
-    /// <summary>最後の操作を元に戻すコマンド(<c>Ctrl + Z</c>)。</summary>
+    /// <summary>最後の操作を元に戻すコマンド(<c>Ctrl+Z</c>)。</summary>
     public ReactiveCommand<Unit> UndoByKeyCommand { get; }
 
     /// <summary>ドラッグ中に、落とす先のマスが変わったことを受け取るコマンド。引数はマスの位置か -1。</summary>
@@ -555,19 +555,19 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>タブを開くコマンド(見出しのクリック)。</summary>
     public ReactiveCommand<TabViewModel> SelectTabCommand { get; }
 
-    /// <summary>隣のタブを開くコマンド(<c>Ctrl + Tab</c>、<c>Ctrl + Shift + Tab</c>)。引数は動かす量。</summary>
+    /// <summary>隣のタブを開くコマンド(<c>Ctrl+Tab</c>、<c>Ctrl+Shift+Tab</c>)。引数は動かす量。</summary>
     public ReactiveCommand<int> CycleTabCommand { get; }
 
-    /// <summary>指定の位置のタブを開くコマンド(<c>Ctrl + 数字</c>)。引数は 0 からの位置。</summary>
+    /// <summary>指定の位置のタブを開くコマンド(<c>Ctrl+数字</c>)。引数は 0 からの位置。</summary>
     public ReactiveCommand<int> SelectTabAtCommand { get; }
 
-    /// <summary>タブを足すコマンド(「+」のボタン)。</summary>
+    /// <summary>タブを追加するコマンド(「+」のボタン)。</summary>
     public ReactiveCommand<Unit> AddTabCommand { get; }
 
-    /// <summary>タブを足すコマンド(<c>Ctrl + T</c>)。</summary>
+    /// <summary>タブを追加するコマンド(<c>Ctrl+T</c>)。</summary>
     public ReactiveCommand<Unit> AddTabByKeyCommand { get; }
 
-    /// <summary>タブの名前を変え始めるコマンド(見出しのダブルクリック、右クリックのメニュー)。引数が無ければ今のタブ。</summary>
+    /// <summary>タブの名前を変え始めるコマンド(見出しのダブルクリック、右クリックのメニュー)。引数がなければ今のタブ。</summary>
     public ReactiveCommand<TabViewModel?> BeginRenameCommand { get; }
 
     /// <summary>今のタブの名前を変え始めるコマンド(<c>F2</c>)。</summary>
@@ -594,7 +594,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>タブを右へ動かすコマンド。</summary>
     public ReactiveCommand<TabViewModel> MoveTabRightCommand { get; }
 
-    /// <summary>タブの項目をすべて外すコマンド(一括片付け)。</summary>
+    /// <summary>タブの項目をすべて外すコマンド。</summary>
     public ReactiveCommand<TabViewModel> ClearTabCommand { get; }
 
     /// <summary>タブを項目ごと消すコマンド。</summary>
@@ -609,7 +609,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>マウスをマスの上にしばらく置いたことを受け取るコマンド。フォルダなら中身を展開する。</summary>
     public ReactiveCommand<StashTileViewModel?> HoverCommand { get; }
 
-    /// <summary>選んでいるフォルダの中身を展開するコマンド(<c>Shift + →</c>)。</summary>
+    /// <summary>選んでいるフォルダの中身を展開するコマンド(<c>Shift+→</c>)。</summary>
     public ReactiveCommand<Unit> ExpandSelectedCommand { get; }
 
     /// <summary>展開した中身の、選ぶ項目を動かすコマンド(<c>↑</c>、<c>↓</c>)。</summary>
@@ -690,7 +690,7 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 窓を隠すときに、選択と案内を消し、展開した中身を閉じる。リンク切れの状態は、次に開くときのために調べ直す。前の読み込みに失敗していたら読み直す。
+    /// ウィンドウを隠すときに、選択と案内を消し、展開した中身を閉じる。リンク切れの状態は、次に開くときのために調べ直す。前の読み込みに失敗していたら読み直す。
     /// </summary>
     /// <remarks>
     /// マスは作り直さない。作り直すと UI スレッドがしばらく塞がり、すぐ次に押したホットキーの受信が遅れる。
@@ -814,7 +814,7 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 窓の外から受け取った変更(右クリックメニューからの登録など)を、ほかの変更の操作と同じ待ち行列で行う。UI スレッドで呼ぶ。
+    /// ウィンドウの外から受け取った変更(右クリックメニューからの登録など)を、ほかの変更の操作と同じ待ち行列で行う。UI スレッドで呼ぶ。
     /// </summary>
     /// <remarks>
     /// グリッドでの操作と順番をそろえ、表示と食い違わないようにする。変わったときは、読み込み直してから完了する。
@@ -1006,7 +1006,7 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 項目からマスを作り直す。利用者のタブでは、空きのマスを足して、少なくとも見える行を埋める。
+    /// 項目からマスを作り直す。利用者のタブでは、空きのマスを追加して、少なくとも見える行を埋める。
     /// 「カテゴリ」タブでは、見出しごとに行の終わりまで空きのマスで埋める。
     /// </summary>
     /// <param name="rows">並び順の項目と、📌 の印を出すかと、見出し。</param>
@@ -1016,7 +1016,7 @@ public sealed class StashBoardViewModel : IDisposable
         // 自動のタブは索引の変化で読み直し、同じ位置に別の項目が入ることがあるので、選んでいた項目を ID で追う
         var selectedId = tab.IsManual ? null : SelectedTile?.Item?.Id;
 
-        // 展開していた中身は、作り直した後も同じ項目(ID と対象が同じ)のマスがあれば、そのマスへ引き継ぐ。無ければ閉じる
+        // 展開していた中身は、作り直した後も同じ項目(ID と対象が同じ)のマスがあれば、そのマスへ引き継ぐ。なければ閉じる
         var expanded = DetachExpansion();
 
         // 別の項目のメモを保存した後の読み直しなどで、書いている途中のメモを消さないよう、同じ項目のマスへ引き継ぐ
@@ -1035,7 +1035,7 @@ public sealed class StashBoardViewModel : IDisposable
 
         if (tab.IsManual)
         {
-            // 項目の後ろに、落とす先にできる空きのマスを 1 つ以上置き、行の終わりまで埋める
+            // 項目の後ろに、落とす先にできる空きのマスを1つ以上置き、行の終わりまで埋める
             var cells = Math.Max(Columns * VisibleRows, (rows.Count / Columns + 1) * Columns);
             for (var i = 0; i < cells; i++)
                 Tiles.Add(new StashTileViewModel(i, i < rows.Count ? rows[i].Item : null));
@@ -1077,7 +1077,7 @@ public sealed class StashBoardViewModel : IDisposable
         else if (tab.IsManual && editingMemo is null
             && Tiles.FirstOrDefault(tile => tile.Item is { } item && _unsavedMemos.ContainsKey(item.Id)) is { Item: { } unsavedItem } unsavedTile)
         {
-            // 保存できなかったメモは、入力した文のまま編集を続ける。編集できるのは 1 つずつなので、ほかの項目の分は次の読み込みまで残す
+            // 保存できなかったメモは、入力した文のまま編集を続ける。編集できるのは1つずつなので、ほかの項目の分は次の読み込みまで残す
             unsavedTile.EditingMemo.Value = _unsavedMemos[unsavedItem.Id];
             _unsavedMemos.Remove(unsavedItem.Id);
             unsavedTile.KeepsMemoSelection.Value = true;
@@ -1097,7 +1097,7 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// リンク切れを調べ直し、まだ無いアイコンを取得してマスに反映する。
+    /// リンク切れを調べ直し、まだないアイコンを取得してマスに反映する。
     /// ネットワークの場所の応答が遅くても、この PC の中の項目の表示が待たされないよう、分けて並行に行う。
     /// </summary>
     /// <param name="tiles">項目のあるマス。</param>
@@ -1112,7 +1112,7 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 渡されたマスについて、リンク切れを調べ直し、まだ無いアイコンを順に取得して反映する。
+    /// 渡されたマスについて、リンク切れを調べ直し、まだないアイコンを順に取得して反映する。
     /// </summary>
     /// <remarks>
     /// 前に取り出せなかったアイコンも、ここで取り直す(つながらなかったネットワークの場所が戻ったときなど)。
@@ -1197,7 +1197,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>
     /// 選んでいる項目を、隣のマスへ動かす。
     /// </summary>
-    /// <param name="item">動かす項目。受け付けたときに選んでいたもの。無ければ <see langword="null"/>。</param>
+    /// <param name="item">動かす項目。受け付けたときに選んでいたもの。なければ <see langword="null"/>。</param>
     /// <param name="offset">動かす量。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>処理の完了。</returns>
@@ -1222,7 +1222,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>
     /// 起動を待ち行列に入れる。前の起動がまだ終わっていなければ、何もしない。
     /// </summary>
-    /// <param name="item">起動する項目。受け付けたときのマスの項目。無ければ <see langword="null"/>。</param>
+    /// <param name="item">起動する項目。受け付けたときのマスの項目。なければ <see langword="null"/>。</param>
     private void EnqueueLaunch(StashItem? item)
     {
         if (item is null || _launchPending)
@@ -1247,10 +1247,10 @@ public sealed class StashBoardViewModel : IDisposable
     /// 項目を起動する。起動できたら通知し、できなければ案内を出す。
     /// </summary>
     /// <remarks>
-    /// 変更の操作と同じ待ち行列で行う。先に受け付けた解除が終わってから、まだ登録されているかを確かめて起動するため。
+    /// 変更の操作と同じ待ち行列で行う。先に受け付けた外す操作が終わってから、まだ登録されているかを確かめて起動するため。
     /// </remarks>
     /// <param name="item">起動する項目。</param>
-    /// <param name="shown">受け付けたときの、窓を隠した回数。</param>
+    /// <param name="shown">受け付けたときの、ウィンドウを隠した回数。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>処理の完了。</returns>
     private async ValueTask LaunchAsync(StashItem item, int shown, CancellationToken cancellationToken)
@@ -1261,7 +1261,7 @@ public sealed class StashBoardViewModel : IDisposable
             return;
 
         item = tile.Item!;
-        // 順番を待つ間に窓を隠していたら、出し直した窓の選択を変えない
+        // 順番を待つ間にウィンドウを隠していたら、出し直したウィンドウの選択を変えない
         if (shown == _shownGeneration)
             SelectedIndex.Value = tile.Index;
         var result = await _mediator.SendAsync(new LaunchItemCommand(item), cancellationToken);
@@ -1269,7 +1269,7 @@ public sealed class StashBoardViewModel : IDisposable
         if (result.Succeeded)
             RefreshAutoTab(); // 履歴が変わったので、自動のタブなら読み直す
 
-        // 起動を待つ間に窓を隠していたら、出し直した窓を閉じたり、古い案内を出したりしない
+        // 起動を待つ間にウィンドウを隠していたら、出し直したウィンドウを閉じたり、古い案内を出したりしない
         if (shown != _shownGeneration)
             return;
 
@@ -1284,7 +1284,7 @@ public sealed class StashBoardViewModel : IDisposable
         if (Tiles.Contains(tile))
             tile.IsMissing.Value = result.IsMissing;
         Message.Value = result.IsMissing && item.Id > 0
-            ? $"「{item.DisplayName}」を開けません。{result.Reason} Delete キーか、窓の外へのドラッグで外せます。"
+            ? $"「{item.DisplayName}」を開けません。{result.Reason} Delete キーか、ウィンドウの外へのドラッグで外せます。"
             : $"「{item.DisplayName}」を開けません。{result.Reason}";
     }
 
@@ -1314,7 +1314,7 @@ public sealed class StashBoardViewModel : IDisposable
                 var result = await _mediator.SendAsync(new LaunchItemCommand(item), ct);
                 if (result.Succeeded)
                     RefreshAutoTab();
-                // 終わるまでに閉じたり別の中身を開いたりしていたら、後から開いた中身や画面に結果を出さない
+                // 終わるまでに閉じたり別の中身を開いたりしていたら、後から開いた中身やウィンドウに結果を出さない
                 if (shown != _shownGeneration || !ReferenceEquals(expansion, _expandedTile?.Expansion.Value))
                     return;
 
@@ -1339,7 +1339,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// <summary>
     /// 項目を外し、元に戻せるように覚えておく。
     /// </summary>
-    /// <param name="item">外す項目。受け付けたときに選んでいたもの。無ければ <see langword="null"/>。</param>
+    /// <param name="item">外す項目。受け付けたときに選んでいたもの。なければ <see langword="null"/>。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>処理の完了。</returns>
     private async ValueTask UnstashAsync(StashItem? item, CancellationToken cancellationToken)
@@ -1349,7 +1349,7 @@ public sealed class StashBoardViewModel : IDisposable
             return;
 
         Message.Value = string.Empty;
-        var removed = await RunAsync(() => _mediator.SendAsync(new UnstashItemCommand(item.Id), cancellationToken), "解除");
+        var removed = await RunAsync(() => _mediator.SendAsync(new UnstashItemCommand(item.Id), cancellationToken), "項目を外す操作");
         if (removed is not null)
             PushUndo(new ItemUndo(removed));
 
@@ -1373,11 +1373,11 @@ public sealed class StashBoardViewModel : IDisposable
                 {
                     if (!Tabs.Any(tab => tab.IsManual && tab.Id == item.TabId))
                     {
-                        DropUndo("タブが消されているため、元に戻せません。");
+                        DropUndo("タブが削除されているため、元に戻せません。");
                         return;
                     }
 
-                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemCommand(item), cancellationToken), "復元");
+                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemCommand(item), cancellationToken), "元に戻す操作");
                     if (!restored.Succeeded)
                         return; // 戻せなかったときは、もう一度試せるよう残しておく
 
@@ -1390,12 +1390,12 @@ public sealed class StashBoardViewModel : IDisposable
 
             case ClearUndo clear:
                 {
-                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemsCommand(clear.TabId, clear.Items), cancellationToken), "復元");
+                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreItemsCommand(clear.TabId, clear.Items), cancellationToken), "元に戻す操作");
                     if (!restored.Succeeded)
                         return;
                     if (!restored.Value)
                     {
-                        DropUndo("タブが消されているため、元に戻せません。");
+                        DropUndo("タブが削除されているため、元に戻せません。");
                         return;
                     }
 
@@ -1407,7 +1407,7 @@ public sealed class StashBoardViewModel : IDisposable
 
             case TabUndo tabUndo:
                 {
-                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreTabCommand(tabUndo.Deleted), cancellationToken), "復元");
+                    var restored = await TryRunAsync(() => _mediator.SendAsync(new RestoreTabCommand(tabUndo.Deleted), cancellationToken), "元に戻す操作");
                     if (!restored.Succeeded)
                         return;
 
@@ -1435,7 +1435,7 @@ public sealed class StashBoardViewModel : IDisposable
         Message.Value = string.Empty;
         if (!Tabs.Contains(tab))
         {
-            Message.Value = "タブが消されているため、登録できません。";
+            Message.Value = "タブが削除されているため、登録できません。";
             return;
         }
 
@@ -1495,7 +1495,7 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// タブを末尾に足して開き、名前を変え始める。
+    /// タブを末尾に追加して開き、名前を変え始める。
     /// </summary>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <returns>処理の完了。</returns>
@@ -1596,9 +1596,9 @@ public sealed class StashBoardViewModel : IDisposable
                 }
                 else if (saved.Succeeded)
                 {
-                    // 保存を待つ間に、外したり、同じ対象のある別のタブへ移したりして、項目が無くなっていた
+                    // 保存を待つ間に、外したり、同じ対象のある別のタブへ移動したりして、項目がなくなっていた
                     _pendingMemos.Remove(item.Id);
-                    Message.Value = $"「{item.DisplayName}」が無くなっていたため、メモを保存できませんでした。";
+                    Message.Value = $"「{item.DisplayName}」がなくなっていたため、メモを保存できませんでした。";
                 }
                 else
                 {
@@ -1616,7 +1616,7 @@ public sealed class StashBoardViewModel : IDisposable
     /// 項目の、最後に確定したメモを返す。
     /// </summary>
     /// <param name="item">項目。</param>
-    /// <returns>まだ表示に出ていないメモがあればそれ。無ければ、表示しているメモ。</returns>
+    /// <returns>まだ表示に出ていないメモがあればそれ。なければ、表示しているメモ。</returns>
     private string LatestMemo(StashItem item) =>
         _pendingMemos.TryGetValue(item.Id, out var pending) ? pending.Memo : item.Memo;
 
@@ -1688,7 +1688,7 @@ public sealed class StashBoardViewModel : IDisposable
     private async ValueTask ClearTabAsync(TabViewModel tab, CancellationToken cancellationToken)
     {
         Message.Value = string.Empty;
-        var removed = await RunAsync(() => _mediator.SendAsync(new ClearTabCommand(tab.Id), cancellationToken), "一括片付け");
+        var removed = await RunAsync(() => _mediator.SendAsync(new ClearTabCommand(tab.Id), cancellationToken), "すべて外す操作");
         if (removed is { Count: > 0 })
             PushUndo(new ClearUndo(tab.Id, tab.Name.Value, removed));
 
@@ -1748,7 +1748,7 @@ public sealed class StashBoardViewModel : IDisposable
         }
 
         if (stashed.Succeeded)
-            Message.Value = $"「{drop.Tab.Name.Value}」に {stashed.Value} 件を登録しました。";
+            Message.Value = $"「{drop.Tab.Name.Value}」に{stashed.Value}件を登録しました。";
         await LoadAsync(cancellationToken);
     }
 
@@ -1777,7 +1777,7 @@ public sealed class StashBoardViewModel : IDisposable
                 return;
             var moved = await TryRunAsync(() => _mediator.SendAsync(new MoveItemToTabCommand(item.Id, tab.Id), cancellationToken), "タブへの移動");
             if (moved is { Succeeded: true, Value: true })
-                Message.Value = $"「{item.DisplayName}」を「{tab.Name.Value}」へ移しました。";
+                Message.Value = $"「{item.DisplayName}」を「{tab.Name.Value}」へ移動しました。";
         }
         else
         {
@@ -1827,7 +1827,7 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 外しておいた中身を、同じ項目(ID と対象が同じ)の新しいマスに付け直す。そのマスが無ければ中身を閉じる。
+    /// 外しておいた中身を、同じ項目(ID と対象が同じ)の新しいマスに付け直す。そのマスがなければ中身を閉じる。
     /// </summary>
     /// <param name="parent">展開していた項目。</param>
     /// <param name="expansion">展開していた中身。</param>
@@ -1932,7 +1932,7 @@ public sealed class StashBoardViewModel : IDisposable
     }
 
     /// <summary>
-    /// 待ち行列の操作を 1 つ行い、残りが無くなったら空いたことを知らせる。
+    /// 待ち行列の操作を1つ行い、残りがなくなったら空いたことを知らせる。
     /// </summary>
     /// <param name="edit">操作。</param>
     /// <param name="cancellationToken">中断の通知。</param>
@@ -1994,19 +1994,19 @@ public sealed class StashBoardViewModel : IDisposable
     private abstract record UndoEntry(string Text);
 
     /// <summary>
-    /// 1 件の解除。
+    /// 1件を外した操作。
     /// </summary>
     /// <param name="Item">外した項目(元のタブと位置を含む)。</param>
     private sealed record ItemUndo(StashItem Item) : UndoEntry($"「{Item.DisplayName}」を元に戻す");
 
     /// <summary>
-    /// タブの一括片付け。
+    /// タブの項目をすべて外した操作。
     /// </summary>
-    /// <param name="TabId">片付けたタブの ID。</param>
-    /// <param name="TabName">片付けたタブの名前。</param>
+    /// <param name="TabId">項目をすべて外したタブの ID。</param>
+    /// <param name="TabName">項目をすべて外したタブの名前。</param>
     /// <param name="Items">外した項目(元の位置を含む)。</param>
     private sealed record ClearUndo(long TabId, string TabName, IReadOnlyList<StashItem> Items)
-        : UndoEntry($"「{TabName}」の {Items.Count} 件を元に戻す");
+        : UndoEntry($"「{TabName}」の{Items.Count}件を元に戻す");
 
     /// <summary>
     /// タブの削除。

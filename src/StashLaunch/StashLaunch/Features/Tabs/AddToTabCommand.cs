@@ -26,7 +26,7 @@ public sealed class AddToTabCommandHandler(StashDatabase database, TimeProvider 
     /// <summary>
     /// 登録していなければ末尾に登録する。
     /// </summary>
-    /// <returns>登録したら <see langword="true"/>。すでにあるか、タブが無ければ <see langword="false"/>。</returns>
+    /// <returns>登録したら <see langword="true"/>。すでにあるか、タブがなければ <see langword="false"/>。</returns>
     public ValueTask<bool> HandleAsync(AddToTabCommand command, CancellationToken cancellationToken) =>
         new(Task.Run(() => Add(command), cancellationToken));
 

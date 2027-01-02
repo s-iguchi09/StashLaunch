@@ -19,7 +19,7 @@ public sealed class RenameTabCommandHandler(StashDatabase database) : ICommandHa
     /// <summary>
     /// タブの名前を変える。
     /// </summary>
-    /// <returns>変えたら <see langword="true"/>。名前が空白だけか、タブが無ければ <see langword="false"/>。</returns>
+    /// <returns>変えたら <see langword="true"/>。名前が空白だけか、タブがなければ <see langword="false"/>。</returns>
     public ValueTask<bool> HandleAsync(RenameTabCommand command, CancellationToken cancellationToken) =>
         new(Task.Run(() => Rename(command), cancellationToken));
 

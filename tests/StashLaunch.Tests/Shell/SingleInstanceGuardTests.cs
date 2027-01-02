@@ -10,9 +10,9 @@ namespace StashLaunch.Tests.Shell;
 /// </summary>
 public class SingleInstanceGuardTests
 {
-    /// <summary>管理者として起動した本体のように、目印を開く権限が無いときも、例外を出さずに2つ目として断る。</summary>
+    /// <summary>管理者として起動した本体のように、目印を開く権限がないときも、例外を出さずに2つ目として断る。</summary>
     [Fact]
-    public void TryAcquire_目印を開く権限が無ければ断る()
+    public void TryAcquire_目印を開く権限がなければ断る()
     {
         var paths = new AppPaths($@"C:\StashLaunch.Tests\{Guid.NewGuid()}");
         var security = new MutexSecurity();

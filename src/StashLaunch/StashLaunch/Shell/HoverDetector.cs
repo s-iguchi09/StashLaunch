@@ -6,7 +6,7 @@ namespace StashLaunch.Shell;
 /// カーソルが画面の隅か端で止まったかどうかを判断する。
 /// </summary>
 /// <remarks>
-/// 1 回止まるごとに 1 度だけ知らせ、隅や端から離れるまでは知らせ直さない。
+/// 1回止まるごとに 1 度だけ知らせ、隅や端から離れるまでは知らせ直さない。
 /// 見張り始めたときにすでに隅にあったカーソルでは知らせないよう、一度離れるのを待ってから始める。
 /// </remarks>
 internal sealed class HoverDetector
@@ -42,7 +42,7 @@ internal sealed class HoverDetector
     {
         if (place == ScreenPlace.None)
         {
-            // 窓をドラッグして端へ寄せている途中などは、ボタンを放すまで待つ
+            // ウィンドウをドラッグして端へ寄せている途中などは、ボタンを放すまで待つ
             _isArmed = !isPressed;
             _place = ScreenPlace.None;
             return false;

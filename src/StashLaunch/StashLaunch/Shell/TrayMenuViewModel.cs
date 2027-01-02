@@ -51,13 +51,13 @@ public sealed class TrayMenuViewModel : IDisposable
             .AddTo(ref _disposables);
     }
 
-    /// <summary>窓を出すコマンド。</summary>
+    /// <summary>ウィンドウを開くコマンド。</summary>
     public ReactiveCommand<Unit> ShowCommand { get; }
 
     /// <summary>エクスプローラーの右クリックメニューに出すかを切り替えるコマンド。</summary>
     public ReactiveCommand<Unit> ToggleContextMenuCommand { get; }
 
-    /// <summary>設定の窓を開くコマンド。</summary>
+    /// <summary>設定画面を開くコマンド。</summary>
     public ReactiveCommand<Unit> SettingsCommand { get; }
 
     /// <summary>アプリを終了するコマンド。</summary>
@@ -72,10 +72,10 @@ public sealed class TrayMenuViewModel : IDisposable
     /// <summary>新しい版を飛ばすコマンド。</summary>
     public ReactiveCommand<Unit> SkipUpdateCommand { get; }
 
-    /// <summary>更新のしかたを選んでもらう版。無ければ <see langword="null"/>。UI スレッドで変える。</summary>
+    /// <summary>更新のしかたを選んでもらう版。なければ <see langword="null"/>。UI スレッドで変える。</summary>
     public BindableReactiveProperty<Version?> NewVersion { get; }
 
-    /// <summary>更新のしかたを選べるかどうか。取得している間は選べない。</summary>
+    /// <summary>更新のしかたを選べるかどうか。ダウンロードしている間は選べない。</summary>
     public BindableReactiveProperty<bool> CanUpdate { get; }
 
     /// <summary>更新のしかたを選んでもらう版があるかどうか。</summary>

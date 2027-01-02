@@ -1,7 +1,7 @@
 namespace StashLaunch.Shell;
 
 /// <summary>
-/// ランチャーの窓の出し入れ。
+/// ランチャーのウィンドウの表示の切り替え。
 /// </summary>
 public interface ILauncherWindow
 {

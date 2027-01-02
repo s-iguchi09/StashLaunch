@@ -23,7 +23,7 @@ public class StashBoardShortcutTests
         board.ApplyKeyboard(KeyboardRowsTests.Create(KeyboardRowsTests.Japanese));
 
         LabelsOf(board).Should().Be("QWERTYAS----------");
-        board.Tiles[7].ToolTip.Value.Should().Be(paths[7] + "\nAlt + S で開く");
+        board.Tiles[7].ToolTip.Value.Should().Be(paths[7] + "\nAlt+S で開く");
 
         Execute(board.LaunchByKeyCommand, (int)'D');
         Execute(board.LaunchByKeyCommand, (int)'S');
@@ -50,7 +50,7 @@ public class StashBoardShortcutTests
         LabelsOf(board).Should().Be("aWERA---");
     }
 
-    /// <summary>スタートメニューのアプリが並ぶ「カテゴリ」タブでも、見出しをまたいで行と段を合わせて割り当て、起動する。縦型のリストでは 2 段目だけを使う。</summary>
+    /// <summary>スタートメニューのアプリが並ぶ「カテゴリ」タブでも、見出しをまたいで行と段を合わせて割り当て、起動する。縦型のリストでは2段目だけを使う。</summary>
     [Fact]
     public async Task LaunchByKey_カテゴリのタブでも起動する()
     {
@@ -93,7 +93,7 @@ public class StashBoardShortcutTests
     }
 
     /// <summary>
-    /// グリッドを作る。この後の最初の <c>await</c> から、テストもグリッドも 1 つずつ順に動く。
+    /// グリッドを作る。この後の最初の <c>await</c> から、テストもグリッドも1つずつ順に動く。
     /// </summary>
     /// <param name="context">テストの環境。</param>
     /// <param name="canUseKeys">キーで操作してよいか。</param>
@@ -124,7 +124,7 @@ public class StashBoardShortcutTests
     /// マスに出しているキーの文字を、位置の順につなぐ。
     /// </summary>
     /// <param name="board">グリッド。</param>
-    /// <returns>文字。キーの無いマスは <c>-</c>。</returns>
+    /// <returns>文字。キーのないマスは <c>-</c>。</returns>
     private static string LabelsOf(StashBoardViewModel board) =>
         string.Concat(board.Tiles.Select(tile => tile.ShortcutKey.Value?.Label ?? "-"));
 
@@ -136,7 +136,7 @@ public class StashBoardShortcutTests
     private static void Execute(ICommand command, object? parameter) => command.Execute(parameter);
 
     /// <summary>
-    /// 条件が満たされるまで待つ。10 秒で打ち切る。
+    /// 条件が満たされるまで待つ。10秒で打ち切る。
     /// </summary>
     /// <param name="condition">条件。</param>
     /// <returns>待ち終わり。</returns>

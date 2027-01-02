@@ -16,7 +16,7 @@
     WindowStartupLocation="CenterScreen"
     mc:Ignorable="d">
     <!--  変えた値はすぐに保存して反映するので、保存のボタンは置かない。  -->
-    <!--  Window を派生させた窓にはテーマの既定のスタイルが当たらないので、背景と文字の色をここで指定する。  -->
+    <!--  Window を派生させたウィンドウにはテーマの既定のスタイルが当たらないので、背景と文字の色をここで指定する。  -->
     <Window.Resources>
         <!--  節の見出し  -->
         <Style x:Key="SectionHeader" TargetType="TextBlock">
@@ -69,14 +69,14 @@
             <TextBlock
                 Margin="28,0,0,0"
                 Style="{StaticResource Note}"
-                Text="起動したときに GitHub で確かめます。修正だけの版は裏で取得し、次に起動したときに入れ替えます。" />
+                Text="起動したときに GitHub で確かめます。修正だけの版は裏でダウンロードし、次に起動したときに更新します。" />
 
             <!--  呼び出し  -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="呼び出し" />
-            <TextBlock Style="{StaticResource ItemLabel}" Text="窓を出すホットキー" />
+            <TextBlock Style="{StaticResource ItemLabel}" Text="ウィンドウを開くホットキー" />
             <TextBox
                 AutomationProperties.AutomationId="ShowHotkey"
-                AutomationProperties.Name="窓を出すホットキー"
+                AutomationProperties.Name="ウィンドウを開くホットキー"
                 Text="{Binding ShowHotkey.Value, UpdateSourceTrigger=PropertyChanged}" />
             <TextBlock
                 Margin="0,4,0,0"
@@ -97,10 +97,10 @@
                 TextWrapping="Wrap" />
             <TextBlock Style="{StaticResource Note}" Text="エクスプローラーかデスクトップでファイルやフォルダを選んで押すと、最初のタブに登録します。空にすると使いません。" />
 
-            <TextBlock Style="{StaticResource ItemLabel}" Text="窓を出す位置" />
+            <TextBlock Style="{StaticResource ItemLabel}" Text="ウィンドウを開く位置" />
             <ComboBox
                 AutomationProperties.AutomationId="WindowPosition"
-                AutomationProperties.Name="窓を出す位置"
+                AutomationProperties.Name="ウィンドウを開く位置"
                 ItemsSource="{Binding WindowPositionChoices}"
                 SelectedValue="{Binding WindowPosition.Value}"
                 Style="{StaticResource ChoiceBox}" />
@@ -108,18 +108,18 @@
             <CheckBox
                 Margin="0,16,0,0"
                 AutomationProperties.AutomationId="SummonByDoubleTap"
-                Content="Ctrl を続けて 2 回押したら窓を出す、隠す"
+                Content="Ctrl を続けて2回押したらウィンドウを開く、隠す"
                 IsChecked="{Binding SummonByDoubleTap.Value}" />
-            <TextBlock Style="{StaticResource Note}" Text="オンの間は、Ctrl の 2 回押しを見分けるために、ほかのアプリを使っているときのキー操作も受け取ります。押したキーは記録も送信もしません。" />
+            <TextBlock Style="{StaticResource Note}" Text="オンの間は、Ctrl の2回押しを見分けるために、ほかのアプリを使っているときのキー操作も受け取ります。押したキーは記録も送信もしません。" />
             <CheckBox
                 Margin="0,8,0,0"
                 AutomationProperties.AutomationId="SummonByDesktopDoubleClick"
-                Content="デスクトップの何も無い所をダブルクリックしたら窓を出す"
+                Content="デスクトップの何もない所をダブルクリックしたらウィンドウを開く"
                 IsChecked="{Binding SummonByDesktopDoubleClick.Value}" />
             <CheckBox
                 Margin="0,8,0,0"
                 AutomationProperties.AutomationId="SummonByWheelClick"
-                Content="ホイールをクリックしたら窓を出す"
+                Content="ホイールをクリックしたらウィンドウを開く"
                 IsChecked="{Binding SummonByWheelClick.Value}" />
             <TextBlock
                 Margin="28,0,0,0"
@@ -128,12 +128,12 @@
             <CheckBox
                 Margin="0,8,0,0"
                 AutomationProperties.AutomationId="SummonByMouse"
-                Content="カーソルを画面の隅や端で止めたら窓を出す"
+                Content="カーソルを画面の隅や端で止めたらウィンドウを開く"
                 IsChecked="{Binding SummonByMouse.Value}" />
             <ItemsControl
                 Margin="28,4,0,0"
                 AutomationProperties.AutomationId="SummonPlaces"
-                AutomationProperties.Name="窓を出す隅と端"
+                AutomationProperties.Name="ウィンドウを開く隅と端"
                 Focusable="False"
                 IsEnabled="{Binding SummonByMouse.Value}"
                 ItemsSource="{Binding SummonPlaces}">
@@ -165,12 +165,12 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Style="{StaticResource Note}" Text="マウスで出すときは、カーソルの近くに出します。Ctrl の 2 回押しとマウスでは、全画面のアプリを使っている間は出しません。隅や端では、マウスのボタンを押している間と、隣の画面へ続く端でも出しません。" />
+            <TextBlock Style="{StaticResource Note}" Text="マウスで開くときは、カーソルの近くに開きます。Ctrl の2回押しとマウスでは、全画面のアプリを使っている間は開きません。隅や端では、マウスのボタンを押している間と、隣の画面へ続く端でも開きません。" />
 
-            <TextBlock Style="{StaticResource ItemLabel}" Text="窓を出したときに開くタブ" />
+            <TextBlock Style="{StaticResource ItemLabel}" Text="ウィンドウを開いたときに表示するタブ" />
             <ComboBox
                 AutomationProperties.AutomationId="InitialTab"
-                AutomationProperties.Name="窓を出したときに開くタブ"
+                AutomationProperties.Name="ウィンドウを開いたときに表示するタブ"
                 ItemsSource="{Binding InitialTabChoices}"
                 SelectedValue="{Binding InitialTab.Value}"
                 Style="{StaticResource ChoiceBox}" />
@@ -178,15 +178,15 @@
             <CheckBox
                 Margin="0,16,0,0"
                 AutomationProperties.AutomationId="AutoHide"
-                Content="ほかの窓を選んだら隠す"
+                Content="ほかのウィンドウを選んだら隠す"
                 IsChecked="{Binding AutoHide.Value}" />
 
             <CheckBox
                 Margin="0,8,0,0"
                 AutomationProperties.AutomationId="DetectClipboard"
-                Content="コピーした項目を Stash するボタンを出す"
+                Content="コピーした項目を登録するボタンを出す"
                 IsChecked="{Binding DetectClipboard.Value}" />
-            <TextBlock Style="{StaticResource Note}" Text="窓を出している間だけクリップボードを調べ、まだ登録していないファイル、フォルダ、URL があればボタンを出します。" />
+            <TextBlock Style="{StaticResource Note}" Text="ウィンドウを開いている間だけクリップボードを調べ、まだ登録していないファイル、フォルダ、URL があればボタンを出します。" />
 
             <!--  表示  -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="表示" />
@@ -221,7 +221,7 @@
                     VerticalAlignment="Center"
                     Text="行" />
             </StackPanel>
-            <TextBlock Style="{StaticResource Note}" Text="画面に収まらないときは、収まるまで行と列を減らして出します。" />
+            <TextBlock Style="{StaticResource Note}" Text="画面に収まらないときは、収まるまで行と列を減らして開きます。" />
 
             <TextBlock Style="{StaticResource ItemLabel}" Text="マスの大きさ" />
             <ComboBox
@@ -256,7 +256,7 @@
 
             <!--  検索  -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="検索" />
-            <TextBlock Style="{StaticResource Note}" Text="アプリとデスクトップのほかに、ここに足したフォルダの中も検索します(下の階層も含みます)。" />
+            <TextBlock Style="{StaticResource Note}" Text="アプリとデスクトップのほかに、ここに追加したフォルダの中も検索します（下の階層も含みます）。" />
             <ItemsControl
                 Margin="0,8,0,0"
                 AutomationProperties.AutomationId="IndexFolders"
@@ -289,7 +289,7 @@
                 HorizontalAlignment="Left"
                 AutomationProperties.AutomationId="AddFolder"
                 Command="{Binding AddFolderCommand}"
-                Content="フォルダを足す" />
+                Content="フォルダを追加" />
 
             <!--  このアプリについて  -->
             <TextBlock Style="{StaticResource SectionHeader}" Text="このアプリについて" />

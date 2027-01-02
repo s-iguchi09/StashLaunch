@@ -4,7 +4,7 @@ using StashLaunch.Shared.Persistence;
 namespace StashLaunch.Tests.Features.StashBoard;
 
 /// <summary>
-/// 登録、解除、復元、並べ替えのハンドラーのテスト。
+/// 登録、外す操作、元に戻す操作、並べ替えのハンドラーのテスト。
 /// </summary>
 public class StashItemCommandTests
 {
@@ -71,7 +71,7 @@ public class StashItemCommandTests
         (await context.TargetsAsync()).Should().Equal(c, a, b);
     }
 
-    /// <summary>URL は大文字と小文字を区別し、パスは区別しない。同じ対象を 2 つ落としても 1 つにまとめる。</summary>
+    /// <summary>URL は大文字と小文字を区別し、パスは区別しない。同じ対象を2つ落としても1つにまとめる。</summary>
     [Fact]
     public async Task Stash_URL_は大文字と小文字を区別する()
     {
@@ -142,7 +142,7 @@ public class StashItemCommandTests
         (await context.TargetsAsync()).Should().Equal(a, b);
     }
 
-    /// <summary>登録し直した対象にメモが無ければ、元に戻すときに外した項目のメモを引き継ぐ。</summary>
+    /// <summary>登録し直した対象にメモがなければ、元に戻すときに外した項目のメモを引き継ぐ。</summary>
     [Fact]
     public async Task Restore_登録し直した対象にメモを引き継ぐ()
     {
@@ -182,9 +182,9 @@ public class StashItemCommandTests
         (await context.Mediator.QueryAsync(new GetTabItemsQuery(Tab))).Single().Id.Should().NotBe(first.Id);
     }
 
-    /// <summary>無い項目を外しても何も起きない。</summary>
+    /// <summary>存在しない項目を外しても何も起きない。</summary>
     [Fact]
-    public async Task Unstash_無い項目は_null()
+    public async Task Unstash_存在しない項目は_null()
     {
         using var context = new StashTestContext();
 

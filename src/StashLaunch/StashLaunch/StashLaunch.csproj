@@ -21,9 +21,9 @@
   </ItemGroup>
 
   <!--
-    使っているライブラリのライセンス。ライブラリを足すか版を上げたら、このファイルも直す。右クリックメニューの DLL の RuntimeFrameworkVersion を上げたときも同じ。
+    使っているライブラリのライセンス。ライブラリを追加するか版を上げたら、このファイルも直す。右クリックメニューの DLL の RuntimeFrameworkVersion を上げたときも同じ。
     vpk の版を上げたら、installer\update-rust-notices.mjs で末尾の節を作り直す。
-    設定の窓に出すほか、アプリを起動しなくても読めるよう、配布物にもファイルのまま入れる。
+    設定画面に出すほか、アプリを起動しなくても読めるよう、配布物にもファイルのまま入れる。
   -->
   <ItemGroup>
     <EmbeddedResource Include="Features\About\ThirdPartyNotices.txt" LogicalName="ThirdPartyNotices.txt" />
@@ -40,7 +40,7 @@
 
   <!--
     右クリックメニューのパッケージのファイルを、出力のフォルダに置く。本体のフォルダをパッケージの置き場所として登録するため。
-    DLL は Native AOT で出力したもの(dotnet publish -c Release)があるときだけ置く。無ければ、トレイのメニューの項目は選べない。
+    DLL は Native AOT で出力したもの(dotnet publish -c Release)があるときだけ置く。なければ、トレイのメニューの項目は選べない。
   -->
   <PropertyGroup>
     <ShellExtensionDirectory>$(MSBuildThisFileDirectory)..\StashLaunch.ShellExtension\</ShellExtensionDirectory>
@@ -48,7 +48,7 @@
   </PropertyGroup>
 
   <Target Name="CopyContextMenuPackage" AfterTargets="Build">
-    <!--  マニフェストの版は、本体の版に 4 桁目の 0 を付けたものにする  -->
+    <!--  マニフェストの版は、本体の版に4桁目の 0 を付けたものにする  -->
     <PropertyGroup>
       <PackageManifestText>$([System.IO.File]::ReadAllText('$(ShellExtensionDirectory)Package\AppxManifest.xml').Replace('Version="0.0.0.0"', 'Version="$(Version).0"'))</PackageManifestText>
     </PropertyGroup>
@@ -58,7 +58,7 @@
     <Copy SourceFiles="$(ShellExtensionDll)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ShellExtensionDll)')" />
   </Target>
 
-  <!--  インストーラーに入れるファイルにも、右クリックメニューのパッケージを足す。DLL が無ければ、欠けたまま配らないよう失敗させる。  -->
+  <!--  インストーラーに入れるファイルにも、右クリックメニューのパッケージを足す。DLL がなければ、欠けたまま配らないよう失敗させる。  -->
   <Target Name="PublishContextMenuPackage" AfterTargets="Publish">
     <Error Condition="!Exists('$(ShellExtensionDll)')" Text="右クリックメニューの DLL がありません。先に StashLaunch.ShellExtension を publish してください。" />
     <Copy SourceFiles="$(OutDir)AppxManifest.xml" DestinationFolder="$(PublishDir)" />

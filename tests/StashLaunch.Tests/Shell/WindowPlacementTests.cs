@@ -8,7 +8,7 @@ namespace StashLaunch.Tests.Shell;
 /// </summary>
 public class WindowPlacementTests
 {
-    /// <summary>窓の大きさ(拡大率100%のとき)。</summary>
+    /// <summary>ウィンドウの大きさ(拡大率100%のとき)。</summary>
     private static readonly Size WindowSize = new(560, 360);
 
     /// <summary>主画面の中央に置ける。</summary>
@@ -29,15 +29,15 @@ public class WindowPlacementTests
         WindowPlacement.CenterIn(new(0, 0, 3840, 2100), WindowSize, 144)
             .Should().Be(new Int32Rect(1500, 780, 840, 540));
 
-    /// <summary>入りきらない窓は作業領域に収める。</summary>
+    /// <summary>入りきらないウィンドウは作業領域に収める。</summary>
     [Fact]
     public void CenterIn_入りきらないときは作業領域に収める() =>
         WindowPlacement.CenterIn(new(10, 20, 800, 300), WindowSize, 192)
             .Should().Be(new Int32Rect(10, 20, 800, 300));
 
-    /// <summary>カーソルの近くに置くとき、窓の中央をカーソルに合わせる。</summary>
+    /// <summary>カーソルの近くに置くとき、ウィンドウの中央をカーソルに合わせる。</summary>
     [Fact]
-    public void NearCursor_窓の中央をカーソルに合わせる() =>
+    public void NearCursor_ウィンドウの中央をカーソルに合わせる() =>
         WindowPlacement.NearCursor(new(0, 0, 2560, 1392), 1000, 600, WindowSize, 96)
             .Should().Be(new Int32Rect(720, 420, 560, 360));
 

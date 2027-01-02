@@ -9,7 +9,7 @@ using StashLaunch.Shared.Mediator;
 namespace StashLaunch.Shell;
 
 /// <summary>
-/// ランチャーの窓の ViewModel。
+/// ランチャーのウィンドウの ViewModel。
 /// </summary>
 public sealed class MainWindowViewModel : IDisposable
 {
@@ -41,7 +41,7 @@ public sealed class MainWindowViewModel : IDisposable
             .SubscribeAwait(async (_, cancellationToken) => await mediator.SendAsync(new HideLauncherCommand(), cancellationToken))
             .AddTo(ref _disposables);
 
-        // 設定の窓を開くと、ランチャーの窓はフォーカスを失って隠れる
+        // 設定画面を開くと、ランチャーのウィンドウはフォーカスを失って隠れる
         OpenSettingsCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
         OpenSettingsCommand
             .SubscribeAwait(async (_, cancellationToken) => await mediator.SendAsync(new Features.Settings.OpenSettingsCommand(), cancellationToken))
@@ -65,7 +65,7 @@ public sealed class MainWindowViewModel : IDisposable
         // 検索やドラッグなど、ボタンのほかの方法で登録したり外したりしたときも、ボタンを出すかどうかを合わせる
         Board.Settled.Subscribe(_ => Clipboard.Refresh()).AddTo(ref _disposables);
 
-        // Esc は、フォルダの中身を展開していれば閉じ、検索欄に文字があれば消してグリッドに戻り、どちらも無ければ窓を隠す
+        // Esc は、フォルダの中身を展開していれば閉じ、検索欄に文字があれば消してグリッドに戻り、どちらもなければウィンドウを隠す
         EscapeCommand = new ReactiveCommand<Unit>().AddTo(ref _disposables);
         EscapeCommand
             .SubscribeAwait(async (_, cancellationToken) =>
@@ -90,43 +90,43 @@ public sealed class MainWindowViewModel : IDisposable
         // 検索から起動したら、起動の記録が変わるので、自動のタブを読み直す
         Search.Launched.Subscribe(_ => Board.RefreshAutoTab()).AddTo(ref _disposables);
 
-        // 起動したら窓を隠す
+        // 起動したらウィンドウを隠す
         Board.Launched.Merge(Search.Launched)
             .SubscribeAwait(async (_, cancellationToken) => await mediator.SendAsync(new HideLauncherCommand(), cancellationToken))
             .AddTo(ref _disposables);
     }
 
-    /// <summary>Esc のコマンド。展開した中身があれば閉じ、検索欄に文字があれば消し、無ければ窓を隠す。</summary>
+    /// <summary>Esc のコマンド。展開した中身があれば閉じ、検索欄に文字があれば消し、なければウィンドウを隠す。</summary>
     public ReactiveCommand<Unit> EscapeCommand { get; }
 
     /// <summary>検索の結果の一覧。</summary>
     public InstantSearchViewModel Search { get; }
 
-    /// <summary>コピーした項目を Stash するボタン。</summary>
+    /// <summary>コピーした項目を登録するボタン。</summary>
     public ClipboardStashViewModel Clipboard { get; }
 
     /// <summary>検索欄の文字列。</summary>
     public BindableReactiveProperty<string> SearchText { get; }
 
-    /// <summary>窓を隠すコマンド。</summary>
+    /// <summary>ウィンドウを隠すコマンド。</summary>
     public ReactiveCommand<Unit> HideCommand { get; }
 
-    /// <summary>設定の窓を開くコマンド(歯車のボタン、<c>Ctrl + ,</c>)。</summary>
+    /// <summary>設定画面を開くコマンド(歯車のボタン、<c>Ctrl+,</c>)。</summary>
     public ReactiveCommand<Unit> OpenSettingsCommand { get; }
 
     /// <summary>Stash のグリッド。</summary>
     public StashBoardViewModel Board { get; }
 
-    /// <summary>フォーカスが外れたら窓を隠すかどうか。設定で変わる。</summary>
+    /// <summary>フォーカスが外れたらウィンドウを隠すかどうか。設定で変わる。</summary>
     public BindableReactiveProperty<bool> AutoHide { get; }
 
-    /// <summary>📌のロックを切り替えるコマンド(<c>Ctrl + Shift + P</c>)。<c>Ctrl + P</c> は検索の結果を Stash するのに使う。自動で隠す設定のときだけ使える。</summary>
+    /// <summary>📌のロックを切り替えるコマンド(<c>Ctrl+Shift+P</c>)。<c>Ctrl+P</c> は検索の結果を登録するのに使う。自動で隠す設定のときだけ使える。</summary>
     public ReactiveCommand<Unit> TogglePinCommand { get; }
 
-    /// <summary>📌のロック。ロック中は、フォーカスが外れても隠さない。窓を隠すと外れる。</summary>
+    /// <summary>📌のロック。ロック中は、フォーカスが外れても隠さない。ウィンドウを隠すと外れる。</summary>
     public BindableReactiveProperty<bool> IsPinned { get; }
 
-    /// <summary>フォーカスが外れたときに、窓を隠すかどうか。</summary>
+    /// <summary>フォーカスが外れたときに、ウィンドウを隠すかどうか。</summary>
     public bool HidesOnDeactivate => AutoHide.Value && !IsPinned.Value;
 
     /// <summary>

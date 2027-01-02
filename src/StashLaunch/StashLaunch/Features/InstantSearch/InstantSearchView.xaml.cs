@@ -8,7 +8,7 @@ namespace StashLaunch.Features.InstantSearch;
 public partial class InstantSearchView : UserControl
 {
     /// <summary>
-    /// 画面を初期化する。
+    /// ビューを初期化する。
     /// </summary>
     public InstantSearchView() => InitializeComponent();
 }

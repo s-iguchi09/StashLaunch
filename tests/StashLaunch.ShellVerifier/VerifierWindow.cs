@@ -11,7 +11,7 @@ using System.Windows.Shapes;
 namespace StashLaunch.ShellVerifier;
 
 /// <summary>
-/// 検証役の窓。自分を背景として置き、別プロセスの本体を実際の入力で操作して、結果を log.txt に書く。
+/// 検証役のウィンドウ。自分を背景として置き、別プロセスの本体を実際の入力で操作して、結果を log.txt に書く。
 /// </summary>
 internal sealed class VerifierWindow : Window
 {
@@ -30,7 +30,7 @@ internal sealed class VerifierWindow : Window
     /// <summary>検証の前にフォーカスを置いておく入力欄。</summary>
     private readonly TextBox _sink = new() { Height = 40, VerticalAlignment = VerticalAlignment.Top };
 
-    /// <summary>較正で色を変える、検証窓の中央の四角。</summary>
+    /// <summary>較正で色を変える、検証ウィンドウの中央の四角。</summary>
     private readonly Rectangle _marker = new() { Width = 40, Height = 40, Fill = Brushes.SeaGreen };
 
     /// <summary>検証の開始からの経過時間。</summary>
@@ -39,10 +39,10 @@ internal sealed class VerifierWindow : Window
     /// <summary>結果の書き込み先。</summary>
     private readonly StreamWriter _log;
 
-    /// <summary>検証窓のハンドル。</summary>
+    /// <summary>検証ウィンドウのハンドル。</summary>
     private nint _self;
 
-    /// <summary>本体の窓のハンドル。</summary>
+    /// <summary>本体のウィンドウのハンドル。</summary>
     private nint _launcher;
 
     /// <summary>入力欄の位置。</summary>
@@ -55,7 +55,7 @@ internal sealed class VerifierWindow : Window
     private Process? _process;
 
     /// <summary>
-    /// 検証窓を作る。表示されると検証を始める。
+    /// 検証ウィンドウを作る。表示されると検証を始める。
     /// </summary>
     /// <param name="exePath">本体の実行ファイル。</param>
     /// <param name="resultDirectory">結果を書くフォルダ。</param>
@@ -154,7 +154,7 @@ internal sealed class VerifierWindow : Window
     {
         var started = Stopwatch.GetTimestamp();
         _process = StartProcess();
-        WaitFor("本体の窓", 10000, () =>
+        WaitFor("本体のウィンドウ", 10000, () =>
         {
             for (var window = Native.FindWindowExW(0, 0, null, "StashLaunch"); window != 0; window = Native.FindWindowExW(0, window, null, "StashLaunch"))
             {
@@ -165,7 +165,7 @@ internal sealed class VerifierWindow : Window
 
             return _launcher != 0;
         });
-        Log($"起動 窓の用意まで {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0}ms 見えていない={!Native.IsShown(_launcher)}");
+        Log($"起動 ウィンドウの用意まで {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0}ms 見えていない={!Native.IsShown(_launcher)}");
         Thread.Sleep(1000);
     }
 
@@ -182,7 +182,7 @@ internal sealed class VerifierWindow : Window
     }
 
     /// <summary>
-    /// 検証窓の中央の色を自分で変え、画面の色の変化として読み取れるまでの時間を測る。
+    /// 検証ウィンドウの中央の色を自分で変え、画面の色の変化として読み取れるまでの時間を測る。
     /// WPF の描画、DWM の合成、GetPixel の遅れの合計で、ランチャーの計測に含まれる下限の目安になる。
     /// </summary>
     /// <param name="count">回数。</param>
@@ -214,11 +214,11 @@ internal sealed class VerifierWindow : Window
             Native.ReleaseDC(0, dc);
         }
 
-        Log($"較正 自分の窓の色の変化を読むまで {Summarize(times)}");
+        Log($"較正 自分のウィンドウの色の変化を読むまで {Summarize(times)}");
     }
 
     /// <summary>
-    /// 連続で呼び出し、画面に出るまでの時間とフォーカスを調べる。隠し方は、ホットキー、Esc、ほかの窓のクリックを順に使う。
+    /// 連続で呼び出し、画面に出るまでの時間とフォーカスを調べる。隠し方は、ホットキー、Esc、ほかのウィンドウのクリックを順に使う。
     /// </summary>
     /// <param name="count">回数。</param>
     private void VerifyRepeatedShow(int count)
@@ -255,7 +255,7 @@ internal sealed class VerifierWindow : Window
 
         Log($"連続{count}回 画面に出るまで {Summarize(shown)}");
         Log($"連続{count}回 前面になるまで {Summarize(focused)}");
-        Log($"連続{count}回 検索欄のフォーカス失敗={focusFailures} 元の窓へ戻らない={returnFailures}");
+        Log($"連続{count}回 検索欄のフォーカス失敗={focusFailures} 元のウィンドウへ戻らない={returnFailures}");
         Log("  個別(ms) " + string.Join(' ', shown.Select(v => v.ToString("F0"))));
         Log("  押した時刻 " + string.Join(' ', _pressedAt));
     }
@@ -266,7 +266,7 @@ internal sealed class VerifierWindow : Window
     /// <returns>それぞれの時間(ミリ秒)。</returns>
     private (double Foreground, double Pixel) MeasureShow()
     {
-        // 本体の窓は検証窓と同じく画面の中央に出るので、検証窓の中央の色を見張る
+        // 本体のウィンドウは検証ウィンドウと同じく画面の中央に出るので、検証ウィンドウの中央の色を見張る
         Native.GetWindowRect(_self, out var rect);
         int x = (rect.Left + rect.Right) / 2, y = (rect.Top + rect.Bottom) / 2;
         var dc = Native.GetDC(0);
@@ -306,7 +306,7 @@ internal sealed class VerifierWindow : Window
     /// <param name="expected">検索欄に入るはずの文字列。</param>
     private void VerifyTyping(string name, bool isImeOn, int count, int[] keys, string expected)
     {
-        // IME の状態は窓ごとなので、先に両方の窓で切り替えておく
+        // IME の状態はウィンドウごとなので、先に両方のウィンドウで切り替えておく
         EnsureFront();
         SetIme(_self, isImeOn);
         Open();
@@ -319,7 +319,7 @@ internal sealed class VerifierWindow : Window
         {
             EnsureFront();
             // 人が打てるいちばん早い時機として、前面が切り替わった直後に打つ。
-            // ホットキーと文字をまとめて送ると、前面が切り替わる前に文字が元の窓へ届いてしまう
+            // ホットキーと文字をまとめて送ると、前面が切り替わる前に文字が元のウィンドウへ届いてしまう
             Native.Send(HotkeyInputs());
             WaitFor("前面", 2000, () => Native.GetForegroundWindow() == _launcher);
             Native.Send([.. keys.SelectMany(k => Native.Chord(k))]);
@@ -337,7 +337,7 @@ internal sealed class VerifierWindow : Window
             if (text == expected)
                 succeeded++;
             else
-                Log($"  {name} {i + 1}回目: 「{text}」 元の窓: 「{Dispatcher.Invoke(() => _sink.Text)}」");
+                Log($"  {name} {i + 1}回目: 「{text}」 元のウィンドウ: 「{Dispatcher.Invoke(() => _sink.Text)}」");
             Dispatcher.Invoke(_sink.Clear);
             CloseByEscape();
         }
@@ -346,7 +346,7 @@ internal sealed class VerifierWindow : Window
     }
 
     /// <summary>
-    /// 2つ目を起動すると1つ目の窓が出て、2つ目は終わることを調べる。
+    /// 2つ目を起動すると1つ目のウィンドウが開いて、2つ目は終わることを調べる。
     /// </summary>
     private void VerifySecondInstance()
     {
@@ -356,7 +356,7 @@ internal sealed class VerifierWindow : Window
         {
             WaitFor("2つ目の起動による表示", 5000, () => Native.IsShown(_launcher) && Native.GetForegroundWindow() == _launcher);
             var hasExited = second.WaitForExit(3000);
-            Log($"多重起動 1つ目の窓が前面={Native.GetForegroundWindow() == _launcher} フォーカス={IsSearchBoxFocused()} 2つ目が終了={hasExited}");
+            Log($"多重起動 1つ目のウィンドウが前面={Native.GetForegroundWindow() == _launcher} フォーカス={IsSearchBoxFocused()} 2つ目が終了={hasExited}");
             CloseByEscape();
         }
         finally
@@ -375,7 +375,7 @@ internal sealed class VerifierWindow : Window
         var left = (int)SystemParameters.VirtualScreenLeft;
         if (left >= 0)
         {
-            Log("別の画面 主画面の左に画面が無いため省略");
+            Log("別の画面 主画面の左に画面がないため省略");
             return;
         }
 
@@ -413,7 +413,7 @@ internal sealed class VerifierWindow : Window
                 Native.Send(Native.Chord(Win, Ctrl, F4));
 
                 // 閉じると左隣のデスクトップへ移る。元のデスクトップが左隣でないときは、
-                // 検証窓を前面に出して、検証窓のあるデスクトップへ切り替えさせる
+                // 検証ウィンドウを前面に出して、検証ウィンドウのあるデスクトップへ切り替えさせる
                 Thread.Sleep(700);
                 if (!Native.IsShown(_self))
                     Native.SetForegroundWindow(_self);
@@ -428,7 +428,7 @@ internal sealed class VerifierWindow : Window
     }
 
     /// <summary>
-    /// トレイのアイコンの通知を送り、「表示」と「終了」が効くことを調べる。
+    /// トレイのアイコンの通知を送り、「開く」と「終了」が効くことを調べる。
     /// </summary>
     private void VerifyTray()
     {
@@ -456,7 +456,7 @@ internal sealed class VerifierWindow : Window
         WaitFor("メニュー", 2000, () => (menu = FindVisibleMenu()) != 0);
         Thread.Sleep(300);
 
-        // 項目は「表示」「終了」の順に2つ並ぶ
+        // 項目は「開く」「終了」の順に2つ並ぶ
         Native.GetWindowRect(menu, out var menuRect);
         var clickPoint = ((menuRect.Left + menuRect.Right) / 2, menuRect.Top + ((menuRect.Bottom - menuRect.Top) * 3 / 4));
         Native.SetCursorPos(clickPoint.Item1, clickPoint.Item2);
@@ -469,9 +469,9 @@ internal sealed class VerifierWindow : Window
     }
 
     /// <summary>
-    /// 表示中のポップアップメニューを探す。同じ種類の窓は、見えないものが常に1つある。
+    /// 表示中のポップアップメニューを探す。同じ種類のウィンドウは、見えないものが常に1つある。
     /// </summary>
-    /// <returns>メニューの窓。無ければ 0。</returns>
+    /// <returns>メニューのウィンドウ。なければ 0。</returns>
     private static nint FindVisibleMenu()
     {
         for (var window = Native.FindWindowExW(0, 0, "#32768", null); window != 0; window = Native.FindWindowExW(0, window, "#32768", null))
@@ -484,9 +484,9 @@ internal sealed class VerifierWindow : Window
     }
 
     /// <summary>
-    /// 窓のタイトルを返す。
+    /// ウィンドウのタイトルを返す。
     /// </summary>
-    /// <param name="window">窓。</param>
+    /// <param name="window">ウィンドウ。</param>
     /// <returns>タイトル。</returns>
     private static string GetTitle(nint window)
     {
@@ -510,7 +510,7 @@ internal sealed class VerifierWindow : Window
     private static void PressHotkey() => Native.Send(HotkeyInputs());
 
     /// <summary>
-    /// ホットキーで本体の窓を出す。
+    /// ホットキーで本体のウィンドウを開く。
     /// </summary>
     private void Open()
     {
@@ -519,7 +519,7 @@ internal sealed class VerifierWindow : Window
     }
 
     /// <summary>
-    /// Esc で本体の窓を隠す。
+    /// Esc で本体のウィンドウを隠す。
     /// </summary>
     private void CloseByEscape()
     {
@@ -529,7 +529,7 @@ internal sealed class VerifierWindow : Window
     }
 
     /// <summary>
-    /// Alt+F4 で窓が隠れるだけで、アプリは終了しないことを調べる。
+    /// Alt+F4 でウィンドウが隠れるだけで、アプリは終了しないことを調べる。
     /// </summary>
     private void VerifyAltF4()
     {
@@ -555,7 +555,7 @@ internal sealed class VerifierWindow : Window
     }
 
     /// <summary>
-    /// 検証窓の入力欄をクリックする。
+    /// 検証ウィンドウの入力欄をクリックする。
     /// </summary>
     private void ClickSink()
     {
@@ -564,7 +564,7 @@ internal sealed class VerifierWindow : Window
     }
 
     /// <summary>
-    /// 検証窓を前面にする。カーソルも検証窓の上に戻す。
+    /// 検証ウィンドウを前面にする。カーソルも検証ウィンドウの上に戻す。
     /// </summary>
     private void EnsureFront()
     {
@@ -580,7 +580,7 @@ internal sealed class VerifierWindow : Window
             Thread.Sleep(200);
         }
 
-        throw new InvalidOperationException("検証窓が前面になれない");
+        throw new InvalidOperationException("検証ウィンドウが前面になれない");
     }
 
     /// <summary>
@@ -624,7 +624,7 @@ internal sealed class VerifierWindow : Window
     /// <summary>
     /// IME が有効かどうかを返す。
     /// </summary>
-    /// <param name="window">窓。</param>
+    /// <param name="window">ウィンドウ。</param>
     /// <returns>有効なら <see langword="true"/>。</returns>
     private static bool GetIme(nint window) =>
         SendToIme(Native.ImmGetDefaultIMEWnd(window), 0x0005, 0) != 0;
@@ -632,7 +632,7 @@ internal sealed class VerifierWindow : Window
     /// <summary>
     /// IME を切り替える。有効にするときは、ローマ字入力のひらがなにする。
     /// </summary>
-    /// <param name="window">窓。</param>
+    /// <param name="window">ウィンドウ。</param>
     /// <param name="isOn">有効にするなら <see langword="true"/>。</param>
     private static void SetIme(nint window, bool isOn)
     {
@@ -643,18 +643,18 @@ internal sealed class VerifierWindow : Window
     }
 
     /// <summary>
-    /// IME の窓へ WM_IME_CONTROL を送る。相手が応答しなくても、検証が止まらないよう期限を付ける。
+    /// IME のウィンドウへ WM_IME_CONTROL を送る。相手が応答しなくても、検証が止まらないよう期限を付ける。
     /// </summary>
-    /// <param name="ime">IME の窓。</param>
+    /// <param name="ime">IME のウィンドウ。</param>
     /// <param name="command">命令(IMC_*)。</param>
     /// <param name="value">命令の値。</param>
     /// <returns>応答の値。</returns>
-    /// <exception cref="TimeoutException">期限までに応答が無かった。</exception>
+    /// <exception cref="TimeoutException">期限までに応答がなかった。</exception>
     private static nint SendToIme(nint ime, nint command, nint value)
     {
         const uint abortIfHung = 0x0002;
         if (Native.SendMessageTimeoutW(ime, 0x0283, command, value, abortIfHung, 1000, out var result) == 0)
-            throw new TimeoutException("IME の窓が応答しない");
+            throw new TimeoutException("IME のウィンドウが応答しない");
         return result;
     }
 
@@ -672,7 +672,7 @@ internal sealed class VerifierWindow : Window
     }
 
     /// <summary>
-    /// 検証窓の範囲だけを撮影する。
+    /// 検証ウィンドウの範囲だけを撮影する。
     /// </summary>
     private void Capture()
     {

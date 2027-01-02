@@ -15,11 +15,11 @@ namespace StashLaunch.Tests.Features.StashBoard;
 public class StashBoardViewTests
 {
     /// <summary>
-    /// タブ、カテゴリの見出し、名前の入力欄を含めて、画面を組み立てられる。
-    /// 利用者の画面に何も出さないよう、窓は出さずに配置だけを行う(展開した中身はポップアップの窓が出るので試さない)。
+    /// タブ、カテゴリの見出し、名前の入力欄を含めて、ビューを組み立てられる。
+    /// 利用者の画面に何も出さないよう、ウィンドウは開かずに配置だけを行う(展開した中身はポップアップのウィンドウが開くので試さない)。
     /// </summary>
     [Fact]
-    public async Task 画面を組み立てられる()
+    public async Task ビューを組み立てられる()
     {
         using var context = new StashTestContext();
         var folder = context.CreateFolder("Docs");
@@ -51,12 +51,12 @@ public class StashBoardViewTests
         thread.Start();
         var finished = await Task.Run(() => thread.Join(TimeSpan.FromSeconds(30)));
 
-        finished.Should().BeTrue("画面の組み立てが 30 秒以内に終わる");
+        finished.Should().BeTrue("ビューの組み立てが30秒以内に終わる");
         failure.Should().BeNull();
     }
 
     /// <summary>
-    /// 画面を作り、項目を登録し、「カテゴリ」タブも開いて組み立てる。UI のスレッドで動く。
+    /// ビューを作り、項目を登録し、「カテゴリ」タブも開いて組み立てる。UI のスレッドで動く。
     /// </summary>
     /// <param name="context">テストの環境。</param>
     /// <param name="folder">登録するフォルダ。</param>
@@ -79,7 +79,7 @@ public class StashBoardViewTests
         Layout(view);
         view.FindName("TileList").Should().NotBeNull();
 
-        // 窓のキーの割り当て(Ctrl + Tab など)も読み込めることを確かめる。窓は出さない
+        // ウィンドウのキーの割り当て(Ctrl+Tab など)も読み込めることを確かめる。ウィンドウは開かない
         using var shellViewModel = new StashLaunch.Shell.MainWindowViewModel(context.Mediator);
         var window = new StashLaunch.Shell.MainWindow(shellViewModel);
         window.Height.Should().Be(492);
@@ -87,10 +87,10 @@ public class StashBoardViewTests
 
     /// <summary>
     /// 名前と起動するキーが、読み上げのソフトに伝わることを確かめる。
-    /// 見えているかどうかも関わるので、画面に出ない窓につなぐ。フォーカスを移す操作の前に外す。
+    /// 見えているかどうかも関わるので、画面に出ないウィンドウにつなぐ。フォーカスを移す操作の前に外す。
     /// </summary>
-    /// <param name="view">画面。</param>
-    /// <param name="board">グリッド。1 つ目のマスがフォルダ、2 つ目が URL で、3 つ目からは空き。</param>
+    /// <param name="view">ビュー。</param>
+    /// <param name="board">グリッド。1つ目のマスがフォルダ、2つ目が URL で、3つ目からは空き。</param>
     private static void AssertAutomation(StashBoardView view, StashBoardViewModel board)
     {
         using var source = new HwndSource(new HwndSourceParameters { ParentWindow = -3, WindowStyle = 0, Width = 560, Height = 440 }) { RootVisual = view };
@@ -99,7 +99,7 @@ public class StashBoardViewTests
         tiles.Take(3).Select(peer => (peer.GetName(), peer.GetAcceleratorKey(), peer.IsControlElement()))
             .Should().Equal(("Docs", "Alt+Q", true), (board.Tiles[1].Name, "Alt+W", true), (string.Empty, string.Empty, false));
 
-        // 検索中のように画面を隠している間は、どのマスも伝えない。戻すと、また伝える
+        // 検索中のようにビューを隠している間は、どのマスも伝えない。戻すと、また伝える
         view.Visibility = Visibility.Collapsed;
         tiles.Should().OnlyContain(peer => !peer.IsControlElement() && !peer.IsContentElement());
         view.Visibility = Visibility.Visible;
@@ -118,9 +118,9 @@ public class StashBoardViewTests
             .SelectMany(child => Descendants(child).Prepend(child));
 
     /// <summary>
-    /// 画面の配置を今すぐ行う。テンプレートもここで組み立てる。
+    /// ビューの配置を今すぐ行う。テンプレートもここで組み立てる。
     /// </summary>
-    /// <param name="view">画面。</param>
+    /// <param name="view">ビュー。</param>
     private static void Layout(FrameworkElement view)
     {
         view.Measure(new Size(560, 440));
@@ -130,7 +130,7 @@ public class StashBoardViewTests
     }
 
     /// <summary>
-    /// 条件が満たされるまで待つ。10 秒で打ち切る。
+    /// 条件が満たされるまで待つ。10秒で打ち切る。
     /// </summary>
     /// <param name="condition">条件。</param>
     /// <returns>待ち終わり。</returns>

@@ -5,9 +5,9 @@ using StashLaunch.Shared.Mediator;
 namespace StashLaunch.Features.EasyRegister;
 
 /// <summary>
-/// エクスプローラーの窓やデスクトップで選んでいる、ファイルとフォルダのパスを調べる要求。
+/// エクスプローラーのウィンドウやデスクトップで選んでいる、ファイルとフォルダのパスを調べる要求。
 /// </summary>
-/// <param name="Window">調べる窓。</param>
+/// <param name="Window">調べるウィンドウ。</param>
 public sealed record GetExplorerSelectionQuery(nint Window) : IQuery<IReadOnlyList<string>>;
 
 /// <summary>
@@ -37,7 +37,7 @@ public sealed class ExplorerSelectionReader : IDisposable
     /// <summary>
     /// 選んでいる項目のパスを読む。
     /// </summary>
-    /// <param name="window">調べる窓。</param>
+    /// <param name="window">調べるウィンドウ。</param>
     /// <returns>パスの一覧。</returns>
     public Task<IReadOnlyList<string>> ReadAsync(nint window) => _worker.RunAsync(() => ExplorerSelection.GetPaths(window));
 

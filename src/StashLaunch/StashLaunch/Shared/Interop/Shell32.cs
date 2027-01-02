@@ -80,7 +80,7 @@ internal struct NotifyIconData
     /// <summary>この構造体の大きさ。</summary>
     public int Size;
 
-    /// <summary>通知を受け取る窓。</summary>
+    /// <summary>通知を受け取るウィンドウ。</summary>
     public nint Window;
 
     /// <summary>アイコンの番号。</summary>

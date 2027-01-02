@@ -11,7 +11,7 @@ public class SetStartupEnabledCommandTests
     /// <summary>登録。</summary>
     private readonly FakeStartupEntry _entry = new();
 
-    /// <summary>オンにすると、窓を出さずに始めるコマンドを登録し、オフにすると消す。</summary>
+    /// <summary>オンにすると、ウィンドウを開かずに始めるコマンドを登録し、オフにすると消す。</summary>
     [Fact]
     public async Task Handle_登録して消す()
     {

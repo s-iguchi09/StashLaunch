@@ -6,13 +6,13 @@ using System.IO;
 namespace StashLaunch.Features.AutoTabs;
 
 /// <summary>
-/// 自動で並べるタブ(「よく使う」「履歴」「カテゴリ」)の項目 1 件。
+/// 自動で並べるタブ(「よく使う」「履歴」「カテゴリ」)の項目1件。
 /// </summary>
 /// <param name="Kind">種類。</param>
 /// <param name="Target">起動する対象。</param>
 /// <param name="Name">表示する名前。</param>
 /// <param name="IsStashed">利用者のタブのどれかに登録しているかどうか(📌 の印を出す)。</param>
-/// <param name="Group">見出し(「カテゴリ」タブだけ)。無ければ空。</param>
+/// <param name="Group">見出し(「カテゴリ」タブだけ)。なければ空。</param>
 public sealed record AutoTabItem(StashItemKind Kind, string Target, string Name, bool IsStashed, string Group = "");
 
 /// <summary>

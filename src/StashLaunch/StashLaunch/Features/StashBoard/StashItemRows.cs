@@ -14,7 +14,7 @@ internal static class StashItemRows
     /// タブの項目を並び順に読む。
     /// </summary>
     /// <param name="connection">接続。</param>
-    /// <param name="transaction">トランザクション。無ければ <see langword="null"/>。</param>
+    /// <param name="transaction">トランザクション。なければ <see langword="null"/>。</param>
     /// <param name="tabId">タブの ID。</param>
     /// <returns>並び順の項目。</returns>
     public static List<StashItem> LoadTab(SqliteConnection connection, SqliteTransaction? transaction, long tabId)
@@ -36,7 +36,7 @@ internal static class StashItemRows
     /// <param name="connection">接続。</param>
     /// <param name="transaction">トランザクション。</param>
     /// <param name="id">項目の ID。</param>
-    /// <returns>項目。無ければ <see langword="null"/>。</returns>
+    /// <returns>項目。なければ <see langword="null"/>。</returns>
     public static StashItem? Find(SqliteConnection connection, SqliteTransaction? transaction, long id)
     {
         using var command = connection.CreateCommand();
@@ -48,11 +48,11 @@ internal static class StashItemRows
     }
 
     /// <summary>
-    /// 項目を足す。並び順はあとで <see cref="WriteOrder"/> で整える。
+    /// 項目を登録する。並び順はあとで <see cref="WriteOrder"/> で整える。
     /// </summary>
     /// <param name="connection">接続。</param>
     /// <param name="transaction">トランザクション。</param>
-    /// <param name="item">足す項目。<see cref="StashItem.Id"/> が 0 なら新しい ID を振る。</param>
+    /// <param name="item">登録する項目。<see cref="StashItem.Id"/> が 0 なら新しい ID を振る。</param>
     /// <param name="createdAt">登録した日時。</param>
     /// <returns>振った ID。</returns>
     public static long Insert(SqliteConnection connection, SqliteTransaction transaction, StashItem item, DateTimeOffset createdAt)
@@ -78,7 +78,7 @@ internal static class StashItemRows
 
     /// <summary>
     /// 同じ対象の項目が先にあって、その項目を残すときに、こちらのメモを引き継ぐ。
-    /// 残す項目にメモが無いときだけ書く。メモがあれば、利用者が後から書いたものとして残す。
+    /// 残す項目にメモがないときだけ書く。メモがあれば、利用者が後から書いたものとして残す。
     /// </summary>
     /// <param name="connection">接続。</param>
     /// <param name="transaction">トランザクション。</param>

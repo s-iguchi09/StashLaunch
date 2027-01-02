@@ -88,7 +88,7 @@ public class HoverDetectorTests
         Enumerable.Range(0, count).Select(_ => Sample(ScreenPlace.TopLeft)).ToList();
 
     /// <summary>
-    /// 50 ミリ秒進めて、1 回調べる。
+    /// 50 ミリ秒進めて、1回調べる。
     /// </summary>
     /// <param name="place">隅か端。</param>
     /// <param name="x">カーソルの横の位置。</param>

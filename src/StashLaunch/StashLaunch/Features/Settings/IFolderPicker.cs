@@ -1,7 +1,7 @@
 namespace StashLaunch.Features.Settings;
 
 /// <summary>
-/// フォルダを選ばせる。テストで画面を出さずに済むよう、ダイアログの操作をここに分ける。
+/// フォルダを選ばせる。テストでダイアログを出さずに済むよう、その操作をここに分ける。
 /// </summary>
 public interface IFolderPicker
 {

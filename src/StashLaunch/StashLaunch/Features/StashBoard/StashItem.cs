@@ -109,12 +109,12 @@ public static class StashTarget
     private static readonly string[] HiddenExtensions = [".lnk", ".url", ".appref-ms"];
 
     /// <summary>
-    /// 2 つの対象が同じものかを調べる。パスは大文字と小文字を区別せず、URL は区別する。
+    /// 2つの対象が同じものかを調べる。パスは大文字と小文字を区別せず、URL は区別する。
     /// </summary>
-    /// <param name="kind1">1 つ目の種類。</param>
-    /// <param name="target1">1 つ目の対象。</param>
-    /// <param name="kind2">2 つ目の種類。</param>
-    /// <param name="target2">2 つ目の対象。</param>
+    /// <param name="kind1">1つ目の種類。</param>
+    /// <param name="target1">1つ目の対象。</param>
+    /// <param name="kind2">2つ目の種類。</param>
+    /// <param name="target2">2つ目の対象。</param>
     /// <returns>同じものなら <see langword="true"/>。</returns>
     public static bool IsSame(StashItemKind kind1, string target1, StashItemKind kind2, string target2)
     {
@@ -171,7 +171,7 @@ public static class StashTarget
         {
             kind = StashItemKind.Folder;
 
-            // ドライブのルートは名前が無いので、パスをそのまま見せる
+            // ドライブのルートは名前がないので、パスをそのまま見せる
             var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(target));
             displayName = string.IsNullOrEmpty(name) ? target : name;
             return true;

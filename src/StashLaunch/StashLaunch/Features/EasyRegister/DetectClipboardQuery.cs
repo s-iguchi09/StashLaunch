@@ -10,8 +10,8 @@ namespace StashLaunch.Features.EasyRegister;
 /// コピーされているもののうち、登録できるものを読む要求。
 /// </summary>
 /// <param name="ForStash">
-/// 利用者が登録を選んだかどうか。選んだときだけ、ファイルに触れて、あるかを確かめる。窓を出しただけで、ネットワークへ接続しないため。
-/// 無くなったフォルダを登録すると、ファイルと取り違えるので、登録の前には確かめる。
+/// 利用者が登録を選んだかどうか。選んだときだけ、ファイルに触れて、あるかを確かめる。ウィンドウを開いただけで、ネットワークへ接続しないため。
+/// なくなったフォルダを登録すると、ファイルと取り違えるので、登録の前には確かめる。
 /// </param>
 public sealed record DetectClipboardQuery(bool ForStash = false) : IQuery<IReadOnlyList<string>>;
 
@@ -25,7 +25,7 @@ public sealed class DetectClipboardQueryHandler(IClipboardReader clipboard, Stas
     /// <summary>
     /// クリップボードを読み、まだどのタブにも登録していないものを返す。
     /// </summary>
-    /// <returns>パスか URL の一覧。すべて登録済みのときと、登録できるものが無いときは空。</returns>
+    /// <returns>パスか URL の一覧。すべて登録済みのときと、登録できるものがないときは空。</returns>
     public async ValueTask<IReadOnlyList<string>> HandleAsync(DetectClipboardQuery query, CancellationToken cancellationToken)
     {
         var targets = await clipboard.ReadTargetsAsync(cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);

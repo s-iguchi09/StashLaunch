@@ -5,7 +5,7 @@ using StashLaunch.Shared.Mediator;
 namespace StashLaunch.Features.ContextMenu;
 
 /// <summary>
-/// エクスプローラーの右クリックメニューに「StashLaunch に追加」を出すか、外す要求。
+/// エクスプローラーの右クリックメニューに「StashLaunch に登録」を出すか、外す要求。
 /// </summary>
 /// <param name="Enabled">出すなら <see langword="true"/>、外すなら <see langword="false"/>。外すときはパッケージの登録を残し、項目を隠す。</param>
 public sealed record SetContextMenuEnabledCommand(bool Enabled) : ICommand<ContextMenuChangeResult>;

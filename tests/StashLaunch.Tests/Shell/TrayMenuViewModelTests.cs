@@ -63,7 +63,7 @@ public sealed class TrayMenuViewModelTests
         count.Should().Be(0);
     }
 
-    /// <summary>クリックでも、支援技術の切り替えでも、1 回だけ切り替えを頼み、印は状態が変わるまでそのままにする。</summary>
+    /// <summary>クリックでも、支援技術の切り替えでも、1回だけ切り替えを頼み、印は状態が変わるまでそのままにする。</summary>
     /// <param name="usesToggle">支援技術の切り替えで操作するかどうか。</param>
     /// <returns>テストの完了。</returns>
     [Theory]

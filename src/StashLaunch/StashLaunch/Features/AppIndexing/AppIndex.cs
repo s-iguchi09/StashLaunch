@@ -22,7 +22,7 @@ public sealed class AppIndex : IDisposable
     /// <summary>まとめた一覧。</summary>
     private volatile IReadOnlyList<IndexEntry> _entries = [];
 
-    /// <summary>まとめた一覧。同じ対象は 1 件にしてある。</summary>
+    /// <summary>まとめた一覧。同じ対象は1件にしてある。</summary>
     public IReadOnlyList<IndexEntry> Entries => _entries;
 
     /// <summary>中身が変わった。索引を作るスレッドで通知する。</summary>

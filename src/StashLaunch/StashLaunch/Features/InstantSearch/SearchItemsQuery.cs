@@ -15,7 +15,7 @@ public sealed record SearchItemsQuery(SearchContext Context, string Text, int Ma
 /// </summary>
 public sealed class SearchItemsQueryHandler : IQueryHandler<SearchItemsQuery, IReadOnlyList<SearchResult>>
 {
-    /// <summary>起動した回数 1 回あたりに足す点数。</summary>
+    /// <summary>起動した回数1回あたりに足す点数。</summary>
     public const int LaunchBonus = 10;
 
     /// <summary>起動した回数から足す点数の上限。</summary>

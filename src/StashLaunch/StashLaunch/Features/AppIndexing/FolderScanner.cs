@@ -9,7 +9,7 @@ namespace StashLaunch.Features.AppIndexing;
 /// </summary>
 public static class FolderScanner
 {
-    /// <summary>1 つのフォルダから読む件数の上限。これを超えたら残りは読まない。</summary>
+    /// <summary>1つのフォルダから読む件数の上限。これを超えたら残りは読まない。</summary>
     public const int MaxEntries = 50_000;
 
     /// <summary>下の階層を読む深さの上限。</summary>
@@ -22,7 +22,7 @@ public static class FolderScanner
     /// <param name="recursive">下の階層まで読むかどうか。</param>
     /// <param name="cancellationToken">中断の通知。</param>
     /// <param name="maxEntries">件数の上限。</param>
-    /// <returns>読んだ項目と、上限で打ち切ったかどうか。フォルダが無ければ空。</returns>
+    /// <returns>読んだ項目と、上限で打ち切ったかどうか。フォルダがなければ空。</returns>
     /// <exception cref="IOException">読んでいる途中で、ネットワークの場所につながらなくなったとき。</exception>
     public static (IReadOnlyList<IndexEntry> Entries, bool Truncated) Scan(string root, bool recursive, CancellationToken cancellationToken, int maxEntries = MaxEntries)
     {

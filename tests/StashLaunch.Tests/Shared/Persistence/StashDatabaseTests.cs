@@ -120,7 +120,7 @@ public class StashDatabaseTests
     }
 
     /// <summary>
-    /// 値を 1 つ返す SQL を実行する。
+    /// 値を1つ返す SQL を実行する。
     /// </summary>
     /// <param name="connection">接続。</param>
     /// <param name="sql">SQL。</param>

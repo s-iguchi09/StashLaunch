@@ -82,9 +82,9 @@ public sealed class SettingsStoreTests : IDisposable
         _store.Current.IndexFolders.Should().BeEquivalentTo(Enumerable.Range(0, 50).Select(i => $@"C:\{i}"));
     }
 
-    /// <summary>ファイルが無ければ既定値で作り、次からはそれを読む。</summary>
+    /// <summary>ファイルがなければ既定値で作り、次からはそれを読む。</summary>
     [Fact]
-    public void Load_ファイルが無ければ既定値で作る()
+    public void Load_ファイルがなければ既定値で作る()
     {
         _store.Load().Should().BeTrue();
 
@@ -105,7 +105,7 @@ public sealed class SettingsStoreTests : IDisposable
         _store.Current.AutoUpdate.Should().BeTrue();
     }
 
-    /// <summary>設定のファイルがあるかを確かめられないときは、無いものとして扱わず、自動の更新を切る。</summary>
+    /// <summary>設定のファイルがあるかを確かめられないときは、ないものとして扱わず、自動の更新を切る。</summary>
     [Fact]
     public void Load_ファイルとして読めなければ自動の更新を切る()
     {
@@ -171,7 +171,7 @@ public sealed class SettingsStoreTests : IDisposable
         File.ReadAllText(_paths.SettingsFile).Should().Be(text);
     }
 
-    /// <summary>読み込めなかったファイルは、初めて上書きする前に別の名前で残す。2 回目の保存では残さない。</summary>
+    /// <summary>読み込めなかったファイルは、初めて上書きする前に別の名前で残す。2回目の保存では残さない。</summary>
     [Fact]
     public void Save_読み込めなかったファイルを上書きする前に残す()
     {
@@ -295,13 +295,13 @@ public sealed class SettingsStoreTests : IDisposable
         _store.Current.Columns.Should().Be(8);
     }
 
-    /// <summary>窓を出す隅と端は、読めない値と重なりを除く。書かれていないか null なら、使わない設定の左上の隅にする。</summary>
+    /// <summary>ウィンドウを開く隅と端は、読めない値と重なりを除く。書かれていないか null なら、使わない設定の左上の隅にする。</summary>
     [Theory]
     [InlineData("{}", new[] { ScreenPlace.TopLeft })]
     [InlineData("{ \"summonPlaces\": null }", new[] { ScreenPlace.TopLeft })]
     [InlineData("{ \"summonPlaces\": [] }", new ScreenPlace[0])]
     [InlineData("{ \"summonPlaces\": [\"right\", \"foo\", \"topLeft\", 3, \"RIGHT\"] }", new[] { ScreenPlace.TopLeft, ScreenPlace.Right })]
-    public void Load_窓を出す隅と端を読む(string json, ScreenPlace[] expected)
+    public void Load_ウィンドウを開く隅と端を読む(string json, ScreenPlace[] expected)
     {
         Write(json);
 

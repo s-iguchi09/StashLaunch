@@ -11,7 +11,7 @@ namespace StashLaunch.Tests.Features.StashBoard;
 /// </summary>
 public class StashConsistencyTests
 {
-    /// <summary>どの順に操作しても、並び順は 0 からの連番のままで、同じタブに同じ対象は 1 つだけになる。</summary>
+    /// <summary>どの順に操作しても、並び順は 0 からの連番のままで、同じタブに同じ対象は1つだけになる。</summary>
     /// <param name="seed">乱数の種。落ちたときに同じ操作を繰り返せるよう固定する。</param>
     [Theory]
     [InlineData(1)]
@@ -60,7 +60,7 @@ public class StashConsistencyTests
                 case 8:
                     if (Tab() is var deleting && deleting != StashDatabase.DefaultTabId && await context.Mediator.SendAsync(new DeleteTabCommand(deleting)) is { } deleted)
                     {
-                        // 消したタブの項目は戻せないので、履歴はタブの復元だけにする
+                        // 削除したタブの項目は戻せないので、履歴はタブを元に戻す操作だけにする
                         removed.Clear();
                         removed.Push(() => context.Mediator.SendAsync(new RestoreTabCommand(deleted)).AsTask());
                     }
@@ -75,13 +75,13 @@ public class StashConsistencyTests
             }
 
             tabs = (await context.Mediator.QueryAsync(new GetTabsQuery())).Select(tab => tab.Id).ToList();
-            AssertConsistent(context.Database, $"種 {seed}、{step} 回目の操作 {operation} の後");
+            AssertConsistent(context.Database, $"種 {seed}、{step}回目の操作 {operation} の後");
         }
     }
 
-    /// <summary>無いタブへの登録は失敗し、無い項目や無いタブへの移動は何も変えない。</summary>
+    /// <summary>存在しないタブへの登録は失敗し、存在しない項目や存在しないタブへの移動は何も変えない。</summary>
     [Fact]
-    public async Task 無いタブや項目への操作は何も変えない()
+    public async Task 存在しないタブや項目への操作は何も変えない()
     {
         using var context = new StashTestContext();
         await context.Mediator.SendAsync(new StashItemsCommand(StashDatabase.DefaultTabId, [@"C:\none\a.txt", @"C:\NONE\A.TXT"], 0));
@@ -95,7 +95,7 @@ public class StashConsistencyTests
         (await context.Mediator.QueryAsync(new GetTabItemsQuery(StashDatabase.DefaultTabId))).Should().Equal(item);
     }
 
-    /// <summary>2,000 件を一度に登録しても終わらなくならず、渡した順に並ぶ。上限は、遅い PC を見込んで緩くしている。</summary>
+    /// <summary>2,000件を一度に登録しても終わらなくならず、渡した順に並ぶ。上限は、遅い PC を見込んで緩くしている。</summary>
     [Fact]
     public async Task 大量に登録しても時間がかかりすぎない()
     {

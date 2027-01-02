@@ -12,9 +12,9 @@ namespace StashLaunch.Tests.Shell;
 /// </summary>
 public class GuardedKeyBindingsTests
 {
-    /// <summary>実行できるコマンドがあるときだけ、最初の 1 つを実行してキーを処理済みにする。無ければ入力欄に渡す。</summary>
-    /// <param name="first">1 つ目を実行できるかどうか。</param>
-    /// <param name="second">2 つ目を実行できるかどうか。</param>
+    /// <summary>実行できるコマンドがあるときだけ、最初の1つを実行してキーを処理済みにする。なければ入力欄に渡す。</summary>
+    /// <param name="first">1つ目を実行できるかどうか。</param>
+    /// <param name="second">2つ目を実行できるかどうか。</param>
     /// <param name="expected">実行されるもの。</param>
     [Theory]
     [InlineData(false, false, "")]
@@ -30,9 +30,9 @@ public class GuardedKeyBindingsTests
         handled.Should().Be(expected.Length > 0);
     }
 
-    /// <summary>割り当ての無いキーは、入力欄に渡す。</summary>
+    /// <summary>割り当てのないキーは、入力欄に渡す。</summary>
     [Fact]
-    public async Task 割り当ての無いキーは処理しない()
+    public async Task 割り当てのないキーは処理しない()
     {
         using var worker = new StaWorker("Test");
 
@@ -40,11 +40,11 @@ public class GuardedKeyBindingsTests
     }
 
     /// <summary>
-    /// ← に 2 つのコマンドを割り当てた入力欄で、キーを押したことにする。STA のスレッドで呼ぶ。
+    /// ← に2つのコマンドを割り当てた入力欄で、キーを押したことにする。STA のスレッドで呼ぶ。
     /// </summary>
     /// <param name="key">押すキー。</param>
-    /// <param name="first">1 つ目を実行できるかどうか。</param>
-    /// <param name="second">2 つ目を実行できるかどうか。</param>
+    /// <param name="first">1つ目を実行できるかどうか。</param>
+    /// <param name="second">2つ目を実行できるかどうか。</param>
     /// <returns>実行されたものと、処理済みになったかどうか。</returns>
     private static (string Executed, bool Handled) Press(Key key, bool first, bool second)
     {

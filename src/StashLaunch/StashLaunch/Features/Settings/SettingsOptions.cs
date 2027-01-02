@@ -8,7 +8,7 @@ public enum BoardLayout
     /// <summary>アイコンのグリッド。</summary>
     Grid,
 
-    /// <summary>名前とパスを 1 行ずつ並べる縦型のリスト。</summary>
+    /// <summary>名前とパスを1行ずつ並べる縦型のリスト。</summary>
     List,
 }
 
@@ -28,7 +28,7 @@ public enum TileSize
 }
 
 /// <summary>
-/// 窓を出したときに開くタブ。
+/// ウィンドウを開いたときに開くタブ。
 /// </summary>
 public enum InitialTab
 {
@@ -76,7 +76,7 @@ public enum ScreenPlace
 }
 
 /// <summary>
-/// 窓を出す位置。
+/// ウィンドウを開く位置。
 /// </summary>
 public enum WindowPosition
 {

@@ -114,10 +114,10 @@ internal sealed class StashTestContext : IDisposable
         /// <summary>起動した対象。</summary>
         public List<string> Launched { get; } = [];
 
-        /// <summary>起動のときに投げる例外。無ければ <see langword="null"/>。</summary>
+        /// <summary>起動のときに投げる例外。なければ <see langword="null"/>。</summary>
         public Exception? Failure { get; set; }
 
-        /// <summary>起動の前に呼ぶ処理。起動を待たせるのに使う。無ければ <see langword="null"/>。</summary>
+        /// <summary>起動の前に呼ぶ処理。起動を待たせるのに使う。なければ <see langword="null"/>。</summary>
         public Action? BeforeLaunch { get; set; }
 
         /// <summary>

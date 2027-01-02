@@ -9,7 +9,7 @@ namespace StashLaunch.Shell;
 internal static class FluentTheme
 {
     /// <summary>
-    /// アプリ全体へ適用する。窓を作る前に呼ぶ。
+    /// アプリ全体へ適用する。ウィンドウを作る前に呼ぶ。
     /// </summary>
     /// <param name="application">適用先。</param>
     public static void Apply(Application application)

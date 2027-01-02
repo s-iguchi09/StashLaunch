@@ -70,11 +70,11 @@ public static class UninstallCommandReader
     /// アンインストールの命令が、変更の命令と同じ実行ファイルを、引数を付けずに開くだけのものかを調べる。
     /// </summary>
     /// <param name="uninstall">アンインストールの命令。</param>
-    /// <param name="modify">変更の命令。無ければ <see langword="null"/>。</param>
+    /// <param name="modify">変更の命令。なければ <see langword="null"/>。</param>
     /// <returns>管理用のアプリを開くだけなら <see langword="true"/>。</returns>
     internal static bool IsManagementApp(string uninstall, string? modify)
     {
-        // 引数にも実行ファイルが書かれていることがあるので、「.exe」が最後に1つだけあるときに、引数が無いとみなす
+        // 引数にも実行ファイルが書かれていることがあるので、「.exe」が最後に1つだけあるときに、引数がないとみなす
         var opened = uninstall.Trim().Trim('"');
         return modify is not null
             && opened.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)

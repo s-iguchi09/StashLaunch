@@ -4,7 +4,7 @@ using System.Runtime.InteropServices.Marshalling;
 namespace StashLaunch.ShellExtension;
 
 /// <summary>
-/// 「StashLaunch に追加」の子の項目。選んだ項目のパスを、このタブに入れるよう本体へ送る。
+/// 「StashLaunch に登録」の子の項目。選んだ項目のパスを、このタブに入れるよう本体へ送る。
 /// </summary>
 /// <param name="tab">入れるタブ。</param>
 [GeneratedComClass]
@@ -44,7 +44,7 @@ internal partial class StashTabCommand(TabEntry tab) : IExplorerCommand
     }
 
     /// <summary>
-    /// 項目を識別する GUID を返す。タブごとの GUID は無い。
+    /// 項目を識別する GUID を返す。タブごとの GUID はない。
     /// </summary>
     public int GetCanonicalName(out Guid name)
     {

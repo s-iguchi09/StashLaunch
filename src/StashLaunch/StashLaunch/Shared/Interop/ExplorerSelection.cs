@@ -4,22 +4,22 @@ using System.Windows;
 namespace StashLaunch.Shared.Interop;
 
 /// <summary>
-/// エクスプローラーの窓やデスクトップで選んでいる項目を調べる。STA のスレッドで呼ぶ。
+/// エクスプローラーのウィンドウやデスクトップで選んでいる項目を調べる。STA のスレッドで呼ぶ。
 /// </summary>
 internal static class ExplorerSelection
 {
-    /// <summary>エクスプローラーのタブの窓のクラス名。</summary>
+    /// <summary>エクスプローラーのタブのウィンドウのクラス名。</summary>
     private const string TabClassName = "ShellTabWindowClass";
 
     /// <summary>
-    /// 窓で選んでいるファイルとフォルダのパスを返す。
+    /// ウィンドウで選んでいるファイルとフォルダのパスを返す。
     /// </summary>
-    /// <param name="window">調べる窓。エクスプローラーの窓か、デスクトップ。</param>
-    /// <returns>パスの一覧。エクスプローラーでもデスクトップでもない窓や、何も選んでいないとき、ファイルではないもの(「PC」の中の機器など)だけを選んでいるときは空。</returns>
+    /// <param name="window">調べるウィンドウ。エクスプローラーのウィンドウか、デスクトップ。</param>
+    /// <returns>パスの一覧。エクスプローラーでもデスクトップでもないウィンドウや、何も選んでいないとき、ファイルではないもの(「PC」の中の機器など)だけを選んでいるときは空。</returns>
     /// <exception cref="COMException">エクスプローラーが応えなかったとき。</exception>
     public static IReadOnlyList<string> GetPaths(nint window)
     {
-        // エクスプローラーの窓でないとき(多くの場合)は、エクスプローラーに尋ねずに終える。開いているタブの窓は、重なりのいちばん上にある
+        // エクスプローラーのウィンドウでないとき(多くの場合)は、エクスプローラーに尋ねずに終える。開いているタブのウィンドウは、重なりのいちばん上にある
         var isDesktop = IsDesktop(window);
         var activeTab = isDesktop || window == 0 ? 0 : User32.FindWindowExW(window, 0, TabClassName, null);
         if (!isDesktop && activeTab == 0)
@@ -35,7 +35,7 @@ internal static class ExplorerSelection
             if (browser is null || browser.QueryActiveShellView(out view) < 0)
                 return [];
 
-            // 何も選んでいないときは失敗が返る。1 件ずつ尋ねるとプロセスをまたぐ呼び出しが件数分になるので、まとめて受け取る
+            // 何も選んでいないときは失敗が返る。1件ずつ尋ねるとプロセスをまたぐ呼び出しが件数分になるので、まとめて受け取る
             if (view.GetItemObject(ShellIds.SVGIO_SELECTION, ShellIds.DataObject, out selection) < 0)
                 return [];
 
@@ -51,9 +51,9 @@ internal static class ExplorerSelection
     }
 
     /// <summary>
-    /// デスクトップの窓かどうかを、クラス名で確かめる。
+    /// デスクトップのウィンドウかどうかを、クラス名で確かめる。
     /// </summary>
-    /// <param name="window">窓。</param>
+    /// <param name="window">ウィンドウ。</param>
     /// <returns>デスクトップなら <see langword="true"/>。</returns>
     private static bool IsDesktop(nint window)
     {
@@ -65,7 +65,7 @@ internal static class ExplorerSelection
     /// <summary>
     /// デスクトップを返す。
     /// </summary>
-    /// <param name="shellWindows">エクスプローラーの窓の一覧。</param>
+    /// <param name="shellWindows">エクスプローラーのウィンドウの一覧。</param>
     /// <returns>デスクトップ。見つからなければ <see langword="null"/>。</returns>
     private static IShellBrowser? FindDesktop(object shellWindows)
     {
@@ -86,10 +86,10 @@ internal static class ExplorerSelection
     /// エクスプローラーのタブを返す。
     /// </summary>
     /// <remarks>
-    /// 一覧にはタブが 1 つずつ入り、同じ窓のタブはどれも同じ窓のハンドル(HWND)を持つので、タブの窓で見分ける。
+    /// 一覧にはタブが1つずつ入り、同じウィンドウのタブはどれも同じウィンドウのハンドル(HWND)を持つので、タブのウィンドウで見分ける。
     /// </remarks>
-    /// <param name="shellWindows">エクスプローラーの窓の一覧。</param>
-    /// <param name="tabWindow">タブの窓。</param>
+    /// <param name="shellWindows">エクスプローラーのウィンドウの一覧。</param>
+    /// <param name="tabWindow">タブのウィンドウ。</param>
     /// <returns>タブ。見つからなければ <see langword="null"/>。</returns>
     private static IShellBrowser? FindTab(object shellWindows, nint tabWindow)
     {

@@ -20,7 +20,7 @@ public sealed class TrayIconService : IDisposable
     /// <summary>エクスプローラーが起動し直したことを知らせるメッセージの番号。</summary>
     private static readonly uint TaskbarCreatedMessage = User32.RegisterWindowMessageW("TaskbarCreated");
 
-    /// <summary>通知を受け取る窓。</summary>
+    /// <summary>通知を受け取るウィンドウ。</summary>
     private readonly ShellMessageWindow _messageWindow;
 
     /// <summary>ログの出力先。</summary>
@@ -32,13 +32,13 @@ public sealed class TrayIconService : IDisposable
     /// <summary>アイコン。読み込む前は 0。</summary>
     private nint _icon;
 
-    /// <summary>アイコンが無いために出せなかったお知らせ。アイコンを置けたときに出し直す。</summary>
+    /// <summary>アイコンがないために出せなかったお知らせ。アイコンを置けたときに出し直す。</summary>
     private readonly List<(string Title, string Text, uint Kind)> _pendingNotices = [];
 
     /// <summary>
-    /// 通知を受け取る窓とメニューの ViewModel を指定して初期化する。
+    /// 通知を受け取るウィンドウとメニューの ViewModel を指定して初期化する。
     /// </summary>
-    /// <param name="messageWindow">通知を受け取る窓。</param>
+    /// <param name="messageWindow">通知を受け取るウィンドウ。</param>
     /// <param name="menuViewModel">メニューの ViewModel。</param>
     /// <param name="logger">ログの出力先。</param>
     public TrayIconService(ShellMessageWindow messageWindow, TrayMenuViewModel menuViewModel, ILogger<TrayIconService> logger)
@@ -63,8 +63,8 @@ public sealed class TrayIconService : IDisposable
         data.Tip = "StashLaunch";
         if (!Shell32.Shell_NotifyIconW(Shell32.NIM_ADD, ref data))
         {
-            // サインイン直後などでタスクバーがまだ無いときは、TaskbarCreated が届いたときに置き直す
-            _logger.LogWarning("トレイにアイコンを置けませんでした。");
+            // サインイン直後などでタスクバーがまだないときは、TaskbarCreated が届いたときに置き直す
+            _logger.LogWarning("タスクバーの右端にアイコンを置けませんでした。");
             return;
         }
 
@@ -106,7 +106,7 @@ public sealed class TrayIconService : IDisposable
         data.InfoFlags = kind;
         if (!Shell32.Shell_NotifyIconW(Shell32.NIM_MODIFY, ref data))
         {
-            // アイコンがまだ無いときは、置けたときに出し直す
+            // アイコンがまだないときは、置けたときに出し直す
             _logger.LogWarning("お知らせを出せませんでした。アイコンを置けたら出し直します。見出し: {Title}", title);
             _pendingNotices.Add((title, text, kind));
         }
@@ -168,7 +168,7 @@ public sealed class TrayIconService : IDisposable
     /// <summary>
     /// メッセージを処理する。
     /// </summary>
-    /// <param name="window">窓のハンドル。</param>
+    /// <param name="window">ウィンドウのハンドル。</param>
     /// <param name="message">メッセージの番号。</param>
     /// <param name="wParam">追加の情報。トレイの通知ではカーソルの座標。</param>
     /// <param name="lParam">追加の情報。トレイの通知では操作の種類。</param>
@@ -217,7 +217,7 @@ public sealed class TrayIconService : IDisposable
         menu.VerticalOffset = y / scale;
 
         // 前面に出しておかないと、メニューの外をクリックしても閉じない。
-        // 出した後にメニューの窓を前面に出すと、メニューがすぐ閉じるので、出す前に、通知を受け取る窓を前面に出す
+        // 出した後にメニューのウィンドウを前面に出すと、メニューがすぐ閉じるので、出す前に、通知を受け取るウィンドウを前面に出す
         User32.SetForegroundWindow(_messageWindow.Handle);
         menu.IsOpen = true;
     }

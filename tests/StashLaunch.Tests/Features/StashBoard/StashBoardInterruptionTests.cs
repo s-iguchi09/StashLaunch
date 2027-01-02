@@ -11,11 +11,11 @@ using System.Windows.Input;
 namespace StashLaunch.Tests.Features.StashBoard;
 
 /// <summary>
-/// <see cref="StashBoardViewModel"/> の、入力や起動の途中で窓を隠したりタブを切り替えたりしたときのテスト。
+/// <see cref="StashBoardViewModel"/> の、入力や起動の途中でウィンドウを隠したりタブを切り替えたりしたときのテスト。
 /// </summary>
 public class StashBoardInterruptionTests
 {
-    /// <summary>タブの名前を打っている途中で窓を隠しても、打った名前を保存する。空白だけなら元の名前のままにする。</summary>
+    /// <summary>タブの名前を打っている途中でウィンドウを隠しても、打った名前を保存する。空白だけなら元の名前のままにする。</summary>
     /// <param name="typed">打った名前。</param>
     /// <param name="expected">隠した後の名前。</param>
     [Theory]
@@ -53,8 +53,8 @@ public class StashBoardInterruptionTests
         (await context.Mediator.QueryAsync(new GetTabsQuery())).Select(t => t.Name).Should().Equal("Stash", "案件");
     }
 
-    /// <summary>メモを書いている途中で窓を隠すかタブを切り替えると、そこまでの文を保存する。</summary>
-    /// <param name="hides">窓を隠すなら true、タブを切り替えるなら false。</param>
+    /// <summary>メモを書いている途中でウィンドウを隠すかタブを切り替えると、そこまでの文を保存する。</summary>
+    /// <param name="hides">ウィンドウを隠すなら true、タブを切り替えるなら false。</param>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -98,7 +98,7 @@ public class StashBoardInterruptionTests
     }
 
     /// <summary>
-    /// グリッドを作り、読み込む。この後は、テストもグリッドも 1 つずつ順に動く。
+    /// グリッドを作り、読み込む。この後は、テストもグリッドも1つずつ順に動く。
     /// </summary>
     /// <param name="mediator">グリッドが使う送り先。</param>
     /// <returns>グリッド。</returns>
@@ -123,10 +123,10 @@ public class StashBoardInterruptionTests
     }
 
     /// <summary>
-    /// タブを足し、名前を打てるようになるまで待つ。
+    /// タブを追加し、名前を打てるようになるまで待つ。
     /// </summary>
     /// <param name="board">グリッド。</param>
-    /// <returns>足したタブ。</returns>
+    /// <returns>追加したタブ。</returns>
     private static async Task<TabViewModel> AddTabAsync(StashBoardViewModel board)
     {
         Execute(board.AddTabCommand, Unit.Default);
@@ -154,7 +154,7 @@ public class StashBoardInterruptionTests
     private static void Execute(ICommand command, object? parameter) => command.Execute(parameter);
 
     /// <summary>
-    /// 条件が満たされるまで待つ。10 秒で打ち切る。
+    /// 条件が満たされるまで待つ。10秒で打ち切る。
     /// </summary>
     /// <param name="condition">条件。</param>
     /// <returns>待ち終わり。</returns>

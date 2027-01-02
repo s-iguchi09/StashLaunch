@@ -15,13 +15,13 @@ public static class UpdatePolicy
         next.Major == current.Major && next.Minor == current.Minor;
 
     /// <summary>
-    /// 取得しておいた版に、起動したときに入れ替えてよいかを調べる。
+    /// ダウンロードしておいた版に、起動したときに入れ替えてよいかを調べる。
     /// </summary>
     /// <remarks>
     /// 飛ばした版や、入れ替えに失敗した版のファイルが残っていても、利用者が選んでいなければ入れ替えない。
     /// </remarks>
     /// <param name="current">今の版。</param>
-    /// <param name="downloaded">取得しておいた版。</param>
+    /// <param name="downloaded">ダウンロードしておいた版。</param>
     /// <param name="approved">利用者が、次の起動で更新することを選んだ版。</param>
     /// <returns>修正だけの版か、利用者が選んだ版なら <see langword="true"/>。</returns>
     public static bool CanApplyOnStartup(Version current, Version downloaded, string? approved) =>

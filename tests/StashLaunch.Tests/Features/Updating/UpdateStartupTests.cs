@@ -48,7 +48,7 @@ public sealed class UpdateStartupTests : IDisposable
 
     /// <summary>1桁目か2桁目が上がった版は、利用者がその版を選んだときだけ入れ替える。飛ばした版などのファイルが残っていても入れ替えない。</summary>
     /// <param name="current">今の版。</param>
-    /// <param name="downloaded">取得しておいた版。</param>
+    /// <param name="downloaded">ダウンロードしておいた版。</param>
     /// <param name="approved">利用者が選んだ版。</param>
     /// <param name="expected">入れ替えてよいかどうか。</param>
     [Theory]
@@ -85,7 +85,7 @@ public sealed class UpdateStartupTests : IDisposable
         UpdateStartup.CanApply(_paths, Executable, new Version(1, 2, 3), new Version(1, 3, 0)).Should().BeFalse();
     }
 
-    /// <summary>設定のファイルを手で書き換えて自動更新を切り、設定の窓で戻したときも、前に選んだ版には入れ替えない。</summary>
+    /// <summary>設定のファイルを手で書き換えて自動更新を切り、設定画面で戻したときも、前に選んだ版には入れ替えない。</summary>
     [Fact]
     public void CanApply_手で自動更新を切っても選んだことを取り消す()
     {
@@ -131,12 +131,12 @@ public sealed class UpdateStartupTests : IDisposable
     /// <summary>
     /// 版の文字を読む。
     /// </summary>
-    /// <param name="text">版の文字。無ければ <see langword="null"/>。</param>
+    /// <param name="text">版の文字。なければ <see langword="null"/>。</param>
     /// <returns>版。</returns>
     private static Version? ToVersion(string? text) => text is null ? null : Version.Parse(text);
 
     /// <summary>
-    /// 修正だけの版を取得してあるときに、入れ替えてよいかを調べる。
+    /// 修正だけの版をダウンロードしてあるときに、入れ替えてよいかを調べる。
     /// </summary>
     /// <param name="executable">今動いている実行ファイル。</param>
     /// <returns>入れ替えてよければ <see langword="true"/>。</returns>
@@ -181,9 +181,9 @@ public sealed class UpdateStartupTests : IDisposable
     public void GetProcessPath_自分の実行ファイルの場所を返す() =>
         Kernel32.GetProcessPath(Environment.ProcessId).Should().BeEquivalentTo(Environment.ProcessPath);
 
-    /// <summary>データベースがまだ無ければ、控えを取らず、フォルダも作らない。</summary>
+    /// <summary>データベースがまだなければ、控えを取らず、フォルダも作らない。</summary>
     [Fact]
-    public void Create_データベースが無ければ何もしない()
+    public void Create_データベースがなければ何もしない()
     {
         new DatabaseBackup(_paths, TimeProvider.System).Create().Should().BeNull();
 
@@ -219,7 +219,7 @@ public sealed class UpdateStartupTests : IDisposable
         Directory.GetFiles(_paths.BackupDirectory).Should().Equal(file);
     }
 
-    /// <summary>控えは新しい 3 つを残し、利用者が置いたほかのファイルは消さない。</summary>
+    /// <summary>控えは新しい3つを残し、利用者が置いたほかのファイルは消さない。</summary>
     [Fact]
     public void Create_古い控えだけを消す()
     {

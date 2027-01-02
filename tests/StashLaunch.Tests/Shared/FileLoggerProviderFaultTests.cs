@@ -79,7 +79,7 @@ public sealed class FileLoggerProviderFaultTests : IDisposable
         MessagesOf("20261221").Order(StringComparer.Ordinal).Should().Equal(expected.Order(StringComparer.Ordinal));
     }
 
-    /// <summary>2 回破棄しても例外を出さず、ファイルを握ったままにしない。</summary>
+    /// <summary>2回破棄しても例外を出さず、ファイルを握ったままにしない。</summary>
     [Fact]
     public void Dispose_ファイルを握ったままにしない()
     {
