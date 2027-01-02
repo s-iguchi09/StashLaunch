@@ -25,11 +25,12 @@ dotnet list "src\StashLaunch\StashLaunch.slnx" package --include-transitive
 dotnet list "src\StashLaunch\StashLaunch.slnx" package --include-transitive --vulnerable
 ```
 
-push すると、途中のコミットの中身も公開される。後のコミットで消した秘密情報や個人情報は上の差分に出ないので、途中のコミットも見る。1 つ目は、各コミットの差分（マージは、競合の解決などで手を加えた所だけが出る）、2 つ目は、中身が差分に出ないバイナリの一覧である。
+push すると、途中のコミットの中身も公開される。後のコミットで消した秘密情報や個人情報は上の差分に出ないので、途中のコミットも見る。1 つ目は、各コミットの差分（マージは、競合の解決などで手を加えた所だけが出る）、2 つ目は、中身が差分に出ないバイナリの一覧（消したものも出る）、3 つ目は、3 つ以上をまとめたマージの差分である（1 つ目と 2 つ目には出ない。普段は何も出ない）。
 
 ```powershell
 git log --remerge-diff -p "origin/main..HEAD"
-git log --remerge-diff --diff-filter=ACMR --numstat --format="%h" "origin/main..HEAD" | Select-String "^(-\t-|[0-9a-f]{7,}$)"
+git log --remerge-diff --numstat --format="%h" "origin/main..HEAD" | Select-String "^(-\t-|[0-9a-f]{7,}$)"
+git log --min-parents=3 -m -p "origin/main..HEAD"
 ```
 
 バイナリがあれば、`git show <コミット>:<パス>` で取り出して中身を見る。アーカイブは、リポジトリの外の空のフォルダに展開して見る。
